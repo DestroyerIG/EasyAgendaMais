@@ -64,11 +64,11 @@ export function RelatoriosModule() {
   return (
     <div className="space-y-6 pb-10">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-bold text-ink">Relatórios</h1>
           <p className="text-[14px] text-muted">Desempenho da equipe, ocupação da grade e faturamento, com dados do seu painel.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap lg:justify-end">
           <SeletorPeriodo periodo={periodo} onChange={setPeriodo} opcoes={['30dias', 'mes', 'mes_anterior', 'livre']} />
           <Button variant="secondary" size="sm" disabled={!visao} onClick={() => visao && pdfRelatorio(visao, evolucao, user?.businessName ?? 'EasyAgenda+')}>
             <Icon name="download" size={18} />

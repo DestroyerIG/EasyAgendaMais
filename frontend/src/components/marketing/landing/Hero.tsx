@@ -16,9 +16,9 @@ export function Hero() {
   const dedicatedHref = segmentLandingHref[active];
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-8 lg:px-8">
+    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:gap-8 lg:px-8">
       <div className="flex flex-col gap-6 lg:col-span-7">
-        <div className="-mx-4 flex items-center gap-1 overflow-x-auto rounded-2xl px-4 sm:mx-0 sm:w-fit sm:flex-wrap sm:overflow-visible sm:border sm:border-line sm:bg-bg sm:p-1.5 sm:px-1.5">
+        <div className="scrollbar-none -mx-4 flex items-center gap-1 overflow-x-auto rounded-2xl px-4 sm:mx-0 sm:w-fit sm:flex-wrap sm:overflow-visible sm:border sm:border-line sm:bg-bg sm:p-1.5 sm:px-1.5">
           {segmentOrder.map((key) => (
             <button
               key={key}

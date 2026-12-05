@@ -43,7 +43,7 @@ export function EtapaHorarios({ inicial, modoEquipe, salvando, onVoltar, onSalva
     <CascaOnboarding
       etapa={2}
       titulo="Quais são os dias e horários de atendimento?"
-      descricao="Sua agenda online só libera vagas nos horários configurados aqui. Você pode mudar isso a qualquer momento em Ajustes."
+      descricao="Sua agenda online só libera vagas nos horários configurados aqui. Você pode mudar isso a qualquer momento em Configurações."
       rodape={(
         <>
           <Button variant="ghost" onClick={onVoltar}><Icon name="arrow_back" size={18} /> Voltar</Button>

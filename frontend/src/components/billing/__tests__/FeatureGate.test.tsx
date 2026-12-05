@@ -38,4 +38,16 @@ describe('FeatureGate', () => {
 
     expect(screen.getByText('Conteúdo liberado')).toBeInTheDocument();
   });
+
+  it('não mostra o aviso de bloqueio enquanto a sessão ainda carrega', () => {
+    render(
+      <FeatureGate access={{ ...baseAccess, subscriptionStatus: 'incomplete', reason: 'subscription_status_restricted', pendente: true }}>
+        <p>Conteúdo protegido</p>
+      </FeatureGate>,
+    );
+
+    expect(screen.queryByText('Conteúdo protegido')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver planos' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/período gratuito expirou/)).not.toBeInTheDocument();
+  });
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Banner, Button, Card, Modal, Skeleton, Switch } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { recebimentosApi, type EstadoRecebimentos } from '@/lib/recebimentos';
@@ -68,23 +68,17 @@ export function GatewayPassos({ gatewayId }: { gatewayId: string }) {
     })();
   }, [gateway, showToast]);
 
-  const voltar = (
-    <Link href="/dashboard/configuracoes" className="inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-brand-text">
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Voltar para Ajustes
-    </Link>
-  );
-
   if (!gateway) {
-    return <div className="space-y-3">{voltar}<Banner tone="warning" variant="inline">Gateway não encontrado.</Banner></div>;
+    return <div className="space-y-3"><Banner tone="warning" variant="inline">Gateway não encontrado.</Banner></div>;
   }
   if (gateway.situacao !== 'disponivel') {
-    return <div className="space-y-3">{voltar}<Banner tone="info" variant="inline">{gateway.nome} estará disponível em breve.</Banner></div>;
+    return <div className="space-y-3"><Banner tone="info" variant="inline">{gateway.nome} estará disponível em breve.</Banner></div>;
   }
   if (estado === null) return <Skeleton className="h-48 w-full" label="Carregando recebimentos..." />;
   if (!estado.configurado) {
     return (
       <div className="space-y-3">
-        {voltar}
+        
         <Banner tone="warning" variant="inline">A integração com o Mercado Pago não está disponível no momento.</Banner>
       </div>
     );
@@ -94,7 +88,7 @@ export function GatewayPassos({ gatewayId }: { gatewayId: string }) {
   if (c && c.gateway !== 'mercadopago') {
     return (
       <div className="space-y-3">
-        {voltar}
+        
         <Banner tone="warning" variant="inline" className="flex-col items-start">
           Você já recebe pela InfinitePay. Desconecte por lá antes de conectar o Mercado Pago.
           <Link href="/dashboard/configuracoes/recebimentos/infinitepay" className={linkExterno}>Ir para a InfinitePay</Link>
@@ -170,7 +164,7 @@ export function GatewayPassos({ gatewayId }: { gatewayId: string }) {
 
   return (
     <div className="space-y-4">
-      {voltar}
+      
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <GatewayLogo nome={gateway.nome} logo={gateway.logo} />
@@ -289,7 +283,7 @@ export function GatewayPassos({ gatewayId }: { gatewayId: string }) {
               ? `Você tem ${c.reservasPendentes} ${c.reservasPendentes === 1 ? 'reserva pendente' : 'reservas pendentes'}. Elas ficam na aba Aguardando Pix, para você confirmar manualmente.`
               : 'Você não tem reservas pendentes.'}
           </p>
-          <p className="text-muted">Os novos agendamentos voltam a usar a chave Pix do sinal, de Ajustes › Recebimentos, com confirmação manual.</p>
+          <p className="text-muted">Os novos agendamentos voltam a usar a chave Pix do sinal, de Configurações › Recebimentos, com confirmação manual.</p>
         </div>
       </Modal>
     </div>

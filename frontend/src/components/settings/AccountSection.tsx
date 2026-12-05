@@ -42,6 +42,18 @@ export function AccountSection({
             Use a senha atual para confirmar sua identidade antes de definir uma nova senha.
           </p>
 
+          {/* Sem um campo de usuário aqui, o gerenciador de senhas do navegador
+              preenche o e-mail na busca geral do topo. Este o atrai e fica invisível. */}
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            tabIndex={-1}
+            aria-hidden="true"
+            readOnly
+            className="sr-only"
+          />
+
           <Field id="currentPassword" label="Senha atual" error={passwordErrors.currentPassword}>
             <PasswordInput
               id="currentPassword"

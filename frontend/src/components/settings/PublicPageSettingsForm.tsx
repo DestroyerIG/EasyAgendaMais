@@ -188,12 +188,12 @@ export function PublicPageSettingsForm() {
   const publicPath = `/agendar/${slug || '...'}`;
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:items-start">
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <div className="flex flex-1 flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold text-ink">Personalize a página pública que seus clientes verão</h1>
           <p className="mt-1 text-[15px] text-muted">
-            Essas informações aparecem na sua vitrine de agendamento online. A chave Pix do sinal fica em Ajustes › Recebimentos.
+            Essas informações aparecem na sua vitrine de agendamento online. A chave Pix do sinal fica em Configurações › Recebimentos.
           </p>
         </div>
 
@@ -440,7 +440,7 @@ export function PublicPageSettingsForm() {
               ))}
             </div>
           )}
-          <p className="p-3 text-center text-[13px] text-muted">{domainLabel}{publicPath}</p>
+          <p className="break-all p-3 text-center text-[13px] text-muted">{domainLabel}{publicPath}</p>
         </div>
       </Card>
     </div>

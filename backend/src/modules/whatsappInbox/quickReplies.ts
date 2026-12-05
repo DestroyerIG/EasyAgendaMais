@@ -30,9 +30,9 @@ export const respostasRapidas = async (businessId: string, agora: Date = new Dat
 
   return [
     chave ? ok('pix', 'Chave Pix', `Segue a chave Pix do ${dados.negocio}:\nChave ${tipo}: ${chave}`)
-      : falta('pix', 'Chave Pix', 'Cadastre a chave Pix em Ajustes'),
+      : falta('pix', 'Chave Pix', 'Cadastre a chave Pix em Configurações'),
     endereco ? ok('como_chegar', 'Como chegar', `${endereco}\nNo mapa: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`)
-      : falta('como_chegar', 'Como chegar', 'Cadastre o endereço em Ajustes'),
+      : falta('como_chegar', 'Como chegar', 'Cadastre o endereço em Configurações'),
     vagas.length > 0
       ? ok('horarios', 'Horários livres', `Temos estes horários livres:\n${vagas.map((v) =>
         `• ${v.data === hoje ? 'Hoje' : diaAbreviado(v.data)} ${v.inicio} com ${v.profissional}`).join('\n')}\nQual fica melhor para você?`)

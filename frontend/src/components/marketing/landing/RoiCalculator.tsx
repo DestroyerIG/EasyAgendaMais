@@ -24,7 +24,7 @@ export function RoiCalculator() {
 
   return (
     <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-      <div className="flex flex-col gap-6 rounded-card border border-line bg-bg p-6 lg:col-span-7 lg:p-8">
+      <div className="flex flex-col justify-center gap-8 rounded-card border border-line bg-bg p-6 lg:col-span-7 lg:gap-12 lg:p-10">
         <Slider
           label="Ticket médio por serviço (R$)"
           hint="Valor médio pago por cliente a cada visita."

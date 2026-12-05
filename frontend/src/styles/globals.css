@@ -165,6 +165,9 @@
   ::-webkit-scrollbar-thumb        { @apply bg-line rounded; }
   ::-webkit-scrollbar-thumb:hover  { @apply bg-muted; }
 
+  /* Links âncora (/#recursos etc.) não param embaixo da navbar fixa do site público. */
+  html { scroll-padding-top: 4rem; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -244,4 +247,11 @@
     @apply bg-gradient-to-r from-dark-light via-dark-lighter to-dark-light
            bg-[length:200%_100%] animate-shimmer rounded-lg;
   }
+}
+
+@layer utilities {
+  /* Fileiras de chips/filtros com rolagem lateral: rolam no toque e no trackpad,
+     sem a barra cinza de 8px pensada para a rolagem vertical. */
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
 }

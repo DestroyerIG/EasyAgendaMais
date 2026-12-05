@@ -686,7 +686,7 @@ export function ComandaModal({ appointmentId, onClose, onAtualizada }: ComandaMo
                   {semComissao ? (
                     <p className="text-[14px] text-muted">
                       <Link href="/configuracoes" className="font-bold text-brand-text hover:underline">
-                        Configure a comissão em Ajustes
+                        Configure a comissão em Configurações
                       </Link>
                     </p>
                   ) : (

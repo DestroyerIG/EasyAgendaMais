@@ -34,7 +34,7 @@ export function AdminSidebar() {
 
       <nav
         aria-label="Navegação do admin"
-        className="flex gap-1 overflow-x-auto p-3 lg:flex-col lg:overflow-visible"
+        className="scrollbar-none flex gap-1 overflow-x-auto p-3 lg:flex-col lg:overflow-visible"
       >
         {ADMIN_LINKS.map((item) => {
           const ativo = linkAtivo(pathname, item.href);

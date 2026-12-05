@@ -293,9 +293,9 @@ export const FinanceModule = ({
       startY: 45,
       head: [['Métrica', 'Valor']],
       body: [
-        ['Ganhos', `R$ ${monthSummary.earnings.toFixed(2)}`],
-        ['Gastos', `R$ ${monthSummary.expenses.toFixed(2)}`],
-        ['Lucro Líquido', `R$ ${monthSummary.profit.toFixed(2)}`],
+        ['Ganhos', `R$ ${monthSummary.earnings.toFixed(2).replace('.', ',')}`],
+        ['Gastos', `R$ ${monthSummary.expenses.toFixed(2).replace('.', ',')}`],
+        ['Lucro Líquido', `R$ ${monthSummary.profit.toFixed(2).replace('.', ',')}`],
       ],
       theme: 'striped',
       headStyles: { fillColor: [204, 133, 41] },
@@ -310,7 +310,7 @@ export const FinanceModule = ({
         safeFormatDate(exp.date, 'dd/MM/yyyy'),
         exp.description,
         exp.category,
-        `R$ ${parseFloat(exp.amount.toString()).toFixed(2)}`,
+        `R$ ${parseFloat(exp.amount.toString()).toFixed(2).replace('.', ',')}`,
       ]),
       theme: 'grid',
       headStyles: { fillColor: [204, 133, 41] },
@@ -565,7 +565,7 @@ export const FinanceModule = ({
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-line">
-                    <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
+                    <table className={`w-full border-collapse text-left text-[13px] ${linhasDaPagina.length === 0 ? '' : 'min-w-[640px]'}`}>
                       <thead>
                         <tr className="border-b border-line bg-surface-2 text-[11px] font-bold uppercase tracking-wider text-muted">
                           <th className="px-3.5 py-3">Hora</th>

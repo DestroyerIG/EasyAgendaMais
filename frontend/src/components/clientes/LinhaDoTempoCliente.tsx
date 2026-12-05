@@ -80,7 +80,7 @@ export function LinhaDoTempoCliente({ clienteId, className }: LinhaDoTempoClient
   }, [carregar]);
 
   const abas = (
-    <div role="tablist" aria-label="Filtrar linha do tempo" className="flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1">
+    <div role="tablist" aria-label="Filtrar linha do tempo" className="scrollbar-none flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1">
       {ABAS.map((a) => (
         <button
           key={a.valor}

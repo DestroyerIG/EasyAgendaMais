@@ -66,7 +66,7 @@ const sections = [
     paragraphs: [
       'Login com Google: quando você entra com o Google, recebemos apenas seu nome, e-mail e a confirmação de que o e-mail é seu, para criar ou acessar sua conta.',
       'Google Agenda: se você conectar o Google Agenda, o EasyAgenda+ cria uma agenda separada chamada "EasyAgenda+" na sua conta e grava nela os seus agendamentos. Da sua agenda principal, lemos apenas se cada horário está ocupado ou livre, para não oferecer às clientes um horário em que você tem compromisso. Não lemos títulos, descrições, convidados nem qualquer outro detalhe dos seus eventos.',
-      'O acesso fica guardado de forma cifrada e é usado só para essas finalidades. Você pode desconectar a qualquer momento em Ajustes (ou no app da profissional); ao desconectar, revogamos o acesso no Google e apagamos o que guardamos. A agenda "EasyAgenda+" continua na sua conta, e você pode apagá-la pelo próprio Google Agenda.',
+      'O acesso fica guardado de forma cifrada e é usado só para essas finalidades. Você pode desconectar a qualquer momento em Configurações (ou no app da profissional); ao desconectar, revogamos o acesso no Google e apagamos o que guardamos. A agenda "EasyAgenda+" continua na sua conta, e você pode apagá-la pelo próprio Google Agenda.',
       'O uso das informações recebidas das APIs do Google segue a Política de Dados do Usuário dos Serviços de API do Google (Google API Services User Data Policy), incluindo os requisitos de uso limitado (Limited Use). Esses dados não são vendidos, não são usados para publicidade e não são transferidos a terceiros.',
     ],
   },

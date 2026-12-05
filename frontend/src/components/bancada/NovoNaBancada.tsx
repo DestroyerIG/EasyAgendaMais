@@ -191,7 +191,7 @@ export function NovoAgendamentoModal({ clienteInicial = null, onClose, onNovoCli
 
         <div>
           <p className="mb-2 text-[13px] font-semibold text-ink">Dia</p>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
             {dias.map((d) => (
               <button
                 key={d}

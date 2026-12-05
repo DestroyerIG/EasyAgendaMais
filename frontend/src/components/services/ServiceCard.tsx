@@ -3,7 +3,7 @@
 import { Clock, DollarSign, Edit2, Trash2 } from 'lucide-react';
 import { Card, Icon, IconButton } from '@/components/ui';
 import { iconeDoServico } from '@/lib/iconeServico';
-import { formatDurationExtenso } from '@/lib/formatters';
+import { formatCurrency, formatDurationExtenso } from '@/lib/formatters';
 import type { Service } from '@/types';
 
 interface ServiceCardProps {
@@ -30,7 +30,7 @@ export const ServiceCard = ({ service, onEdit, onDelete }: ServiceCardProps) => 
           <Clock className="h-4 w-4 text-brand-text" aria-hidden="true" /> {formatDurationExtenso(service.duration_minutes)}
         </span>
         <span className="flex items-center gap-1.5 tabular-nums">
-          <DollarSign className="h-4 w-4 text-success" aria-hidden="true" /> R$ {parseFloat(service.price.toString()).toFixed(2)}
+          <DollarSign className="h-4 w-4 text-success" aria-hidden="true" /> {formatCurrency(Number(service.price))}
         </span>
       </div>
     </div>

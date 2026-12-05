@@ -1,4 +1,4 @@
-﻿// Gateways de recebimento exibidos em Ajustes. Mercado Pago e InfinitePay estão disponíveis.
+﻿// Gateways de recebimento exibidos em Configurações. Mercado Pago e InfinitePay estão disponíveis.
 
 export interface GatewayCatalogo {
   id: string;

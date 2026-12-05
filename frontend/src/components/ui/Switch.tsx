@@ -18,7 +18,14 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
   const descriptionId = description ? `${switchId}-description` : undefined;
 
   return (
-    <div className="flex items-start justify-between gap-4 rounded-control border border-line bg-surface p-4">
+    // Sem descrição, o rótulo de uma linha centraliza com a chave (alvo de toque de 44px);
+    // com descrição, os dois ficam alinhados pelo topo.
+    <div
+      className={cn(
+        'flex justify-between gap-4 rounded-control border border-line bg-surface p-4',
+        description ? 'items-start' : 'items-center',
+      )}
+    >
       <div>
         <label htmlFor={switchId} className="text-[15px] font-semibold text-ink">
           {label}

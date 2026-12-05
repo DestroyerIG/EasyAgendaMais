@@ -274,7 +274,7 @@ export const comandasService = {
     if (valor <= 0) throw new ConflictError('Não há saldo a cobrar nesta comanda');
     const negocio = await prisma.business.findUnique({ where: { id: businessId }, select: { name: true, pixKey: true, pixKeyType: true } });
     if (!negocio?.pixKey || !negocio.pixKeyType) {
-      throw new AppError('Cadastre a chave Pix do negócio em Ajustes › Recebimentos', 409, 'PIX_KEY_MISSING');
+      throw new AppError('Cadastre a chave Pix do negócio em Configurações › Recebimentos', 409, 'PIX_KEY_MISSING');
     }
     const pixPayload = buildPixPayload({
       pixKey: negocio.pixKey, pixKeyType: negocio.pixKeyType as PixKeyType, merchantName: negocio.name,

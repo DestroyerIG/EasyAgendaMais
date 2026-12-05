@@ -8,7 +8,7 @@ import { useVocabulario } from '@/hooks/useVocabulario';
 import { googleAgendaApi, type EstadoGoogleAgenda, type ParaGoogle, type StatusConexao } from '@/lib/googleAgenda';
 import { getApiErrorMessage } from '@/utils/handleApiError';
 
-// Google Agenda (fase 7): a dona conecta em Ajustes, a profissional no app.
+// Google Agenda (fase 7): a dona conecta em Configurações, a profissional no app.
 
 const ROTULO_STATUS: Record<StatusConexao, string> = {
   ativa: 'Conectada',
@@ -112,7 +112,7 @@ export function GoogleAgendaCard({ para, origem }: { para: ParaGoogle; origem?: 
         <div>
           <h2 className="text-lg font-bold text-ink">Já usa o Google Agenda?</h2>
           <p className="mt-1 text-[15px] text-muted">
-            Conecte para que seus compromissos pessoais bloqueiem esses horários na sua página. Dá para fazer depois, em Ajustes.
+            Conecte para que seus compromissos pessoais bloqueiem esses horários na sua página. Dá para fazer depois, em Configurações.
           </p>
         </div>
       )}

@@ -229,7 +229,7 @@ export const ServiceProfessionalModal = ({
   };
 
   const title = activeTab === 'servicos'
-    ? (editingItem ? 'Editar Serviço' : 'Novo Serviço')
+    ? (editingItem ? 'Editar serviço' : 'Novo serviço')
     : (editingItem ? `Editar ${prof.s}` : `${prof.g('Nova', 'Novo')} ${prof.s}`);
 
   const isLoading = submitting || uploading;
@@ -289,7 +289,7 @@ export const ServiceProfessionalModal = ({
                 />
               </Field>
             </div>
-            <Field id="service-deposit-percentage" label="Sinal (%)" hint="Vazio usa o sinal geral de Ajustes › Recebimentos. 0 = este serviço não pede sinal.">
+            <Field id="service-deposit-percentage" label="Sinal (%)" hint="Vazio usa o sinal geral de Configurações › Recebimentos. 0 = este serviço não pede sinal.">
               <Input
                 id="service-deposit-percentage"
                 type="number"
@@ -440,7 +440,7 @@ export const ServiceProfessionalModal = ({
                   />
                 </Field>
               </div>
-              <p className="text-[13px] text-muted">Deixe em branco para usar a comissão padrão de Ajustes</p>
+              <p className="text-[13px] text-muted">Deixe em branco para usar a comissão padrão de Configurações</p>
             </fieldset>
 
             <Field id="professional-cnpj" label="CNPJ do MEI (opcional)" hint="Usado no salão-parceiro e no comprovante de repasse">

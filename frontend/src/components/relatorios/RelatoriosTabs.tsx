@@ -13,7 +13,7 @@ const ABAS = [
 export function RelatoriosTabs() {
   const atual = normalizePath(usePathname());
   return (
-    <nav aria-label="Seções de Relatórios" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label="Seções de Relatórios" className="mb-6 flex gap-1 scrollbar-none overflow-x-auto overflow-y-hidden border-b border-line">
       {ABAS.map((aba) => {
         const ativa = atual === aba.href;
         return (

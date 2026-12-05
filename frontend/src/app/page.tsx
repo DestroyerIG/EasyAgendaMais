@@ -139,7 +139,7 @@ export default async function HomePage() {
 
       <main id="main-content">
         {/* 1. Hero */}
-        <section id="inicio" className="overflow-hidden border-b border-line bg-surface py-14 sm:py-16 lg:py-24">
+        <section id="inicio" className="overflow-hidden border-b border-line bg-surface pb-14 pt-8 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
           <Hero />
         </section>
 
@@ -251,23 +251,23 @@ export default async function HomePage() {
                     <h3 className="text-lg font-bold text-ink sm:text-xl">{pain.title}</h3>
                     <p className="text-sm text-muted sm:text-base">{pain.description}</p>
                   </div>
-                  <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-sm lg:col-span-6">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-ink">{pain.panelLabel}</span>
+                  <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 shadow-sm sm:p-5 lg:col-span-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 text-sm font-bold text-ink">{pain.panelLabel}</span>
                       {pain.panelBadge && (
-                        <span className="rounded bg-surface-2 px-2 py-0.5 text-xs font-semibold text-ink">
+                        <span className="shrink-0 whitespace-nowrap rounded bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink">
                           {pain.panelBadge}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-bg p-3">
-                      <div className="flex flex-col">
+                    <div className="flex flex-col gap-2 rounded-xl border border-line bg-bg p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <div className="flex min-w-0 flex-col">
                         <span className="text-sm font-bold text-ink">{pain.panelRow.title}</span>
                         {pain.panelRow.subtitle && (
                           <span className="text-xs text-muted">{pain.panelRow.subtitle}</span>
                         )}
                       </div>
-                      <span className="text-sm font-bold tabular-nums text-ink">{pain.panelRow.value}</span>
+                      <span className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-ink">{pain.panelRow.value}</span>
                     </div>
                     {pain.panelFoot && (
                       <div className={['flex items-center gap-2', pain.panelFoot.tone].join(' ')}>
@@ -430,7 +430,7 @@ export default async function HomePage() {
         {/* 10. CTA final */}
         <section id="contato" className="bg-bg py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col items-center justify-between gap-8 rounded-card border border-line bg-surface p-8 shadow-sm sm:p-10 lg:flex-row lg:p-14">
+            <div className="flex flex-col items-center justify-between gap-8 rounded-card border border-line bg-surface p-6 shadow-sm sm:p-10 lg:flex-row lg:p-14">
               <div className="flex max-w-xl flex-col gap-3 text-center lg:text-left">
                 <h2 className="text-2xl font-extrabold leading-tight tracking-tight text-ink sm:text-[32px]">
                   Sua cadeira ocupada e seu tempo de volta.
@@ -439,7 +439,7 @@ export default async function HomePage() {
                   Pare de perder dinheiro com faltas e de passar o domingo respondendo mensagens.
                 </p>
               </div>
-              <div className="flex shrink-0 flex-col items-center gap-4 sm:flex-row">
+              <div className="flex w-full shrink-0 flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
                 <Link
                   href="/cadastro"
                   className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-brand px-8 py-4 text-center text-sm font-bold text-on-brand shadow-md transition-opacity hover:opacity-90"
