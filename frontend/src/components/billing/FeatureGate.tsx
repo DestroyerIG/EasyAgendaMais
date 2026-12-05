@@ -25,6 +25,11 @@ export const FeatureGate = ({
     return <>{children}</>;
   }
 
+  // Sessão carregando: nem conteúdo nem aviso de bloqueio, até saber o status real.
+  if (access.pendente) {
+    return null;
+  }
+
   return (
     <SubscriptionBlockCard
       access={access}

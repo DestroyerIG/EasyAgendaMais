@@ -69,7 +69,7 @@ export function FiltrosNegocios({ filtros, segmentos, texto, onTexto, onFiltro }
 
   return (
     <div className="space-y-4">
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Segmento">
+      <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Segmento">
         <Pilula ativa={!filtros.segmento} rotulo="Todos" total={todos} onClick={() => onFiltro({ segmento: undefined })} />
         {SEGMENTOS_ADMIN.map((s) => (
           <Pilula

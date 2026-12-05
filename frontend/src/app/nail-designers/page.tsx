@@ -101,8 +101,8 @@ export default function NailDesignersPage() {
 
       <main id="main-content">
         {/* Hero */}
-        <section className="overflow-hidden border-b border-line bg-surface py-14 sm:py-16 lg:py-24">
-          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-8 lg:px-8">
+        <section className="overflow-hidden border-b border-line bg-surface pb-14 pt-8 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:gap-8 lg:px-8">
             <div className="flex flex-col gap-6 lg:col-span-7">
               <div className="inline-flex w-fit items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold text-muted shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-brand" />

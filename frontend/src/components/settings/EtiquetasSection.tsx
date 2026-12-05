@@ -154,8 +154,10 @@ export function EtiquetasSection() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-card border border-line bg-surface-2/60 p-4 sm:flex-row sm:items-end">
-        <Field id="etiqueta-nova" label="Nova etiqueta" className="flex-1">
+      {/* Nome numa linha; cor e botão na de baixo: o card divide a largura com
+          "Clientes e metas" e não cabe tudo numa linha só. */}
+      <div className="flex flex-col gap-3 rounded-card border border-line bg-surface-2/60 p-4">
+        <Field id="etiqueta-nova" label="Nova etiqueta">
           <Input
             id="etiqueta-nova"
             maxLength={40}
@@ -165,11 +167,13 @@ export function EtiquetasSection() {
             onKeyDown={(e) => { if (e.key === 'Enter') criar(); }}
           />
         </Field>
-        <SeletorCor rotulo="Cor da nova etiqueta" valor={novaCor} onChange={setNovaCor} />
-        <Button onClick={criar} loading={criando} disabled={!novoNome.trim()}>
-          {!criando && <Icon name="add" size={18} />}
-          Criar etiqueta
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SeletorCor rotulo="Cor da nova etiqueta" valor={novaCor} onChange={setNovaCor} />
+          <Button onClick={criar} loading={criando} disabled={!novoNome.trim()}>
+            {!criando && <Icon name="add" size={18} />}
+            Criar etiqueta
+          </Button>
+        </div>
       </div>
 
       {loading ? (

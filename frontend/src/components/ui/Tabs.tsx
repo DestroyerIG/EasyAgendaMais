@@ -11,7 +11,7 @@ export const TabsList = forwardRef<ElementRef<typeof TabsPrimitive.List>, Compon
     return (
       <TabsPrimitive.List
         ref={ref}
-        className={cn('inline-flex max-w-full gap-1 overflow-x-auto rounded-control border border-line bg-surface-2 p-1', className)}
+        className={cn('scrollbar-none inline-flex max-w-full gap-1 overflow-x-auto rounded-control border border-line bg-surface-2 p-1', className)}
         {...props}
       />
     );

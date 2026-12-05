@@ -268,7 +268,7 @@ export const clubeService = {
     const { pago, forma } = input.pagamento;
     if (!pago && forma !== 'pix') throw new ValidationError('Pagamento a receber só por Pix. Nas outras formas, marque como pago.');
     const negocio = (await repo.negocioParaPix(businessId))!;
-    if (!pago && !negocio.pixKey) throw new ValidationError('Cadastre a chave Pix do salão em Ajustes para cobrar por Pix');
+    if (!pago && !negocio.pixKey) throw new ValidationError('Cadastre a chave Pix do salão em Configurações para cobrar por Pix');
     const hoje = await hojeDo(businessId);
 
     const { contratoId, cobranca } = await repo.transacao(async (tx) => {
@@ -339,7 +339,7 @@ export const clubeService = {
     if (!b.pixCopiaCola) {
       const negocio = (await repo.negocioParaPix(businessId))!;
       const pix = gerarPix(negocio, n(b.valor), c.oferta.nome);
-      if (!pix) throw new ValidationError('Cadastre a chave Pix do salão em Ajustes para cobrar por Pix');
+      if (!pix) throw new ValidationError('Cadastre a chave Pix do salão em Configurações para cobrar por Pix');
       b = await prisma.clubeCobranca.update({ where: { id }, data: { pixCopiaCola: pix } });
     }
     const enviada = await enviarCobranca(businessId, c, b, c.status === 'aguardando_pagamento');

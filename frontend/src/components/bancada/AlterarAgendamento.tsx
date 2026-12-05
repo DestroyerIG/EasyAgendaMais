@@ -83,7 +83,7 @@ export function ReagendarModal({ agendamento, data, hoje, onClose, onDone }: Pro
       <div className="flex flex-col gap-4">
         <div>
           <p className="mb-2 text-[13px] font-semibold text-ink">Dia</p>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
             {dias.map((d) => (
               <button
                 key={d}

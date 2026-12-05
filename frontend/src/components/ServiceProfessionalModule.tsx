@@ -195,7 +195,7 @@ export const ServiceProfessionalModule = () => {
         action={
           activeTab === 'produtos' ? undefined : (
             <Button onClick={() => handleOpenModal()}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> {activeTab === 'servicos' ? 'Novo Serviço' : `${prof.g('Nova', 'Novo')} ${prof.s}`}
+              <Plus className="h-4 w-4" aria-hidden="true" /> {activeTab === 'servicos' ? 'Novo serviço' : `${prof.g('Nova', 'Novo')} ${prof.s}`}
             </Button>
           )
         }
@@ -215,7 +215,7 @@ export const ServiceProfessionalModule = () => {
             <EmptyState
               icon={Scissors}
               title="Nenhum serviço cadastrado"
-              action={{ label: 'Novo Serviço', icon: Plus, onClick: () => handleOpenModal() }}
+              action={{ label: 'Novo serviço', icon: Plus, onClick: () => handleOpenModal() }}
               actionVariant="secondary"
             />
           ) : (

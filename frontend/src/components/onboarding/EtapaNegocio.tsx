@@ -23,7 +23,7 @@ export function EtapaNegocio({ segmentoInicial, modoInicial, salvando, onSalvar 
       descricao="Vamos personalizar os termos, os modelos de serviço e a ficha das clientes com base no seu segmento."
       rodape={(
         <>
-          <span className="text-[13px] text-muted">Você pode mudar isso depois em Ajustes.</span>
+          <span className="text-[13px] text-muted">Você pode mudar isso depois em Configurações.</span>
           <Button disabled={!segmento || !modo} loading={salvando} onClick={() => segmento && modo && onSalvar(segmento, modo)}>
             Continuar <Icon name="arrow_forward" size={18} />
           </Button>

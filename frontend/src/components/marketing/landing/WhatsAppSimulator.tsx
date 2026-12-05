@@ -25,11 +25,11 @@ export const bubbles: Bubble[] = [
   { from: 'cliente', text: 'Oi! Tem horário pra sexta à tarde?', time: '14:15' },
   {
     from: 'bot',
-    text: 'Olá! Bem-vinda ao Studio Exemplo. Responda com o número:\n*1* • 📅 Agendar um horário\n2️⃣ Ver nossos serviços\n3️⃣ Cancelar agendamento',
+    text: 'Olá! Bem-vinda ao Studio Exemplo. Responda com o número:\n*1* • 📅 Agendar um horário\n*2* • 📋 Ver nossos serviços\n*3* • ❌ Cancelar agendamento',
     time: '14:15',
   },
   { from: 'cliente', text: '1', time: '14:16' },
-  { from: 'bot', text: 'Horários livres na sexta, 24/10:\n1️⃣ 14:00\n2️⃣ 16:30', time: '14:16' },
+  { from: 'bot', text: 'Horários livres na sexta, 24/10:\n*1* • 14:00\n*2* • 16:30', time: '14:16' },
   { from: 'cliente', text: '1', time: '14:16' },
   {
     from: 'bot',
@@ -38,6 +38,23 @@ export const bubbles: Bubble[] = [
     confirmed: true,
   },
 ];
+
+// Igual ao WhatsApp: trecho entre asteriscos aparece em negrito.
+function WhatsAppText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*[^*\n]+\*)/g).map((part, i) =>
+        part.length > 2 && part.startsWith('*') && part.endsWith('*') ? (
+          <strong key={i} className="font-bold">
+            {part.slice(1, -1)}
+          </strong>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
 
 const PAUSE_BEFORE_LOOP_MS = 4000;
 const TYPING_DURATION_MS = 1100;
@@ -151,7 +168,9 @@ export function WhatsAppSimulator() {
               </div>
             )}
 
-            <p className="whitespace-pre-line text-sm text-ink">{bubble.text}</p>
+            <p className="whitespace-pre-line text-sm text-ink">
+              <WhatsAppText text={bubble.text} />
+            </p>
 
             <div className="mt-1 flex items-center justify-end gap-1 text-muted">
               <span className="text-[11px] tabular-nums">{bubble.time}</span>

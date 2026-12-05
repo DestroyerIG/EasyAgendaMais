@@ -642,7 +642,7 @@ export function ListaClientes({ nomeNegocio, onNovaCliente, onEditar, versao = 0
         </div>
 
         <div className="-mx-4 -mb-4 flex flex-wrap items-center justify-between gap-3 rounded-b-xl bg-surface-2/40 px-4 py-3">
-          <div role="tablist" aria-label="Fases" className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          <div role="tablist" aria-label="Fases" className="scrollbar-none flex max-w-full items-center gap-1.5 overflow-x-auto">
             {abas.map((a) => {
               const ativa = fase === a.valor;
               return (

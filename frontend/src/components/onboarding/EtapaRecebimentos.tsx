@@ -168,7 +168,7 @@ export function EtapaRecebimentos({ servicos, recebimentos, salvando, onVoltar, 
           onEscolher={() => setEscolha('nenhum')}
           visual={<IconeOpcao nome="money_off" />}
           titulo="Não vou cobrar sinal agora"
-          texto="Você pode configurar o sinal depois, em Ajustes › Recebimentos."
+          texto="Você pode configurar o sinal depois, em Configurações › Recebimentos."
         />
       </div>
 

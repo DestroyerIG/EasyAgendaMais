@@ -56,7 +56,20 @@ export default function CookiesPage() {
 
           <section>
             <h2 className="text-xl font-bold text-ink">3. Lista de cookies</h2>
-            <div className="mt-3 overflow-x-auto rounded-xl border border-line">
+            {/* Celular: um cartão por cookie, sem rolagem lateral cortando o texto. */}
+            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line sm:hidden">
+              {cookies.map((cookie) => (
+                <li key={cookie.nome} className="flex flex-col gap-1 px-4 py-3 text-sm">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="break-all font-mono text-ink">{cookie.nome}</span>
+                    <span className="shrink-0 rounded bg-surface-2 px-2 py-0.5 text-xs font-semibold">{cookie.categoria}</span>
+                  </span>
+                  <span>{cookie.finalidade}</span>
+                  <span className="text-xs">Duração: {cookie.duracao}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 hidden overflow-x-auto rounded-xl border border-line sm:block">
               <table className="w-full min-w-[34rem] text-left text-sm">
                 <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
                   <tr>

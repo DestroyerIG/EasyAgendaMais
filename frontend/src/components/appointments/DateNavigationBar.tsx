@@ -57,7 +57,7 @@ export function formatarDataAgendaCurta(dateStr: string): string {
 }
 
 // Filtros, não abas: não existe painel para um gatilho de aba controlar.
-const GROUP_CLASS = 'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-2 p-1';
+const GROUP_CLASS = 'scrollbar-none flex w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-2 p-1 lg:inline-flex lg:w-auto lg:max-w-full';
 
 function FilterButton({ label, pressed, onClick }: { label: string; pressed: boolean; onClick: () => void }) {
   return (
@@ -66,7 +66,7 @@ function FilterButton({ label, pressed, onClick }: { label: string; pressed: boo
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex min-h-11 items-center whitespace-nowrap rounded-[8px] px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:min-h-8',
+        'inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-[8px] px-3.5 lg:flex-none text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:min-h-8',
         pressed ? 'bg-surface font-bold text-ink shadow-sm' : 'text-muted hover:text-ink',
       )}
     >
@@ -127,7 +127,7 @@ export function ChipsProfissional({
     <div
       role="group"
       aria-label={`Filtrar por ${prof.s}`}
-      className={cn('flex items-center gap-1.5 overflow-x-auto', className)}
+      className={cn('scrollbar-none flex items-center gap-1.5 overflow-x-auto', className)}
     >
       <button
         type="button"
@@ -297,7 +297,7 @@ export function DateNavigationBar({
         onClick={onNovoAgendamento}
         disabled={bloqueado}
         title={dica}
-        className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13px] font-bold text-on-brand shadow-sm transition-transform hover:brightness-105 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex min-h-11 shrink-0 items-center whitespace-nowrap justify-center gap-2 rounded-control bg-brand px-4 text-[13px] font-bold text-on-brand shadow-sm transition-transform hover:brightness-105 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <Icon name="add" size={18} />
         Novo agendamento

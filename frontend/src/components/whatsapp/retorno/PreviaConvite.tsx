@@ -151,7 +151,7 @@ export function PreviaConvite({
           <span className="text-center text-[11px] font-semibold text-muted">
             {numeroNegocio
               ? `Envia exatamente a mensagem acima para ${formatarTelefone(numeroNegocio)}`
-              : 'Cadastre o WhatsApp do seu negócio em Ajustes para testar o envio'}
+              : 'Cadastre o WhatsApp do seu negócio em Configurações para testar o envio'}
           </span>
         </div>
       </div>

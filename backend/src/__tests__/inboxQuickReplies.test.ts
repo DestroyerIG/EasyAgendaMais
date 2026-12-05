@@ -30,7 +30,7 @@ it('sem dados: indisponíveis com motivo', async () => {
   today.proximasVagas.mockResolvedValue([]);
   const r = await respostasRapidas('b1', AGORA);
   expect(r.map((x) => [x.disponivel, x.motivo])).toEqual([
-    [false, 'Cadastre a chave Pix em Ajustes'], [false, 'Cadastre o endereço em Ajustes'],
+    [false, 'Cadastre a chave Pix em Configurações'], [false, 'Cadastre o endereço em Configurações'],
     [false, 'Sem horários livres nos próximos 7 dias'], [false, 'Cadastre o texto em Automações › Mensagens'],
   ]);
   expect(r.every((x) => x.texto === null)).toBe(true);

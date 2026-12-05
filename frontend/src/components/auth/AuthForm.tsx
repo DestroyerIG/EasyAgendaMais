@@ -232,7 +232,7 @@ export function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <div className="app-theme min-h-screen px-4 py-8 sm:py-12">
+    <div className="app-theme min-h-screen px-4 py-8 sm:py-12 lg:flex lg:items-center">
       {/* Duas colunas alinhadas ao topo: o texto acompanha o formulário em vez de ficar
           centralizado na vertical contra um cartão alto (deixava o título fora da tela). */}
       <div className="mx-auto grid w-full max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-start lg:gap-14">
@@ -241,7 +241,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             <BrandLogo size={36} priority />
             <p className="text-xs uppercase tracking-[0.24em] text-brand-text">EasyAgenda+</p>
           </div>
-          <h1 className="mt-3 text-[1.75rem] font-black leading-tight text-ink sm:text-4xl lg:text-5xl">
+          <h1 className="mt-3 text-[1.75rem] font-black leading-tight tracking-tight text-ink sm:text-4xl lg:text-5xl">
             {isLogin
               ? 'Acesse sua operação e mantenha o controle do seu negócio.'
               : 'Agenda cheia, sem cliente faltando.'}

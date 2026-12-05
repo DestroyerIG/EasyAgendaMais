@@ -214,6 +214,8 @@ export default function DashboardPage() {
             <ProximasDuasHoras agendamentos={hoje.proximas} className="order-2 lg:col-span-5" />
           </div>
           <BotaoCobrarPix agendamentos={hoje.proximas} onAtualizada={loadDashboard} />
+          {/* Folga para o último card rolar acima do botão flutuante "Cobrar Pix" (só no celular). */}
+          <div aria-hidden="true" className="h-14 lg:hidden" />
         </div>
       ) : (
         <Card className="text-center">

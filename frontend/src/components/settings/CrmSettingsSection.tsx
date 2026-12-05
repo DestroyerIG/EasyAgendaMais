@@ -36,7 +36,7 @@ export function CrmSettingsSection() {
       setSegmentoSalvo(s.segment);
       setMeta(formatarMeta(s.dailyRevenueGoal));
     } catch (error: unknown) {
-      if (ativo()) setErroCarga(getApiErrorMessage(error, 'Não foi possível carregar os ajustes do CRM.'));
+      if (ativo()) setErroCarga(getApiErrorMessage(error, 'Não foi possível carregar as configurações do CRM.'));
     } finally {
       if (ativo()) setLoading(false);
     }
@@ -66,9 +66,9 @@ export function CrmSettingsSection() {
       // O segmento muda os termos do painel (fase 6): a sessão recarrega o vocabulário.
       if (salvo.segment !== segmentoSalvo) await refreshMe();
       setSegmentoSalvo(salvo.segment);
-      showToast('Ajustes do CRM salvos.', 'success');
+      showToast('Configurações do CRM salvas.', 'success');
     } catch (error: unknown) {
-      showToast(getApiErrorMessage(error, 'Não foi possível salvar os ajustes do CRM.'), 'error');
+      showToast(getApiErrorMessage(error, 'Não foi possível salvar as configurações do CRM.'), 'error');
     } finally {
       setSaving(false);
     }

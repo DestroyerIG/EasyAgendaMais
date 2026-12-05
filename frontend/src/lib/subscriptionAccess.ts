@@ -33,6 +33,8 @@ export interface FeatureAccessDecision {
   message: string;
   upgradeRequired: boolean;
   billingActionRequired: boolean;
+  /** Sessão ainda carregando: o status real não é conhecido, então nada é decidido ainda. */
+  pendente?: boolean;
 }
 
 const PLAN_LEVELS: Record<PlanId, number> = {

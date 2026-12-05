@@ -453,7 +453,7 @@ export function AuthConfirmView() {
     : 'Continuar';
 
   return (
-    <div className="app-theme min-h-screen px-4 py-10">
+    <div className="app-theme flex min-h-screen items-center px-4 py-10">
       <Card className="mx-auto w-full max-w-xl">
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-text">EasyAgenda+</p>
         <h1 className="mt-3 text-2xl font-bold text-ink">Confirmação de e-mail</h1>

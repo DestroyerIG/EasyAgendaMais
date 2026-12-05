@@ -10,9 +10,9 @@ describe('simulador do WhatsApp', () => {
   it('mostra o fluxo real do robô, por menu', () => {
     expect(bubbles.map((b) => [b.from, b.text])).toEqual([
       ['cliente', 'Oi! Tem horário pra sexta à tarde?'],
-      ['bot', 'Olá! Bem-vinda ao Studio Exemplo. Responda com o número:\n*1* • 📅 Agendar um horário\n2️⃣ Ver nossos serviços\n3️⃣ Cancelar agendamento'],
+      ['bot', 'Olá! Bem-vinda ao Studio Exemplo. Responda com o número:\n*1* • 📅 Agendar um horário\n*2* • 📋 Ver nossos serviços\n*3* • ❌ Cancelar agendamento'],
       ['cliente', '1'],
-      ['bot', 'Horários livres na sexta, 24/10:\n1️⃣ 14:00\n2️⃣ 16:30'],
+      ['bot', 'Horários livres na sexta, 24/10:\n*1* • 14:00\n*2* • 16:30'],
       ['cliente', '1'],
       ['bot', 'Agendamento confirmado para sexta às 14:00. Você recebe um lembrete por aqui antes do horário.'],
     ]);
