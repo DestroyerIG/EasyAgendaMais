@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { cn } from '@/lib/cn';
 import { Avatar, Icon, ThemeSelect } from '@/components/ui';
 import {
   DropdownMenuItem,
@@ -38,6 +39,11 @@ export function AccountMenuContent({ onLogout, onAvaliar, onTour }: { onLogout: 
   );
 }
 
+/** Faixa cinza no lugar de um texto da conta que ainda está carregando. */
+export function TextoCarregando({ className }: { className?: string }) {
+  return <span aria-hidden="true" className={cn('block animate-pulse rounded bg-line', className)} />;
+}
+
 /** Cartão do negócio na barra lateral: logo, nome e plano. Leva para Plano e cobrança. */
 export function BusinessCard({
   businessName,
@@ -62,8 +68,16 @@ export function BusinessCard({
           fallback={<Icon name="spa" size={20} />}
         />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[13px] font-bold leading-tight text-ink">{businessName}</span>
-          <span className="text-[11px] font-semibold leading-tight text-muted">Plano {planLabel}</span>
+          {businessName ? (
+            <span className="truncate text-[13px] font-bold leading-tight text-ink">{businessName}</span>
+          ) : (
+            <TextoCarregando className="h-3 w-24" />
+          )}
+          {planLabel ? (
+            <span className="text-[11px] font-semibold leading-tight text-muted">Plano {planLabel}</span>
+          ) : (
+            <TextoCarregando className="mt-1.5 h-2.5 w-16" />
+          )}
         </span>
       </span>
       <Icon name="chevron_right" size={18} className="text-muted" />
