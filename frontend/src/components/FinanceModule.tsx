@@ -566,7 +566,8 @@ export const FinanceModule = ({
 
                   <div className="overflow-x-auto rounded-xl border border-line">
                     <table className={`w-full border-collapse text-left text-[13px] ${linhasDaPagina.length === 0 ? '' : 'min-w-[640px]'}`}>
-                      <thead>
+                      {/* Sem comandas, os 7 cabeçalhos só fariam a tabela rolar de lado no celular. */}
+                      <thead className={linhasDaPagina.length === 0 ? 'hidden sm:table-header-group' : undefined}>
                         <tr className="border-b border-line bg-surface-2 text-[11px] font-bold uppercase tracking-wider text-muted">
                           <th className="px-3.5 py-3">Hora</th>
                           <th className="px-3.5 py-3">Cliente</th>

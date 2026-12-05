@@ -72,9 +72,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [ehProfissional, onboardingPendente, router]);
 
   const activeId = getActiveNavItem(pathname);
-  const businessName = user?.businessName || 'Seu negócio';
-  const planLabel = getPlanShellLabel(user?.plan || '');
-  const roleLabel = user?.role === 'employee' ? prof.S : (user?.role && ROLE_LABEL[user.role]) || 'Administradora';
+  // Sem a conta carregada, nome/plano/papel ficam vazios e o menu mostra um carregando
+  // neutro, em vez de "Seu negócio · Plano Solo" piscando antes dos dados reais.
+  const businessName = user ? user.businessName || 'Seu negócio' : '';
+  const planLabel = user ? getPlanShellLabel(user.plan || '') : '';
+  const roleLabel = !user ? '' : user.role === 'employee' ? prof.S : (user.role && ROLE_LABEL[user.role]) || 'Administradora';
   const title = NAV_ITEMS.find((item) => item.id === activeId)?.label ?? 'EasyAgenda+';
   const handleLogout = () => {
     void logout();
