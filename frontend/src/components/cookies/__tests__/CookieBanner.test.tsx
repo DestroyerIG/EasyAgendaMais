@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABRIR_PREFERENCIAS_EVENT, lerConsentimento, salvarConsentimento } from '@/lib/cookieConsent';
+import { ATRIBUTO_JA_ESCOLHEU } from '@/lib/cookieConsentBase';
 
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
@@ -76,6 +78,23 @@ describe('CookieBanner', () => {
     });
     expect(dialogo()).not.toBeNull();
     expect(screen.getByRole('switch', { name: 'Marketing' })).toBeChecked();
+  });
+
+  it('já sai no HTML do servidor, para aparecer junto com a página (LCP no celular)', () => {
+    const html = renderToString(<CookieBanner />);
+    expect(html).toContain('Cookies no EasyAgenda+');
+    expect(html).toContain('data-cookie-banner');
+  });
+
+  it('ao reabrir, tira a marca do <html> que o esconderia pelo CSS', () => {
+    salvarConsentimento(false);
+    document.documentElement.setAttribute(ATRIBUTO_JA_ESCOLHEU, '');
+    render(<CookieBanner />);
+    act(() => {
+      window.dispatchEvent(new Event(ABRIR_PREFERENCIAS_EVENT));
+    });
+    expect(document.documentElement.hasAttribute(ATRIBUTO_JA_ESCOLHEU)).toBe(false);
+    expect(dialogo()).not.toBeNull();
   });
 
   it('não aparece fora das rotas públicas', () => {

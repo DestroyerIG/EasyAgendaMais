@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { MetaPixel } from '@/components/analytics/MetaPixel'
 import { CookieBanner } from '@/components/cookies/CookieBanner'
 import { siteUrl } from '@/lib/siteUrl'
+import { SCRIPT_JA_ESCOLHEU } from '@/lib/cookieConsentBase'
 import localFont from 'next/font/local'
 import easyAgendaLogo from '@/icons/easyagenda-logo.png'
 
@@ -57,7 +58,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <head />
+      <head>
+        {/* Esconde o pop-up de cookies antes da pintura se o visitante já escolheu. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_JA_ESCOLHEU }} />
+      </head>
       <body className={`${plusJakartaSans.variable} ${spaceGrotesk.variable}`}>
         <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:bg-brand focus:text-on-brand focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold">
           Pular para o conteúdo
