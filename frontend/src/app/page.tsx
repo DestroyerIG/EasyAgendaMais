@@ -21,7 +21,7 @@ const painPoints = [
     panelLabel: 'Configuração de Sinal Pix',
     panelBadge: 'Definido por serviço',
     panelRow: { title: 'Depósito de Reserva', subtitle: 'Cobrado no agendamento pelo link', value: '30% do serviço' },
-    panelFoot: { icone: 'verified_user', text: 'Taxa de no-show menor', tone: 'text-whatsapp' },
+    panelFoot: { icone: 'verified_user', text: 'Taxa de no-show menor', tone: 'text-whatsapp-text' },
   },
   {
     icone: 'radar',
@@ -244,7 +244,7 @@ export default async function HomePage() {
                   className="grid grid-cols-1 items-center gap-6 rounded-card border border-line bg-bg p-6 sm:p-8 lg:grid-cols-12"
                 >
                   <div className="flex flex-col gap-3 lg:col-span-6">
-                    <div className="flex items-center gap-2 text-sm font-bold text-brand">
+                    <div className="flex items-center gap-2 text-sm font-bold text-brand-text">
                       <Icon name={pain.icone} size={20} />
                       <span>{pain.tag}</span>
                     </div>

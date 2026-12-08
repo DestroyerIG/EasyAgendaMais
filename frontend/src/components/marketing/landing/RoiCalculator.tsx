@@ -64,7 +64,7 @@ export function RoiCalculator() {
           </div>
 
           <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-5 shadow-sm">
-            <div className="flex items-center gap-2 text-whatsapp">
+            <div className="flex items-center gap-2 text-whatsapp-text">
               <Icon name="trending_up" size={20} />
               <span className="text-sm font-bold">Com o EasyAgenda+</span>
             </div>

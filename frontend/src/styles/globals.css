@@ -5,10 +5,11 @@
 @font-face {
   font-family: 'Material Symbols Outlined';
   font-style: normal;
-  font-weight: 100 700;
+  font-weight: 400;
   font-display: block;
-  /* O til resolve o pacote pelo bundler (não é um caminho de disco); não remover. */
-  src: url('~material-symbols/material-symbols-outlined.woff2') format('woff2');
+  /* Fonte reduzida aos ícones usados (~26 KiB em vez de ~4 MB). Ícone novo?
+     Rode `python scripts/subset-icons.py`. */
+  src: url('../assets/fonts/material-symbols-subset.woff2') format('woff2');
 }
 
 .material-symbols-outlined {
@@ -52,6 +53,7 @@
     --color-on-brand: 26 24 23;
     --color-brand-text: 179 77 0;
     --color-whatsapp: 18 140 74;
+    --color-whatsapp-text: 14 118 62;
     --color-success: 22 163 74;
     --color-success-text: 21 128 61;
     --color-warning: 217 119 6;
@@ -81,6 +83,7 @@
     --color-on-brand: 26 24 23;
     --color-brand-text: 255 154 61;
     --color-whatsapp: 37 211 102;
+    --color-whatsapp-text: 37 211 102;
     --color-success: 74 222 128;
     --color-success-text: 74 222 128;
     --color-warning: 251 191 36;
@@ -123,6 +126,7 @@
     --color-on-brand: 26 24 23;
     --color-brand-text: 179 77 0;
     --color-whatsapp: 18 140 74;
+    --color-whatsapp-text: 14 118 62;
     --color-success: 22 163 74;
     --color-success-text: 21 128 61;
     --color-warning: 217 119 6;

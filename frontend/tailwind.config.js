@@ -29,6 +29,8 @@ module.exports = {
         'on-brand': token('on-brand'),
         'brand-text': token('brand-text'),
         whatsapp: token('whatsapp'),
+        // Verde para texto: mais escuro no claro, para passar no contraste AA.
+        'whatsapp-text': token('whatsapp-text'),
         success: token('success'),
         'success-text': token('success-text'),
         warning: token('warning'),
