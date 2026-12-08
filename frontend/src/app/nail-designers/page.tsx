@@ -174,7 +174,7 @@ export default function NailDesignersPage() {
                     <p className="text-sm text-muted">{pain.description}</p>
                   </div>
                   <div className="rounded-xl bg-surface-2 p-4">
-                    <div className="mb-1 flex items-center gap-2 text-sm font-bold text-whatsapp">
+                    <div className="mb-1 flex items-center gap-2 text-sm font-bold text-whatsapp-text">
                       <Icon name="verified_user" size={18} />
                       {pain.solutionLabel}
                     </div>
@@ -191,7 +191,7 @@ export default function NailDesignersPage() {
           <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
               <div className="max-w-2xl">
-                <span className="text-xs font-bold uppercase tracking-widest text-brand">Galeria na sua página</span>
+                <span className="text-xs font-bold uppercase tracking-widest text-brand-text">Galeria na sua página</span>
                 <h2 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight text-ink sm:text-[32px] lg:text-[36px]">
                   Sua vitrine de unhas na mesma página do agendamento
                 </h2>
@@ -199,7 +199,7 @@ export default function NailDesignersPage() {
                   A cliente vê seus trabalhos na sua página e agenda o serviço logo abaixo.
                 </p>
               </div>
-              <div className="flex w-fit items-center gap-2 rounded-lg bg-whatsapp/10 px-3.5 py-2 text-sm font-semibold text-whatsapp">
+              <div className="flex w-fit items-center gap-2 rounded-lg bg-whatsapp/10 px-3.5 py-2 text-sm font-semibold text-whatsapp-text">
                 <Icon name="image" size={20} />
                 Galeria em destaque na sua página
               </div>

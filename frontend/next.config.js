@@ -17,6 +17,9 @@ const nextConfig = {
   env: { NEXT_PUBLIC_META_PIXEL_ID: META_PIXEL_ID },
   output: 'standalone',
   outputFileTracingRoot: path.join(__dirname, '..'),
+  // CSS embutido no HTML: tira os arquivos .css do caminho crítico (bloqueavam a primeira
+  // pintura no celular). O CSS do site é pequeno (~18 KiB), então compensa.
+  experimental: { inlineCss: true },
 
   async headers() {
     const getOrigin = (value, fallback) => {

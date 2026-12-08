@@ -610,7 +610,7 @@ export function PricingPlansSection({
     <section id={sectionId} className={className}>
       {showHeader && (
         <div className="mx-auto mb-6 sm:mb-10 max-w-3xl text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-brand">Investimento justo e transparente</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-brand-text">Investimento justo e transparente</p>
           <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">{title}</h2>
           <p className="mt-4 text-muted">{subtitle}</p>
           <p className="mt-3 text-sm text-muted">
@@ -682,7 +682,7 @@ export function PricingPlansSection({
                 )}
                 {/* Sob consulta não tem teste grátis: o valor é combinado antes. */}
                 {!sobConsulta && (
-                  <p className="mt-2 inline-flex items-center rounded-full bg-whatsapp/10 px-3 py-1.5 text-[11px] font-medium leading-snug text-whatsapp sm:text-xs">
+                  <p className="mt-2 inline-flex items-center rounded-full bg-whatsapp/10 px-3 py-1.5 text-[11px] font-medium leading-snug text-whatsapp-text sm:text-xs">
                     7 dias grátis sem cartão, ou 14 com cartão cadastrado
                   </p>
                 )}
@@ -738,7 +738,7 @@ export function PricingPlansSection({
                       className={[
                         'w-full rounded-xl px-4 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-75',
                         current
-                          ? 'bg-whatsapp/15 text-whatsapp'
+                          ? 'bg-whatsapp/15 text-whatsapp-text'
                           : recommended
                           ? 'bg-brand text-on-brand hover:opacity-90'
                           : 'border border-line bg-bg text-ink hover:bg-surface-2',
@@ -754,7 +754,7 @@ export function PricingPlansSection({
                       className={[
                         'w-full rounded-xl border px-4 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-75',
                         current
-                          ? 'border-whatsapp/40 bg-whatsapp/10 text-whatsapp'
+                          ? 'border-whatsapp/40 bg-whatsapp/10 text-whatsapp-text'
                           : 'border-status-confirmed/40 bg-status-confirmed/10 text-status-confirmed hover:bg-status-confirmed/20',
                       ].join(' ')}
                     >

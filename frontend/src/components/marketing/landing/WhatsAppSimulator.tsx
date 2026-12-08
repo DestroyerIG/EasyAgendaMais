@@ -132,7 +132,7 @@ export function WhatsAppSimulator() {
               <span className="text-sm font-bold text-ink">Studio Exemplo</span>
               <Icon name="verified" size={16} className="text-status-confirmed" />
             </div>
-            <span className="text-xs font-bold text-whatsapp">WhatsApp</span>
+            <span className="text-xs font-bold text-whatsapp-text">WhatsApp</span>
           </div>
         </div>
 
@@ -155,14 +155,14 @@ export function WhatsAppSimulator() {
             ].join(' ')}
           >
             {bubble.from === 'bot' && !bubble.confirmed && (
-              <div className="mb-1 flex items-center gap-1 text-brand">
+              <div className="mb-1 flex items-center gap-1 text-brand-text">
                 <Icon name="smart_toy" size={14} />
                 <span className="text-xs font-bold">EasyAgenda+ Bot</span>
               </div>
             )}
 
             {bubble.from === 'bot' && bubble.confirmed && (
-              <div className="mb-1 flex items-center gap-1.5 text-whatsapp">
+              <div className="mb-1 flex items-center gap-1.5 text-whatsapp-text">
                 <Icon name="check_circle" size={16} />
                 <span className="text-sm font-bold">Agendamento confirmado</span>
               </div>
