@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ForcedLight } from '@/components/theme/ForcedLight';
 import { cn } from '@/lib/cn';
 import { ABRIR_PREFERENCIAS_EVENT, lerConsentimento, salvarConsentimento } from '@/lib/cookieConsent';
+import { ATRIBUTO_JA_ESCOLHEU } from '@/lib/cookieConsentBase';
 import { rotaPermitePixel } from '@/lib/metaPixel';
 
-type Estado = 'carregando' | 'aberto' | 'fechado';
+type Estado = 'aberto' | 'fechado';
 
 const botao =
   'min-h-11 flex-1 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
@@ -63,7 +64,9 @@ function Interruptor({
  */
 export function CookieBanner() {
   const pathname = usePathname();
-  const [estado, setEstado] = useState<Estado>('carregando');
+  // Começa aberto já no servidor: o pop-up sai no HTML e aparece com a página. Para quem já
+  // escolheu, o script do <head> (SCRIPT_JA_ESCOLHEU) o esconde até o efeito abaixo fechar.
+  const [estado, setEstado] = useState<Estado>('aberto');
   const [preferencias, setPreferencias] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const cartao = useRef<HTMLDivElement>(null);
@@ -71,6 +74,7 @@ export function CookieBanner() {
   useEffect(() => {
     setEstado(lerConsentimento() ? 'fechado' : 'aberto');
     const reabrir = () => {
+      document.documentElement.removeAttribute(ATRIBUTO_JA_ESCOLHEU);
       setMarketing(lerConsentimento()?.marketing === true);
       setPreferencias(true);
       setEstado('aberto');
@@ -95,6 +99,7 @@ export function CookieBanner() {
     <ForcedLight>
       <div
         ref={cartao}
+        data-cookie-banner=""
         tabIndex={-1}
         role="dialog"
         aria-label="Cookies no EasyAgenda+"

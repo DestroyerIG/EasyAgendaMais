@@ -32,6 +32,11 @@
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
+/* Pop-up de cookies vem no HTML; quem já escolheu não o vê piscar (ver cookieConsentBase.ts). */
+html[data-cookie-consent] [data-cookie-banner] {
+  display: none;
+}
+
 /* ─── Base ───────────────────────────────────────────────────────────────────── */
 
 @layer base {

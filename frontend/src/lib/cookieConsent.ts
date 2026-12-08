@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CONSENT_KEY, CONSENT_MAX_AGE_MS, CONSENT_VERSION } from './cookieConsentBase';
 
 /**
  * Consentimento de cookies (LGPD).
@@ -9,9 +10,7 @@ import { useEffect, useState } from 'react';
  * só "marketing" (pixel da Meta) é controlado aqui. Sem escolha válida, vale como recusado.
  */
 
-export const CONSENT_KEY = 'cookie_consent';
-export const CONSENT_VERSION = 1;
-export const CONSENT_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+export { CONSENT_KEY, CONSENT_MAX_AGE_MS, CONSENT_VERSION };
 export const CONSENT_EVENT = 'easyagenda:consent';
 export const ABRIR_PREFERENCIAS_EVENT = 'easyagenda:cookies-abrir';
 
