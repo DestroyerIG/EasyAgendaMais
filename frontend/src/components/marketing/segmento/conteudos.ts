@@ -199,21 +199,21 @@ export const BARBEARIA: ConteudoSegmento = {
     itens: [
       {
         photo: '/images/segmentos/barbearia-1.webp',
-        alt: 'Ilustração de tesoura para o serviço Corte Degradê',
+        alt: 'Barbeiro fazendo corte degradê com máquina em cliente na barbearia',
         duration: '40m de duração',
         title: 'Corte Degradê',
         price: 55,
       },
       {
         photo: '/images/segmentos/barbearia-2.webp',
-        alt: 'Ilustração de rosto masculino para o serviço Corte Degradê e Barba',
+        alt: 'Barbeiro aparando a barba de cliente com máquina',
         duration: '45m de duração',
         title: 'Corte Degradê & Barba',
         price: 85,
       },
       {
         photo: '/images/segmentos/barbearia-3.webp',
-        alt: 'Ilustração de folhas e vapor para o serviço Barba com Toalha Quente',
+        alt: 'Barbeiro fazendo barba com navalha e toalha quente em cliente reclinado',
         duration: '30m de duração',
         title: 'Barba com Toalha Quente',
         price: 40,
@@ -322,21 +322,21 @@ export const SALAO: ConteudoSegmento = {
     itens: [
       {
         photo: '/images/segmentos/salao-1.webp',
-        alt: 'Ilustração de secador de cabelo para o serviço Escova Modelada',
+        alt: 'Cabeleireira fazendo escova modelada com secador e escova redonda',
         duration: '1h de duração',
         title: 'Escova Modelada',
         price: 90,
       },
       {
         photo: '/images/segmentos/salao-2.webp',
-        alt: 'Ilustração de paleta de cores para o serviço Mechas e Tonalização',
+        alt: 'Cabeleireira aplicando mechas com papel-alumínio em cliente',
         duration: '3h 30m de duração',
         title: 'Mechas & Tonalização',
         price: 380,
       },
       {
         photo: '/images/segmentos/salao-3.webp',
-        alt: 'Ilustração de gota para o serviço Cronograma Capilar',
+        alt: 'Cliente recebendo hidratação capilar no lavatório do salão',
         duration: '1h 30m de duração',
         title: 'Cronograma Capilar',
         price: 150,
@@ -442,21 +442,21 @@ export const ESTETICA: ConteudoSegmento = {
     itens: [
       {
         photo: '/images/segmentos/estetica-1.webp',
-        alt: 'Ilustração de rosto para o procedimento Limpeza de Pele Profunda',
+        alt: 'Esteticista fazendo limpeza de pele em cliente deitada na maca',
         duration: '1h 15m de duração',
         title: 'Limpeza de Pele Profunda',
         price: 160,
       },
       {
         photo: '/images/segmentos/estetica-2.webp',
-        alt: 'Ilustração de cuidados pessoais para o procedimento Drenagem Linfática',
+        alt: 'Esteticista fazendo drenagem linfática nas pernas de cliente',
         duration: '1h de duração',
         title: 'Drenagem Linfática',
         price: 140,
       },
       {
         photo: '/images/segmentos/estetica-3.webp',
-        alt: 'Ilustração de mão para o serviço Massagem Relaxante',
+        alt: 'Terapeuta fazendo massagem relaxante nas costas de cliente',
         duration: '50m de duração',
         title: 'Massagem Relaxante',
         price: 120,
@@ -562,21 +562,21 @@ export const CILIOS: ConteudoSegmento = {
     itens: [
       {
         photo: '/images/segmentos/cilios-1.webp',
-        alt: 'Ilustração de olho para o serviço Extensão Volume Brasileiro',
+        alt: 'Lash designer aplicando extensão de cílios volume brasileiro com pinça',
         duration: '2h de duração',
         title: 'Extensão Volume Brasileiro',
         price: 180,
       },
       {
         photo: '/images/segmentos/cilios-2.webp',
-        alt: 'Ilustração de rosto feminino para o serviço Lash Lifting',
+        alt: 'Cliente sorrindo com cílios curvados após lash lifting',
         duration: '1h de duração',
         title: 'Lash Lifting',
         price: 120,
       },
       {
         photo: '/images/segmentos/cilios-3.webp',
-        alt: 'Ilustração de pincel para o serviço Design de Sobrancelha com Henna',
+        alt: 'Designer de sobrancelhas aplicando henna com pincel em cliente',
         duration: '45m de duração',
         title: 'Design de Sobrancelha com Henna',
         price: 60,
