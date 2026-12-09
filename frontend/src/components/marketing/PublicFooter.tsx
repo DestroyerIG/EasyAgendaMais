@@ -9,12 +9,12 @@ const defaultContactUrl =
   'https://wa.me/5583991347023?text=Ol%C3%A1%2C%20quero%20conhecer%20o%20EasyAgenda';
 
 const segmentLinks = [
-  { label: 'Barbearias', href: '/cadastro' },
+  { label: 'Barbearias', href: '/barbearia' },
   { label: 'Esmalterias e Unhas', href: '/nail-designers' },
-  { label: 'Cílios e Sobrancelhas', href: '/cadastro' },
-  { label: 'Salões de Beleza', href: '/cadastro' },
-  { label: 'Clínicas de Estética', href: '/cadastro' },
-  { label: 'Spas & Massoterapia', href: '/cadastro' },
+  { label: 'Cílios e Sobrancelhas', href: '/cilios-e-sobrancelhas' },
+  { label: 'Salões de Beleza', href: '/salao-de-beleza' },
+  { label: 'Clínicas de Estética', href: '/estetica' },
+  { label: 'Spas & Massoterapia', href: '/estetica' },
 ];
 
 const resourceLinks = [
