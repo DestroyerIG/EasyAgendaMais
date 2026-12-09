@@ -24,6 +24,7 @@ const resourceLinks = [
   { label: 'Hora de voltar', href: '#recursos' },
   { label: 'Fechamento de Caixa', href: '#recursos' },
   { label: 'Planos e Preços', href: '#planos' },
+  { label: 'Blog', href: '/blog' },
 ];
 
 export function PublicFooter() {

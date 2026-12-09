@@ -23,6 +23,7 @@ const ROTAS_COM_PIXEL = [
   '/salao-de-beleza',
   '/estetica',
   '/cilios-e-sobrancelhas',
+  '/blog',
   '/termos',
   '/privacidade',
   '/cookies',
@@ -46,7 +47,8 @@ export function rotaPermitePixel(pathname: string | null | undefined): boolean {
   // "/index". Sem tratar isso, o pop-up de cookies saía vazio no HTML e aparecia no
   // navegador, quebrando a hidratação (erro React #418) na página inicial.
   const rota = pathname.replace(/\/+$/, '').replace(/^\/index$/, '') || '/';
-  return ROTAS_COM_PIXEL.includes(rota);
+  // Os artigos do blog também são páginas públicas de divulgação.
+  return ROTAS_COM_PIXEL.includes(rota) || rota.startsWith('/blog/');
 }
 
 /** Dispara um evento padrão da Meta. Não faz nada se o pixel estiver desligado ou sem consentimento. */

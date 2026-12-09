@@ -8,6 +8,7 @@ const navItems = [
   { href: '/#inicio', label: 'Início' },
   { href: '/#recursos', label: 'Recursos' },
   { href: '/#planos', label: 'Planos' },
+  { href: '/blog', label: 'Blog' },
   { href: '/#contato', label: 'Contato' },
 ];
 

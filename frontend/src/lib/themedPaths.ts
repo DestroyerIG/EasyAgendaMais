@@ -81,6 +81,8 @@ export const THEMED_PATHS: readonly string[] = [
   'src/components/marketing/PublicFooter.tsx',
   'src/components/marketing/landing',
   'src/components/marketing/segmento',
+  'src/app/blog',
+  'src/components/marketing/blog',
   'src/app/agendar',
   'src/components/publicBooking',
   'src/components/comanda',
