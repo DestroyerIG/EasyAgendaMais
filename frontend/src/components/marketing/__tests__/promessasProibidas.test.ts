@@ -31,6 +31,10 @@ function arquivosEm(pasta: string): string[] {
 const ARQUIVOS_DE_VENDA = [
   'src/app/page.tsx',
   'src/app/nail-designers/page.tsx',
+  'src/app/barbearia/page.tsx',
+  'src/app/salao-de-beleza/page.tsx',
+  'src/app/estetica/page.tsx',
+  'src/app/cilios-e-sobrancelhas/page.tsx',
   'src/app/pagamento/page.tsx',
   ...arquivosEm('src/components/marketing'),
 ];

@@ -6,9 +6,13 @@ import { Icon } from '@/components/ui';
 import { HeroPhoneMockup } from './HeroPhoneMockup';
 import { segments, segmentOrder, type SegmentKey } from './heroSegments';
 
-// Segmentos com página dedicada própria — os demais seguem direto pro cadastro geral.
+// Página dedicada de cada segmento (conteúdo em components/marketing/segmento/conteudos.ts).
 const segmentLandingHref: Partial<Record<SegmentKey, string>> = {
+  barbearia: '/barbearia',
   unhas: '/nail-designers',
+  cilios: '/cilios-e-sobrancelhas',
+  salao: '/salao-de-beleza',
+  estetica: '/estetica',
 };
 
 export function Hero() {
