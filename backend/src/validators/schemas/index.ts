@@ -45,4 +45,5 @@ export {
 	adminOverrideStatusBodySchema,
 	adminCancelSubscriptionBodySchema,
 	adminExtendTrialBodySchema,
+	adminHardDeleteBodySchema,
 } from './adminSchemas.js';

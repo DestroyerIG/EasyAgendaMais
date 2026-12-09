@@ -16,6 +16,7 @@ import { motivoParaNaoEstenderTeste } from '../modules/admin/painel.rules.js';
 import { SalaoSobConsultaError, valorCombinadoDe } from '../config/valorPlano.js';
 import { asaasService } from '../integrations/asaas/service.js';
 import { professionalService } from './professionalService.js';
+import { supabaseAuthService } from './supabaseAuthService.js';
 import type { Request } from 'express';
 
 interface AuthUser {
@@ -625,6 +626,74 @@ export const adminService = {
       });
       throw error;
     }
+  },
+
+  /**
+   * Exclusão definitiva: libera o e-mail para um cadastro novo. Cancela a assinatura no Asaas
+   * (se falhar, nada é apagado, para não seguir cobrando), apaga o negócio com tudo dele e, por
+   * último, as identidades no Supabase. O operador confirma digitando o e-mail do negócio.
+   */
+  async excluirDefinitivo(
+    authUser: AuthUser | null,
+    tenantId: string,
+    body: TenantActionBody & { email?: string },
+    req: Request
+  ): Promise<{ tenantId: string; identidadesNaoApagadas: number }> {
+    ensureConfirmed(body.confirmation);
+
+    const dados = await adminRepository.dadosParaExclusao(tenantId);
+    if (!dados) throw new NotFoundError('Negócio');
+
+    if (authUser?.businessId && authUser.businessId === tenantId) {
+      throw new ForbiddenError('Você não pode excluir o negócio da sua própria conta.');
+    }
+
+    const digitado = (body.email ?? '').trim().toLowerCase();
+    const emailNegocio = (dados.email ?? '').trim().toLowerCase();
+    if (!digitado || digitado !== emailNegocio) {
+      throw new ValidationError('O e-mail digitado não é o deste negócio.', ['Digite o e-mail do negócio para confirmar.']);
+    }
+
+    const contexto = await subscriptionRepository.getBusinessBillingContext(tenantId);
+    const assinaturaGateway = (contexto?.provider_subscription_id as string | null | undefined) || null;
+    if (assinaturaGateway) {
+      await asaasService.cancelSubscription(assinaturaGateway);
+    }
+
+    const emails = [...new Set([emailNegocio, ...dados.usuarios.map((u) => u.email.toLowerCase())])];
+    const apagado = await adminRepository.excluirNegocioDefinitivo(tenantId, emails);
+    if (!apagado) throw new NotFoundError('Negócio');
+
+    let identidadesNaoApagadas = 0;
+    for (const usuario of dados.usuarios) {
+      if (!usuario.supabaseUserId) continue;
+      try {
+        await supabaseAuthService.deleteUserById(usuario.supabaseUserId);
+      } catch (error) {
+        identidadesNaoApagadas += 1;
+        logger.error({ err: error, tenantId, supabaseUserId: usuario.supabaseUserId }, 'Admin: identidade não apagada no Supabase');
+      }
+    }
+
+    // O negócio já não existe: a auditoria guarda o id e o e-mail nos detalhes, sem a chave estrangeira.
+    await auditLogService.logAdminAction({
+      req,
+      actionType: 'TENANT_HARD_DELETED',
+      ...actorPayload(authUser),
+      resourceType: 'business',
+      details: {
+        businessId: tenantId,
+        nome: dados.nome,
+        email: emailNegocio,
+        usuarios: dados.usuarios.length,
+        assinaturaCancelada: Boolean(assinaturaGateway),
+        identidadesNaoApagadas,
+        reason: body.reason || null,
+      },
+    });
+
+    logger.info({ tenantId, identidadesNaoApagadas }, 'Admin: negócio excluído definitivamente');
+    return { tenantId, identidadesNaoApagadas };
   },
 
   async cancelSubscription(

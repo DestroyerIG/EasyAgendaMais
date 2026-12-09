@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Icon, buttonVariants } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { AcaoComMotivoModal, type CampoEscolha } from '@/components/admin/AcaoComMotivoModal';
@@ -12,7 +13,8 @@ import type { DetalheNegocio } from '@/types/admin';
 
 type Negocio = DetalheNegocio['negocio'];
 
-type TipoAcao = 'estender' | 'bloquear' | 'desbloquear' | 'sincronizar' | 'valorSalao' | 'plano' | 'status' | 'cancelar';
+type TipoAcao =
+  | 'estender' | 'bloquear' | 'desbloquear' | 'sincronizar' | 'valorSalao' | 'plano' | 'status' | 'cancelar' | 'excluir';
 
 /** Status de assinatura aceitos por PATCH /admin/subscriptions/:id/status. */
 const STATUS_ASSINATURA: Array<{ valor: string; rotulo: string }> = [
@@ -30,8 +32,13 @@ interface Config {
   icone: string;
   descricao: string;
   rotuloConfirmar: string;
-  sucesso: string;
+  /** Texto do aviso de sucesso. Pode depender da resposta da ação. */
+  sucesso: string | ((resultado: unknown) => string);
   perigo?: boolean;
+  /** O operador digita este texto para liberar o botão de confirmar. */
+  textoDeConfirmacao?: string;
+  /** O negócio deixa de existir: depois do sucesso, volta para a lista. */
+  voltarParaLista?: boolean;
   campoDias?: boolean;
   campoEscolha?: CampoEscolha;
   campoValor?: boolean;
@@ -120,6 +127,22 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
       perigo: true,
       executar: (motivo) => adminApi.cancelSubscriptionAdmin(id, motivo),
     },
+    excluir: {
+      rotulo: 'Excluir definitivamente',
+      icone: 'delete_forever',
+      descricao: `Apaga ${n.nome} de vez: o login de todas as pessoas, a agenda, os clientes e o histórico. A assinatura no gateway é cancelada antes. O e-mail ${n.email} fica livre para um cadastro novo. Não dá para desfazer.`,
+      rotuloConfirmar: 'Excluir definitivamente',
+      sucesso: (resultado) => {
+        const pendentes = (resultado as { data?: { identidadesNaoApagadas?: number } } | null)?.data?.identidadesNaoApagadas ?? 0;
+        return pendentes > 0
+          ? `Negócio excluído, mas ${pendentes} login(s) não saíram do Supabase. Apague por lá antes do novo cadastro.`
+          : 'Negócio excluído. O e-mail está livre para um cadastro novo.';
+      },
+      perigo: true,
+      textoDeConfirmacao: n.email,
+      voltarParaLista: true,
+      executar: (motivo) => adminApi.excluirDefinitivo(id, n.email, motivo),
+    },
   };
 }
 
@@ -131,6 +154,7 @@ interface Props {
 
 export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
   const { showToast } = useToast();
+  const router = useRouter();
   const [aberta, setAberta] = useState<TipoAcao | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -144,6 +168,7 @@ export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
     'plano',
     'status',
     'cancelar',
+    ...(negocio.email ? (['excluir'] as const) : []),
   ];
 
   const confirmar = async (motivo: string, dias?: number, escolha?: string, valor?: number) => {
@@ -151,10 +176,11 @@ export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
     const acao = config[aberta];
     setEnviando(true);
     try {
-      await acao.executar(motivo, dias, escolha, valor);
-      showToast(acao.sucesso, 'success');
+      const resultado = await acao.executar(motivo, dias, escolha, valor);
+      showToast(typeof acao.sucesso === 'function' ? acao.sucesso(resultado) : acao.sucesso, 'success');
       setAberta(null);
-      onConcluido();
+      if (acao.voltarParaLista) router.push('/admin/negocios');
+      else onConcluido();
     } catch (e) {
       showToast(getApiErrorMessage(e, 'Não foi possível concluir a ação.'), 'error');
     } finally {
@@ -200,6 +226,7 @@ export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
           campoDias={atual.campoDias}
           campoEscolha={atual.campoEscolha}
           campoValor={atual.campoValor}
+          textoDeConfirmacao={atual.textoDeConfirmacao}
           enviando={enviando}
           onConfirmar={(motivo, dias, escolha, valor) => void confirmar(motivo, dias, escolha, valor)}
           onFechar={() => setAberta(null)}

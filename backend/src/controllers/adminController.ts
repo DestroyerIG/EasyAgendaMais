@@ -125,6 +125,15 @@ export const softDeleteTenant = async (req: Request, res: Response, next: NextFu
   }
 };
 
+export const excluirDefinitivo = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const data = await adminService.excluirDefinitivo(req.user, req.params['id'] as string, req.body, req);
+    sendSuccess(res, data);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const blockUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const data = await adminService.blockUser(req.user, req.params['id'] as string, req.body, req);
