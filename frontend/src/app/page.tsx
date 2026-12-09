@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { PublicNavbar } from '@/components/marketing/PublicNavbar';
@@ -10,6 +11,9 @@ import { Hero } from '@/components/marketing/landing/Hero';
 import { WhatsAppSimulator } from '@/components/marketing/landing/WhatsAppSimulator';
 import { RoiCalculator } from '@/components/marketing/landing/RoiCalculator';
 import { SectionHeading } from '@/components/marketing/landing/SectionHeading';
+import { dadosEstruturadosHome } from '@/components/marketing/landing/dadosEstruturadosHome';
+import { siteUrl } from '@/lib/siteUrl';
+import easyAgendaLogo from '@/icons/easyagenda-logo.png';
 
 const painPoints = [
   {
@@ -125,8 +129,35 @@ const defaultContactUrl =
 
 export const revalidate = 300;
 
-// Na raiz, o canonical relativo do layout ('./') vira "/index"; aqui fica explícito.
-export const metadata = { alternates: { canonical: '/' } };
+const TITULO_HOME = 'Sistema de agendamento para salão, barbearia e estética | EasyAgenda+';
+const DESCRICAO_HOME =
+  'Agenda online para negócios de beleza: o cliente agenda pelo link, paga o sinal no Pix e recebe lembrete no WhatsApp. Caixa, comissões e 7 dias grátis sem cartão.';
+
+export const metadata: Metadata = {
+  title: TITULO_HOME,
+  description: DESCRICAO_HOME,
+  keywords: [
+    'sistema de agendamento',
+    'agenda online para salão',
+    'agendamento online barbearia',
+    'sistema para clínica de estética',
+    'sinal via Pix',
+    'lembrete no WhatsApp',
+  ],
+  // Na raiz, o canonical relativo do layout ('./') vira "/index"; aqui fica explícito.
+  alternates: { canonical: '/' },
+  openGraph: { title: TITULO_HOME, description: DESCRICAO_HOME, type: 'website', url: '/' },
+  twitter: { card: 'summary_large_image', title: TITULO_HOME, description: DESCRICAO_HOME },
+};
+
+const jsonLdHome = JSON.stringify(
+  dadosEstruturadosHome({
+    siteUrl: siteUrl(),
+    logoUrl: new URL(easyAgendaLogo.src, siteUrl()).toString(),
+    descricao: DESCRICAO_HOME,
+    faq: faqItems,
+  }),
+).replace(/</g, '\\u003c');
 
 export default async function HomePage() {
   const testimonials = await buscarDepoimentosPublicos();
@@ -135,6 +166,7 @@ export default async function HomePage() {
 
   return (
     <ForcedLight className="min-h-screen bg-bg text-ink">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHome }} />
       <PublicNavbar />
 
       <main id="main-content">
