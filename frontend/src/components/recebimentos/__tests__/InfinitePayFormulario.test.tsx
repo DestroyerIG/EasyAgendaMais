@@ -31,4 +31,17 @@ describe('InfinitePayFormulario', () => {
     await waitFor(() => expect(onConectado).toHaveBeenCalledWith(estado));
     expect(recebimentosApi.conectarChave).toHaveBeenCalledWith({ handle: '$loja', chave: 'abc123', aceite: true });
   });
+
+  it('não deixa o navegador preencher o login salvo nos campos', () => {
+    render(<InfinitePayFormulario onConectado={vi.fn()} />);
+    const tag = screen.getByLabelText('InfiniteTag');
+    const chave = screen.getByLabelText('Chave de API');
+    expect(chave).toHaveAttribute('type', 'text');
+    for (const campo of [tag, chave]) {
+      expect(campo).toHaveAttribute('autocomplete', 'off');
+      expect(campo).toHaveAttribute('data-1p-ignore');
+      expect(campo).toHaveAttribute('data-lpignore', 'true');
+    }
+    expect(screen.getByText(/nome de usuário na InfinitePay/)).toBeInTheDocument();
+  });
 });

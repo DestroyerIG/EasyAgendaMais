@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import { Banner, Button, Input } from '@/components/ui';
 import { recebimentosApi, type EstadoRecebimentos } from '@/lib/recebimentos';
 import { getApiErrorMessage } from '@/utils/handleApiError';
@@ -8,6 +8,19 @@ import { getApiErrorMessage } from '@/utils/handleApiError';
 // Formulário da InfinitePay (InfiniteTag + chave de API + aceite), usado em Recebimentos e no onboarding.
 
 const rotulo = 'block text-[14px] font-semibold text-ink';
+
+// Estes campos não são de login: sem `type="password"` e com os avisos aos gerenciadores de senha,
+// o navegador não preenche o e-mail e a senha salvos do EasyAgenda+ aqui.
+const semAutopreencher = {
+  autoComplete: 'off',
+  autoCorrect: 'off',
+  autoCapitalize: 'none',
+  spellCheck: false,
+  'data-1p-ignore': true,
+  'data-lpignore': 'true',
+  'data-bwignore': true,
+  'data-form-type': 'other',
+} as const;
 
 export function InfinitePayFormulario({ onConectado }: { onConectado: (estado: EstadoRecebimentos) => void }) {
   const [handle, setHandle] = useState('');
@@ -34,28 +47,34 @@ export function InfinitePayFormulario({ onConectado }: { onConectado: (estado: E
   };
 
   return (
-    <form onSubmit={conectar} className="space-y-3">
+    <form onSubmit={conectar} autoComplete="off" className="space-y-3">
       <div className="space-y-1">
         <label htmlFor="infinitepay-handle" className={rotulo}>InfiniteTag</label>
         <Input
           id="infinitepay-handle"
+          name="infinitepay-tag"
           value={handle}
           onChange={(e) => setHandle(e.target.value)}
           placeholder="$sua-infinitetag"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
+          aria-describedby="infinitepay-handle-ajuda"
+          {...semAutopreencher}
         />
+        <p id="infinitepay-handle-ajuda" className="text-[13px] text-muted">
+          É o seu nome de usuário na InfinitePay, que começa com $ (ex.: $barbeariadojoao). No app da InfinitePay, ela
+          aparece no seu perfil, junto do seu nome. É a mesma que outras contas InfinitePay usam para te mandar dinheiro.
+        </p>
       </div>
       <div className="space-y-1">
         <label htmlFor="infinitepay-chave" className={rotulo}>Chave de API</label>
         <Input
           id="infinitepay-chave"
-          type="password"
+          name="infinitepay-chave-api"
+          type="text"
           value={chave}
           onChange={(e) => setChave(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
+          placeholder="inchk_..."
+          style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
+          {...semAutopreencher}
         />
       </div>
       <label className="flex min-h-11 items-start gap-2 text-[14px] text-ink">

@@ -33,7 +33,7 @@ Mostre este roteiro ao dono do negócio. Ele segue a tela de Ajustes.
 1. No app ou no site da InfinitePay, ative **Habilitar checkout integrado**.
 2. Crie uma **chave de API**. Ela começa com `inchk_` e aparece **uma vez só**. Copie na hora.
 3. No EasyAgenda+, abra **Ajustes › Recebimentos › InfinitePay**.
-4. Cole a **InfiniteTag** (o nome de usuário da conta na InfinitePay) e a **chave**.
+4. Cole a **InfiniteTag** e a **chave**. A InfiniteTag é o nome de usuário da conta na InfinitePay, que começa com `$` (ex.: `$barbeariadojoao`). Ela aparece no perfil, no app da InfinitePay, e é a mesma que outras contas InfinitePay usam para mandar dinheiro.
 5. Leia e aceite os avisos da tela.
 6. Clique em **Conectar**.
 
