@@ -854,31 +854,22 @@ describe('whatsappFlowService guards', () => {
     expect(mockPoolQuery).not.toHaveBeenCalled();
   });
 
-  it('responde fora do expediente quando mensagem chega as 07:30', async () => {
+  it('atende fora do expediente: saudacao as 22:00 abre o menu em vez de bloquear', async () => {
     mockPoolQuery.mockResolvedValueOnce({ rows: [{ id: 'tenant-1' }] });
     mockIsWithinBusinessHours.mockReturnValue(false);
     mockGetBotConfig.mockResolvedValue({ ...DEFAULT_BOT_CONFIG });
-    vi.mocked(formatMessage).mockImplementationOnce(((t: string, d: { horarioAtendimento?: string } = {}) =>
-      t.replace('{horario_atendimento}', d.horarioAtendimento ?? '')) as never);
 
     const result = await handleIncomingMessage('5511777777777', 'oi', {
-      now: new Date('2026-04-18T07:30:00-03:00'),
+      now: new Date('2026-04-18T22:00:00-03:00'),
     });
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        ok: true,
-        ignored: false,
-      })
-    );
-
-    expect(mockSendWhatsAppMessage).toHaveBeenCalledWith(
-      '5511777777777',
-      expect.stringContaining('das 08:00 as 18:00'),
-      expect.objectContaining({
-        knownInstanceNumbers: ['5511888888888'],
-      })
-    );
+    expect(result).toEqual(expect.objectContaining({ ok: true, ignored: false }));
+    expect(mockCreateSession).toHaveBeenCalledWith('5511777777777', 'tenant-1');
+    const enviada = String(mockSendWhatsAppMessage.mock.calls.at(-1)?.[1]);
+    expect(enviada).toContain('menu');
+    expect(enviada).not.toContain('Nosso horário de atendimento');
+    // Depois do fechamento, o menu não diz "hoje atendemos até as 18:00".
+    expect(enviada).not.toContain('Hoje atendemos');
   });
 
   it('responde dentro do expediente quando mensagem chega as 10:00', async () => {
@@ -2264,11 +2255,52 @@ describe('whatsappFlowService guards', () => {
       expect(enviadas()).toContain(marca('reschedule_failed_message'));
     });
 
-    it('out_of_hours_message recebe o horario de atendimento', async () => {
+    it('fora do expediente, pedir atendente recebe out_of_hours_message com o horario de atendimento', async () => {
       mockIsWithinBusinessHours.mockReturnValue(false);
-      await real('oi');
+      menuCom('attendant');
+      await real('1');
       expect(enviadas()).toContain(marca('out_of_hours_message'));
+      expect(enviadas()).not.toContain(marca('attendant_message'));
       expect(vi.mocked(formatMessage)).toHaveBeenCalledWith(marca('out_of_hours_message'), expect.objectContaining({ horarioAtendimento: '08:00 as 18:00' }));
+      expect(mockPedirHumano).toHaveBeenCalledWith('tenant-1', NUMERO);
+    });
+
+    it('em dia fechado, pedir atendente tambem recebe out_of_hours_message', async () => {
+      mockIsBusinessOpenOnDate.mockReturnValue(false);
+      menuCom('attendant');
+      await real('1');
+      expect(enviadas()).toContain(marca('out_of_hours_message'));
+    });
+
+    it('dentro do expediente, pedir atendente recebe attendant_message', async () => {
+      menuCom('attendant');
+      await real('1');
+      expect(enviadas()).toContain(marca('attendant_message'));
+      expect(enviadas()).not.toContain(marca('out_of_hours_message'));
+    });
+
+    it('as 22:00 a lista de dias comeca amanha e o agendamento segue normal', async () => {
+      mockIsWithinBusinessHours.mockReturnValue(false);
+      mockGetSession.mockResolvedValue({ step: 'choose_professional', data: { professionals: [{ id: 'p1', name: 'Joao' }] } });
+      await handleIncomingMessage(NUMERO, '1', { now: new Date('2026-04-18T22:00:00-03:00') });
+      const sessao = mockUpdateSession.mock.calls.at(-1)?.[3] as { availableDates: string[] };
+      expect(sessao.availableDates[0]).toBe('2026-04-19');
+      expect(sessao.availableDates).toHaveLength(7);
+      expect(enviadas()).toContain(marca('professional_selected_message'));
+    });
+
+    it('antes do fechamento a lista de dias comeca hoje', async () => {
+      mockGetSession.mockResolvedValue({ step: 'choose_professional', data: { professionals: [{ id: 'p1', name: 'Joao' }] } });
+      await real('1');
+      const sessao = mockUpdateSession.mock.calls.at(-1)?.[3] as { availableDates: string[] };
+      expect(sessao.availableDates[0]).toBe('2026-04-18');
+    });
+
+    it('depois do fechamento a saudacao nao traz today_hours_message', async () => {
+      mockGetBusinessBusinessSettings.mockResolvedValue({ openingTime: '08:00', closingTime: '18:00', slotIntervalMinutes: 30, allowWalkins: true, timezone: 'America/Sao_Paulo' });
+      await handleIncomingMessage(NUMERO, 'oi', { now: new Date('2026-04-18T19:00:00-03:00') });
+      expect(enviadas()).not.toContain(marca('today_hours_message'));
+      expect(enviadas()).not.toContain(marca('walkin_notice'));
     });
 
     it('today_hours_message e walkin_notice entram na saudacao, com a hora de fechamento', async () => {
