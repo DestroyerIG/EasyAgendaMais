@@ -3,7 +3,7 @@
  *
  * FIX Bug 5 (reagendamento): handleConfirmReschedule usava new Date(today)
  * e setDate() sem fuso local, gerando datas com offset UTC incorreto.
- * Corrigido via generateNextDays() que usa localToDateStr().
+ * Hoje os dias saem de proximosDiasAgendaveis(), no fuso do estabelecimento.
  */
 
 import { Prisma } from '@prisma/client';
@@ -14,26 +14,17 @@ import { updateSession } from './whatsappSessionService.js';
 import { formatMessage } from './whatsappMessageService.js';
 import { goBackToMainMenu, normalizeChoice, formatarTexto } from './whatsappFlowService.js';
 import { formatTimeHm } from './utils/timeUtils.js';
+import { proximosDiasAgendaveis } from './utils/diasAgendaveis.js';
 import { automacoesGatilhos } from '../../modules/whatsappAutomacoes/gatilhos.service.js';
 import { recebimentosRepository } from '../../modules/recebimentos/recebimentos.repository.js';
 
 // ==================== UTILITÁRIO DE DATA (FIX Bug 5) ====================
 
-const localToDateStr = (date: Date): string => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const generateNextDays = (count = 7): string[] => {
-  const today = new Date();
-  return Array.from({ length: count }, (_, i) => {
-    const date = new Date(today);
-    date.setDate(date.getDate() + i);
-    return localToDateStr(date);
-  });
-};
+/** Expediente do estabelecimento e o instante da mensagem, para montar os dias da remarcação. */
+export interface AgendaDoRobo {
+  businessSettings?: { closingTime?: string; timezone?: string };
+  now?: Date;
+}
 
 const formatDateBR = (dateStr: string, options: Intl.DateTimeFormatOptions = {}): string => {
   const parts = dateStr.split('-').map(Number);
@@ -226,6 +217,7 @@ export const handleConfirmReschedule = async (
   businessId: string,
   data: Record<string, unknown>,
   config: BotConfig,
+  agenda: AgendaDoRobo = {},
 ): Promise<BookingMessageResult> => {
   if (choice === '0' || choice.toLowerCase() === 'menu') {
     return goBackToMainMenu(phone, businessId);
@@ -242,7 +234,7 @@ export const handleConfirmReschedule = async (
   if (!appointment) {
     return { message: await formatarTexto(config.invalid_list_choice_message, businessId) };
   }
-  return iniciarRemarcacao(phone, businessId, appointment, config);
+  return iniciarRemarcacao(phone, businessId, appointment, config, agenda);
 };
 
 /** Grava o agendamento escolhido na sessão e pergunta a nova data. */
@@ -251,6 +243,7 @@ const iniciarRemarcacao = async (
   businessId: string,
   appointment: AppointmentListRow,
   config: BotConfig,
+  agenda: AgendaDoRobo = {},
 ): Promise<BookingMessageResult> => {
   // A escolha de data usa a duração do serviço e a profissional da sessão; sem eles o fluxo não acha horários.
   const servico = appointment.service_id
@@ -277,12 +270,8 @@ const iniciarRemarcacao = async (
 
   await updateSession(phone, businessId, STEPS.CHOOSE_DATE, newData);
 
-  /**
-   * FIX Bug 5 — reagendamento: o código original usava new Date(today) com
-   * date.setDate() e depois toLocaleDateString(), que misturava UTC com local.
-   * generateNextDays() garante strings YYYY-MM-DD no fuso local.
-   */
-  const dates = generateNextDays(7);
+  // Dias no fuso do estabelecimento; depois do fechamento a lista começa amanhã.
+  const dates = proximosDiasAgendaveis(agenda.businessSettings, 7, agenda.now);
 
   let message = await formatarTexto(config.new_date_title, businessId) + '\n\n';
   dates.forEach((dateStr, index) => {
@@ -391,6 +380,7 @@ export const handleManageAction = async (
   data: Record<string, unknown>,
   config: BotConfig,
   simulado: boolean,
+  agenda: AgendaDoRobo = {},
 ): Promise<BookingMessageResult> => {
   const numero = normalizeChoice(choice);
   if (numero === 0 || choice.toLowerCase() === 'menu') {
@@ -402,7 +392,7 @@ export const handleManageAction = async (
     return goBackToMainMenu(phone, businessId);
   }
 
-  if (numero === 1) return iniciarRemarcacao(phone, businessId, appointment, config);
+  if (numero === 1) return iniciarRemarcacao(phone, businessId, appointment, config, agenda);
   if (numero === 2) return cancelarAgendamento(phone, businessId, appointment.id, config, simulado);
 
   return { message: formatMessage(config.invalid_option_message) + '\n\n' + await textoAcaoManage(appointment, config, businessId) };

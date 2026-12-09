@@ -5,7 +5,7 @@
  * Bug 2: INCOMING_MESSAGE_EVENTS sincronizado com whatsapp.js
  * Bug 3: resolveConnectedNumber() com null-safe fallback
  * Bug 4: updateSession uma única vez com todos os dados antes do send
- * Bug 5: parse de datas via localToDateStr/formatDateBR sem UTC
+ * Bug 5: datas no fuso do estabelecimento (proximosDiasAgendaveis) e formatDateBR sem UTC
  * Bug 6: updateSession com newSlots salvo antes de retornar no race condition
  */
 
@@ -40,6 +40,7 @@ import { carregarMenuVisivel, resolverEscolha } from './whatsappMenu.js';
 import { STEPS, AVISO_TESTE } from './whatsappConstants.js';
 import type { BotConfig } from './whatsappConstants.js';
 import { formatTimeHm } from './utils/timeUtils.js';
+import { agoraNoFuso, proximosDiasAgendaveis } from './utils/diasAgendaveis.js';
 import {
   handleCancelAppointment,
   handleConfirmCancel,
@@ -790,25 +791,6 @@ const resolveConnectedNumber = (instanceName: string | null = null): string | nu
 
 // ==================== UTILITÁRIOS DE DATA (FIX Bug 5) ====================
 
-/**
- * Converte Date para "YYYY-MM-DD" usando fuso local.
- * new Date("YYYY-MM-DD") é UTC midnight — no Brasil (UTC-3) vira dia anterior.
- */
-const localToDateStr = (date: Date): string => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const generateNextDays = (count = 7): string[] => {
-  const today = new Date();
-  return Array.from({ length: count }, (_, i) => {
-    const date = new Date(today);
-    date.setDate(date.getDate() + i);
-    return localToDateStr(date);
-  });
-};
 
 /** Formata "YYYY-MM-DD" para pt-BR sem conversão UTC. */
 const formatDateBR = (dateStr: string, options: Intl.DateTimeFormatOptions = {}): string => {
@@ -992,11 +974,29 @@ export const formatarTexto = async (
 const buildOutOfHoursMessage = (businessSettings: BusinessSettings, config: BotConfig, businessId: string): Promise<string> =>
   formatarTexto(config.out_of_hours_message, businessId, { horarioAtendimento: formatBusinessHoursRange(businessSettings) });
 
+/** O estabelecimento está atendendo agora: dia aberto e dentro do expediente. */
+const estaAtendendoAgora = (businessSettings: BusinessSettings, now: Date): boolean =>
+  isWithinBusinessHours(businessSettings, now)
+  && isBusinessOpenOnDate(businessSettings, agoraNoFuso(now, businessSettings.timezone).data);
+
+/** Ainda há expediente hoje (aberto agora ou antes de abrir). Depois do fechamento, não. */
+const aindaAtendeHoje = (businessSettings: BusinessSettings, now: Date): boolean => {
+  const { data, minutos } = agoraNoFuso(now, businessSettings.timezone);
+  const [h, m] = String(businessSettings.closingTime ?? '').split(':').map(Number);
+  const fechamento = Number.isFinite(h) && Number.isFinite(m) ? (h as number) * 60 + (m as number) : null;
+  if (fechamento !== null && minutos >= fechamento) return false;
+  return isBusinessOpenOnDate(businessSettings, data);
+};
+
 const buildBusinessContextMessage = async (
   businessSettings: BusinessSettings,
   config: BotConfig,
   businessId: string,
+  now: Date = new Date(),
 ): Promise<string> => {
+  // O robô atende 24h: depois do expediente (ou em dia fechado) não faz sentido dizer até que horas atendemos hoje.
+  if (!aindaAtendeHoje(businessSettings, now)) return '';
+
   let message = await formatarTexto(config.today_hours_message, businessId, { horaFechamento: businessSettings.closingTime });
 
   if (businessSettings.allowWalkins) {
@@ -1010,8 +1010,10 @@ const buildContextualMenuMessage = async (
   businessId: string,
   businessSettings: BusinessSettings,
   config: BotConfig,
+  now: Date = new Date(),
 ): Promise<string> => {
-  return buildMenuMessage(businessId, await buildBusinessContextMessage(businessSettings, config, businessId));
+  const contexto = await buildBusinessContextMessage(businessSettings, config, businessId, now);
+  return buildMenuMessage(businessId, contexto || undefined);
 };
 
 export const goBackToMainMenu = async (phone: string, businessId: string): Promise<{ message: string }> => {
@@ -1165,7 +1167,8 @@ const handleMenuStep = async (
   text: string,
   businessId: string,
   config: BotConfig,
-  sendContext: SendWhatsAppMessageContext
+  sendContext: SendWhatsAppMessageContext,
+  foraDoHorario: { businessSettings: BusinessSettings } | null = null
 ): Promise<{ ok: boolean }> => {
   const choice = normalizeChoice(text);
 
@@ -1246,7 +1249,14 @@ const handleMenuStep = async (
     }
 
     case 'attendant':
-      await sendWhatsAppMessage(phone, await formatarTexto(config.attendant_message, businessId), sendContext);
+      // Fora do expediente ninguém responde na hora: avisa que a equipe retorna no horário de atendimento.
+      await sendWhatsAppMessage(
+        phone,
+        foraDoHorario
+          ? await buildOutOfHoursMessage(foraDoHorario.businessSettings, config, businessId)
+          : await formatarTexto(config.attendant_message, businessId),
+        sendContext,
+      );
       if (sendContext.simulate !== true) await inboxRecorder.pedirAtendimentoHumano(businessId, phone);
       await deleteSession(phone, businessId);
       return { ok: true };
@@ -1405,7 +1415,9 @@ const handleChooseProfessionalStep = async (
   businessId: string,
   sessionData: Record<string, unknown>,
   config: BotConfig,
-  sendContext: SendWhatsAppMessageContext
+  sendContext: SendWhatsAppMessageContext,
+  businessSettings: BusinessSettings,
+  now: Date
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
@@ -1430,8 +1442,8 @@ const handleChooseProfessionalStep = async (
     return { ok: true };
   }
 
-  // FIX Bug 5: generateNextDays usa fuso local
-  const availableDates = generateNextDays(7);
+  // Dias no fuso do estabelecimento; depois do fechamento a lista começa amanhã.
+  const availableDates = proximosDiasAgendaveis(businessSettings, 7, now);
 
   await updateSession(phone, businessId, STEPS.CHOOSE_DATE, {
     ...sessionData,
@@ -2337,36 +2349,8 @@ export const handleIncomingMessage = async (
       }
     }
 
-    if (!isWithinBusinessHours(businessSettings, now)) {
-      logger.info(
-        {
-          phone: normalizedPhone,
-          businessId,
-          openingTime: businessSettings.openingTime,
-          closingTime: businessSettings.closingTime,
-          timezone: businessSettings.timezone,
-        },
-        'Mensagem recebida fora do horario de atendimento'
-      );
-
-      const sent = await sendWhatsAppMessage(
-        normalizedPhone!,
-        await buildOutOfHoursMessage(businessSettings, config, businessId),
-        sendContext
-      );
-
-      logger.info(
-        {
-          ...flowDebugBase,
-          businessId,
-          decision: 'outside_business_hours',
-          sent,
-        },
-        'Decisao de fluxo WhatsApp aplicada'
-      );
-
-      return { ok: sent, ignored: false, reason: sent ? null : 'send_failed' };
-    }
+    // O robô atende 24h. Os horários oferecidos seguem o expediente (generateAvailableTimeSlots)
+    // e, fora dele, o pedido de atendente recebe o aviso de horário de atendimento.
 
     if (greetingEvaluation.isGreeting) {
       if (session) {
@@ -2376,7 +2360,7 @@ export const handleIncomingMessage = async (
       await createSession(normalizedPhone!, businessId);
       const sent = await sendWhatsAppMessage(
         normalizedPhone!,
-        await buildContextualMenuMessage(businessId, businessSettings, config),
+        await buildContextualMenuMessage(businessId, businessSettings, config, now),
         sendContext
       );
 
@@ -2452,7 +2436,14 @@ export const handleIncomingMessage = async (
 
     switch (currentStep) {
       case STEPS.MENU:
-        stepResult = await handleMenuStep(normalizedPhone!, normalizedText, businessId, config, sendContext);
+        stepResult = await handleMenuStep(
+          normalizedPhone!,
+          normalizedText,
+          businessId,
+          config,
+          sendContext,
+          estaAtendendoAgora(businessSettings, now) ? null : { businessSettings }
+        );
         break;
       case STEPS.VIEW_SERVICES:
         stepResult = await handleViewServicesStep(normalizedPhone!, normalizedText, businessId, config, sendContext);
@@ -2467,7 +2458,9 @@ export const handleIncomingMessage = async (
         stepResult = await handleChooseServiceStep(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext);
         break;
       case STEPS.CHOOSE_PROFESSIONAL:
-        stepResult = await handleChooseProfessionalStep(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext);
+        stepResult = await handleChooseProfessionalStep(
+          normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext, businessSettings, now
+        );
         break;
       case STEPS.CHOOSE_DATE:
         stepResult = await handleChooseDateStep(
@@ -2504,7 +2497,7 @@ export const handleIncomingMessage = async (
         break;
       }
       case STEPS.CONFIRM_RESCHEDULE: {
-        const r = await handleConfirmReschedule(normalizedPhone!, normalizedText, businessId, sessionData, config);
+        const r = await handleConfirmReschedule(normalizedPhone!, normalizedText, businessId, sessionData, config, { businessSettings, now });
         await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
         stepResult = { ok: true };
         break;
@@ -2516,7 +2509,9 @@ export const handleIncomingMessage = async (
         break;
       }
       case STEPS.MANAGE_ACTION: {
-        const r = await handleManageAction(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext.simulate === true);
+        const r = await handleManageAction(
+          normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext.simulate === true, { businessSettings, now }
+        );
         await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
         stepResult = { ok: true };
         break;
@@ -2527,7 +2522,7 @@ export const handleIncomingMessage = async (
         await createSession(normalizedPhone!, businessId);
         const sent = await sendWhatsAppMessage(
           normalizedPhone!,
-          await buildContextualMenuMessage(businessId, businessSettings, config),
+          await buildContextualMenuMessage(businessId, businessSettings, config, now),
           sendContext
         );
         stepResult = { ok: sent };
