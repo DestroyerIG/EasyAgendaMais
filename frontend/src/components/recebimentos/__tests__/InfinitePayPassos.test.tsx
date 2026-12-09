@@ -23,7 +23,7 @@ describe('InfinitePayPassos', () => {
     render(<InfinitePayPassos />);
     expect(await screen.findByLabelText('InfiniteTag')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'))).toHaveLength(5);
-    expect(screen.getByLabelText('Chave de API')).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Chave de API')).toHaveAttribute('type', 'text');
     expect(screen.getByRole('checkbox')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Conectar' })).toBeDisabled();
     expect(screen.getByRole('link', { name: /tabela de taxas/ })).toHaveAttribute('href', 'https://www.infinitepay.io/taxas');

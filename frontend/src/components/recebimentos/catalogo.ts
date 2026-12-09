@@ -96,7 +96,7 @@ export const GATEWAYS: GatewayCatalogo[] = [
       },
       {
         titulo: 'Cole aqui',
-        texto: 'Preencha a InfiniteTag (com ou sem $) e a Chave de API, e toque em Conectar.',
+        texto: 'Preencha a InfiniteTag (com ou sem $) e a Chave de API, e toque em Conectar. A InfiniteTag é o seu nome de usuário na InfinitePay, que começa com $. Ela aparece no seu perfil, no app da InfinitePay.',
       },
       {
         titulo: 'Pronto',
