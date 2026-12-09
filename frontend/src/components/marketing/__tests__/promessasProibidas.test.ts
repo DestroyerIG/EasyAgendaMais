@@ -36,6 +36,8 @@ const ARQUIVOS_DE_VENDA = [
   'src/app/estetica/page.tsx',
   'src/app/cilios-e-sobrancelhas/page.tsx',
   'src/app/pagamento/page.tsx',
+  'src/app/blog/page.tsx',
+  'src/app/blog/[slug]/page.tsx',
   ...arquivosEm('src/components/marketing'),
 ];
 
