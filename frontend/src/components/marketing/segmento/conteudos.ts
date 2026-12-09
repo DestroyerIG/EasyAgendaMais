@@ -26,7 +26,7 @@ export const NAIL_DESIGNERS: ConteudoSegmento = {
   caminho: '/nail-designers',
   segmento: 'unhas',
   seo: {
-    title: 'EasyAgenda+ para Nail Designers e Manicures',
+    title: 'Sistema de agendamento para manicure e nail designer | EasyAgenda+',
     description:
       'Agenda online, sinal via Pix e lembrete de manutenção para manicures e nail designers que atendem em mesa própria ou espaço individual.',
     keywords: ['agenda para manicure', 'agendamento online nail designer', 'sistema para esmalteria', 'sinal via Pix manicure'],
