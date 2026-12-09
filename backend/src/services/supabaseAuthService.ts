@@ -790,6 +790,34 @@ export const supabaseAuthService = {
     };
   },
 
+  /** Apaga a identidade no Supabase Auth. Identidade que já não existe conta como apagada. */
+  async deleteUserById(userId: string): Promise<void> {
+    if (!userId) {
+      throw new AppError('Usuário Supabase inválido.', 400, 'INVALID_SUPABASE_USER');
+    }
+
+    const client = getSupabaseAdminClient();
+    let error: unknown;
+
+    try {
+      ({ error } = await runSupabaseOperation(
+        {
+          operation: 'deleteSupabaseUserById',
+          context: { userId },
+        },
+        () => client.auth.admin.deleteUser(userId)
+      ) as { error: unknown });
+    } catch (operationError: unknown) {
+      throw mapSupabaseError(operationError, 'Não foi possível apagar o usuário no Supabase Auth.');
+    }
+
+    if (error) {
+      const status = (error as { status?: number }).status;
+      if (status === 404) return;
+      throw mapSupabaseError(error, 'Não foi possível apagar o usuário no Supabase Auth.');
+    }
+  },
+
   async getUserById(userId: string): Promise<UserByIdResult | null> {
     if (!userId) {
       throw new AppError('Usuário Supabase inválido.', 400, 'INVALID_SUPABASE_USER');

@@ -27,6 +27,8 @@ export interface AcaoComMotivoModalProps {
   campoEscolha?: CampoEscolha;
   /** Mostra o campo de valor mensal em reais (valor combinado do Salão). */
   campoValor?: boolean;
+  /** Ação sem volta: o operador digita este texto (ex.: o e-mail do negócio) para liberar o botão. */
+  textoDeConfirmacao?: string;
   enviando?: boolean;
   onConfirmar: (motivo: string, dias?: number, escolha?: string, valor?: number) => void;
   onFechar: () => void;
@@ -35,11 +37,12 @@ export interface AcaoComMotivoModalProps {
 // Toda ação do SuperAdmin pede motivo (mínimo de 3 caracteres), gravado na auditoria.
 // A tela monta o modal só quando a ação está aberta, então o estado começa limpo a cada vez.
 export function AcaoComMotivoModal({
-  titulo, descricao, rotuloConfirmar, perigo = false, campoDias = false, campoEscolha, campoValor = false, enviando = false, onConfirmar, onFechar,
+  titulo, descricao, rotuloConfirmar, perigo = false, campoDias = false, campoEscolha, campoValor = false, textoDeConfirmacao, enviando = false, onConfirmar, onFechar,
 }: AcaoComMotivoModalProps) {
   const [motivo, setMotivo] = useState('');
   const [dias, setDias] = useState('7');
   const [valor, setValor] = useState('');
+  const [digitado, setDigitado] = useState('');
   const ehOpcao = (valor: string) => campoEscolha?.opcoes.some((opcao) => opcao.valor === valor) ?? false;
   // Sem inicial válida (ex.: plano fora do catálogo) o select começa em "Escolha uma opção".
   const semInicialValida = campoEscolha !== undefined && !ehOpcao(campoEscolha.inicial);
@@ -52,8 +55,14 @@ export function AcaoComMotivoModal({
   // Aceita vírgula ou ponto como separador decimal, até duas casas.
   const valorNumero = /^\d{1,5}([.,]\d{1,2})?$/.test(valor.trim()) ? Number(valor.trim().replace(',', '.')) : NaN;
   const valorValido = Number.isFinite(valorNumero) && valorNumero >= 1 && valorNumero <= 99999;
+  const confirmacaoValida =
+    !textoDeConfirmacao || digitado.trim().toLowerCase() === textoDeConfirmacao.trim().toLowerCase();
   const podeConfirmar =
-    motivoLimpo.length >= MOTIVO_MINIMO && (!campoDias || diasValidos) && escolhaValida && (!campoValor || valorValido);
+    motivoLimpo.length >= MOTIVO_MINIMO &&
+    (!campoDias || diasValidos) &&
+    escolhaValida &&
+    (!campoValor || valorValido) &&
+    confirmacaoValida;
 
   const confirmar = () => {
     if (!podeConfirmar) return;
@@ -138,6 +147,24 @@ export function AcaoComMotivoModal({
               value={valor}
               invalid={valor !== '' && !valorValido}
               onChange={(event) => setValor(event.target.value)}
+            />
+          </Field>
+        ) : null}
+
+        {textoDeConfirmacao ? (
+          <Field
+            id="acao-confirmacao"
+            label={`Digite ${textoDeConfirmacao} para confirmar`}
+            hint="Esta ação não pode ser desfeita."
+            required
+          >
+            <Input
+              id="acao-confirmacao"
+              value={digitado}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(event) => setDigitado(event.target.value)}
             />
           </Field>
         ) : null}

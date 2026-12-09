@@ -124,4 +124,17 @@ describe('AcaoComMotivoModal', () => {
     fireEvent.change(screen.getByLabelText(/Valor mensal/), { target: { value: '0' } });
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeDisabled();
   });
+
+  it('com texto de confirmação, só habilita quando o texto digitado bate (sem diferenciar maiúsculas)', () => {
+    const { onConfirmar } = abrir({ textoDeConfirmacao: 'dono@negocio.com' });
+    fireEvent.change(motivo(), { target: { value: 'Quer se cadastrar de novo' } });
+    const campo = screen.getByLabelText(/Digite dono@negocio.com para confirmar/);
+    expect(confirmar()).toBeDisabled();
+    fireEvent.change(campo, { target: { value: 'outro@negocio.com' } });
+    expect(confirmar()).toBeDisabled();
+    fireEvent.change(campo, { target: { value: ' Dono@Negocio.com ' } });
+    expect(confirmar()).toBeEnabled();
+    fireEvent.click(confirmar());
+    expect(onConfirmar).toHaveBeenCalledWith('Quer se cadastrar de novo', undefined);
+  });
 });

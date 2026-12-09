@@ -83,6 +83,50 @@ export const adminRepository = {
     return result[0] || null;
   },
 
+  /** O que a exclusão definitiva precisa saber antes de apagar: o negócio e as pessoas com login. */
+  async dadosParaExclusao(tenantId: string): Promise<{
+    id: string;
+    nome: string;
+    email: string | null;
+    usuarios: Array<{ id: string; email: string; supabaseUserId: string | null }>;
+  } | null> {
+    const negocio = await prisma.$queryRaw<Array<{ id: string; name: string; email: string | null }>>(
+      Prisma.sql`SELECT id, name, email FROM businesses WHERE id = ${tenantId}::uuid`
+    );
+    if (!negocio[0]) return null;
+
+    const usuarios = await prisma.$queryRaw<Array<{ id: string; email: string; supabase_user_id: string | null }>>(
+      Prisma.sql`SELECT id, email, supabase_user_id FROM users WHERE business_id = ${tenantId}::uuid`
+    );
+
+    return {
+      id: negocio[0].id,
+      nome: negocio[0].name,
+      email: negocio[0].email,
+      usuarios: usuarios.map((u) => ({ id: u.id, email: u.email, supabaseUserId: u.supabase_user_id })),
+    };
+  },
+
+  /**
+   * Apaga o negócio de vez, numa transação. As tabelas ligadas ao negócio caem junto (ON DELETE
+   * CASCADE). O caixa vai antes porque cash_sessions e cash_movements prendem users com RESTRICT.
+   * Os cadastros pendentes dos e-mails também saem, senão o novo cadastro reaproveitaria os dados.
+   */
+  async excluirNegocioDefinitivo(tenantId: string, emails: string[]): Promise<boolean> {
+    const emailsMinusculos = emails.map((e) => e.toLowerCase());
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw(Prisma.sql`DELETE FROM cash_movements WHERE business_id = ${tenantId}::uuid`);
+      await tx.$executeRaw(Prisma.sql`DELETE FROM cash_sessions WHERE business_id = ${tenantId}::uuid`);
+      if (emailsMinusculos.length > 0) {
+        await tx.$executeRaw(
+          Prisma.sql`DELETE FROM pending_registrations WHERE LOWER(email) IN (${Prisma.join(emailsMinusculos)})`
+        );
+      }
+      const apagados = await tx.$executeRaw(Prisma.sql`DELETE FROM businesses WHERE id = ${tenantId}::uuid`);
+      return apagados > 0;
+    });
+  },
+
   async getUserContext(userId: string): Promise<unknown> {
     const result = await prisma.$queryRaw<Array<Record<string, unknown>>>(
       Prisma.sql`SELECT

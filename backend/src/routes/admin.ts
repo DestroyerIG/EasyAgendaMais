@@ -20,6 +20,7 @@ import {
   blockTenant,
   unblockTenant,
   softDeleteTenant,
+  excluirDefinitivo,
   blockUser,
   unblockUser,
   getAdminSubscriptions,
@@ -46,6 +47,7 @@ import {
   adminOverrideStatusBodySchema,
   adminCancelSubscriptionBodySchema,
   adminExtendTrialBodySchema,
+  adminHardDeleteBodySchema,
 } from '../validators/schemas/index.js';
 // @ts-ignore
 import {
@@ -73,6 +75,7 @@ router.patch('/tenants/:id/block', validate({ params: adminActionParamsSchema, b
 router.patch('/tenants/:id/unblock', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), unblockTenant);
 router.patch('/tenants/:id/trial', validate({ params: adminActionParamsSchema, body: adminExtendTrialBodySchema }), estenderTeste);
 router.delete('/tenants/:id', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), softDeleteTenant);
+router.delete('/tenants/:id/definitivo', validate({ params: adminActionParamsSchema, body: adminHardDeleteBodySchema }), excluirDefinitivo);
 
 router.patch('/users/:id/block', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), blockUser);
 router.patch('/users/:id/unblock', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), unblockUser);

@@ -62,6 +62,11 @@ export const adminProfessionalParamsSchema = idSchema.extend({ professionalId: z
 export const adminProfessionalAvailabilityBodySchema = z.object({ available: z.boolean() });
 export const adminActionBodySchema = actionBodySchema;
 
+// Exclusão definitiva: além do CONFIRM, o operador digita o e-mail do negócio.
+export const adminHardDeleteBodySchema = actionBodySchema.extend({
+  email: z.string().trim().min(3, 'Digite o e-mail do negócio para confirmar').max(255),
+});
+
 export const adminOverridePlanBodySchema = actionBodySchema.extend({
   plan: z.enum(['basico', 'profissional', 'premium']),
 });

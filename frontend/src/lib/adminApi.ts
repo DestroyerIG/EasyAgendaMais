@@ -142,6 +142,14 @@ export const adminApi = {
     return response.data;
   },
 
+  /** Apaga o negócio de vez e libera o e-mail para um cadastro novo. */
+  async excluirDefinitivo(tenantId: string, email: string, reason?: string) {
+    const response = await api.delete(`/admin/tenants/${tenantId}/definitivo`, {
+      data: { ...actionPayload(reason), email },
+    });
+    return response.data as { data: { tenantId: string; identidadesNaoApagadas: number } };
+  },
+
   async softDeleteTenant(tenantId: string, reason?: string) {
     const response = await api.delete(`/admin/tenants/${tenantId}`, {
       data: actionPayload(reason),
