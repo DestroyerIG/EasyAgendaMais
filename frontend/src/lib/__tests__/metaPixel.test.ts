@@ -67,6 +67,10 @@ describe('metaPixel', () => {
     expect(rotaPermitePixel('/')).toBe(true);
     expect(rotaPermitePixel('/cadastro')).toBe(true);
     expect(rotaPermitePixel('/cadastro/')).toBe(true);
+    // Página inicial regenerada na Vercel chega ao servidor como "/index".
+    expect(rotaPermitePixel('/index')).toBe(true);
+    expect(rotaPermitePixel('/index/')).toBe(true);
+    expect(rotaPermitePixel('/indexar')).toBe(false);
     expect(rotaPermitePixel('/cookies')).toBe(true);
     expect(rotaPermitePixel('/dashboard')).toBe(false);
     expect(rotaPermitePixel('/admin')).toBe(false);

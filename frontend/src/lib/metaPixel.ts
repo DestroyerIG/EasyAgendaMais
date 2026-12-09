@@ -38,7 +38,11 @@ export function pixelAtivo(): boolean {
 
 export function rotaPermitePixel(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return ROTAS_COM_PIXEL.includes(pathname.replace(/\/+$/, '') || '/');
+  // Na Vercel, ao regenerar a página inicial (revalidate), o servidor a renderiza como
+  // "/index". Sem tratar isso, o pop-up de cookies saía vazio no HTML e aparecia no
+  // navegador, quebrando a hidratação (erro React #418) na página inicial.
+  const rota = pathname.replace(/\/+$/, '').replace(/^\/index$/, '') || '/';
+  return ROTAS_COM_PIXEL.includes(rota);
 }
 
 /** Dispara um evento padrão da Meta. Não faz nada se o pixel estiver desligado ou sem consentimento. */
