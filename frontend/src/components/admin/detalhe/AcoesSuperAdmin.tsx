@@ -133,7 +133,7 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
       descricao: `Apaga ${n.nome} de vez: o login de todas as pessoas, a agenda, os clientes e o histórico. A assinatura no gateway é cancelada antes. O e-mail ${n.email} fica livre para um cadastro novo. Não dá para desfazer.`,
       rotuloConfirmar: 'Excluir definitivamente',
       sucesso: (resultado) => {
-        const pendentes = (resultado as { data?: { identidadesNaoApagadas?: number } } | null)?.data?.identidadesNaoApagadas ?? 0;
+        const pendentes = (resultado as { identidadesNaoApagadas?: number } | null)?.identidadesNaoApagadas ?? 0;
         return pendentes > 0
           ? `Negócio excluído, mas ${pendentes} login(s) não saíram do Supabase. Apague por lá antes do novo cadastro.`
           : 'Negócio excluído. O e-mail está livre para um cadastro novo.';
