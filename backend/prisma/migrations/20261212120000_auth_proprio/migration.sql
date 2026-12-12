@@ -34,3 +34,20 @@ ALTER TABLE "auth_codigos" ADD CONSTRAINT "auth_codigos_user_id_fkey"
     FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE public.auth_codigos ENABLE ROW LEVEL SECURITY;
+
+-- Provedor de login. As regras antigas só aceitavam 'supabase' (legacy-migrations/migration_v16) ou os
+-- valores da época (migration_v10). O login próprio grava 'senha', o Google grava 'google', e 'email'
+-- é o padrão do schema.prisma. Saem todas as versões conhecidas da regra; entra uma com os valores
+-- atuais e os antigos que ainda podem existir.
+-- NOT VALID: as linhas que já existem não são relidas; toda gravação nova é conferida.
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS chk_users_auth_provider;
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS chk_users_auth_provider_supabase_only;
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_auth_provider_check;
+ALTER TABLE public.users ADD CONSTRAINT users_auth_provider_valores
+    CHECK (auth_provider IN ('senha', 'google', 'supabase', 'email', 'legacy', 'hybrid')) NOT VALID;
+
+ALTER TABLE public.pending_registrations DROP CONSTRAINT IF EXISTS pending_registrations_auth_provider_check;
+ALTER TABLE public.pending_registrations DROP CONSTRAINT IF EXISTS chk_pending_registrations_auth_provider;
+ALTER TABLE public.pending_registrations DROP CONSTRAINT IF EXISTS chk_pending_registrations_auth_provider_supabase_only;
+ALTER TABLE public.pending_registrations ADD CONSTRAINT pending_registrations_auth_provider_valores
+    CHECK (auth_provider IN ('senha', 'google', 'supabase', 'email', 'legacy', 'hybrid')) NOT VALID;

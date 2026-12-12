@@ -30,8 +30,9 @@ RUN npm prune --omit=dev && npm cache clean --force
 # Estágio 2: Produção
 FROM node:20-alpine AS runner
 
-# Prisma Client requer openssl no Alpine
-RUN apk add --no-cache openssl
+# Prisma Client requer openssl no Alpine. O cliente do Postgres (pg_dump, psql) roda a
+# migração do Supabase para a VPS pelo console do contêiner (prisma/migracao/).
+RUN apk add --no-cache openssl postgresql17-client
 
 WORKDIR /app
 
