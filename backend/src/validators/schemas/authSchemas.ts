@@ -116,6 +116,15 @@ export const verifyEmailSessionSchema = z
     accessToken: data.accessToken || data.access_token,
   }));
 
+// Login próprio: o código vai no link do e-mail (32 bytes em base64url).
+const codigoSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{43}$/, 'Link inválido ou expirado');
+
+export const confirmarEmailSchema = z.object({ codigo: codigoSchema });
+
+export const esqueciSenhaSchema = z.object({ email: z.string().trim().email('Email inválido').max(255) });
+
+export const redefinirSenhaSchema = z.object({ codigo: codigoSchema, senha: passwordSchema });
+
 export type Register = z.infer<typeof registerSchema>;
 export type Login = z.infer<typeof loginSchema>;
 export type VerifyEmail = z.infer<typeof verifyEmailSchema>;

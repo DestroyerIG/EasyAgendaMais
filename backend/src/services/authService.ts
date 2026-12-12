@@ -12,6 +12,9 @@ import type { Response } from 'express';
 import type { UserRole } from '../types/domain.js';
 import { onboardingService } from '../modules/onboarding/onboarding.service.js';
 import { vocabularioDe } from '../config/vocabulario.js';
+import { emailService } from './emailService.js';
+import { conferirSenha, ehHashBcrypt, hashSenha } from '../modules/authProprio/senha.js';
+import { codigosService } from '../modules/authProprio/codigos.service.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -183,6 +186,8 @@ const planoDoTeste = (desiredPlan?: string | null): string => {
   return DEFAULT_PLAN;
 };
 const PASSWORD_HASH_PLACEHOLDER_PREFIX = 'supabase:';
+/** Intervalo mínimo entre dois e-mails de confirmação para o mesmo cadastro. */
+const REENVIO_INTERVALO_MS = 60 * 1000;
 
 const PLATFORM_ADMIN_EMAILS = new Set(['contato@easyconnectcg.com.br']);
 
@@ -400,7 +405,33 @@ const mapResendVerificationSupabaseError = (error: unknown): AppError => {
 
 // ─── Core flows ───────────────────────────────────────────────────────────────
 
-const registerWithSupabasePrimaryFlow = async ({
+/** Manda o e-mail com o link de confirmação. Devolve se foi entregue; nunca lança. */
+const enviarConfirmacaoDeEmail = async ({
+  email,
+  businessName,
+  ownerName,
+}: {
+  email: string;
+  businessName?: string | null;
+  ownerName?: string | null;
+}): Promise<boolean> => {
+  try {
+    const codigo = await codigosService.emitir({ tipo: 'confirmar_email', email });
+    const entrega = await emailService.sendAccountVerificationEmail({
+      to: email,
+      token: codigo,
+      businessName: businessName || undefined,
+      ownerName: ownerName || undefined,
+    });
+    // Fora da produção, sem e-mail configurado, o link vai para o log: conta como enviado.
+    return entrega.delivered || entrega.mode === 'log';
+  } catch (error: unknown) {
+    logger.error({ err: error, email: maskEmail(email) }, 'Falha ao enviar o e-mail de confirmação');
+    return false;
+  }
+};
+
+const registerFlow = async ({
   businessName,
   ownerName,
   email,
@@ -408,147 +439,47 @@ const registerWithSupabasePrimaryFlow = async ({
   cpfCnpj,
   password,
   desiredPlan,
-  emailRedirectTo,
 }: RegisterParams): Promise<RegisterResponse> => {
   const normalizedEmail = normalizeEmail(email);
   const onboardingDesiredPlan = desiredPlan || DEFAULT_PLAN;
   const plan = planoDoTeste(onboardingDesiredPlan);
-  const registerStartedAt = Date.now();
-  let currentStage = 'checking_existing_user';
-
-  logger.info(
-    {
-      mode: getAuthProviderMode(),
-      email: normalizedEmail,
-      stage: currentStage,
-    },
-    'Cadastro Supabase: início'
-  );
 
   const existingUser = await authRepository.findAnyUserByEmail(normalizedEmail);
   if (existingUser) {
     throw new ConflictError('Email já cadastrado');
   }
 
-  let supabaseUserId: string | null = null;
-  let verificationEmailSent = false;
-  let existingConfirmedSupabaseUser: Record<string, unknown> | null = null;
-
-  try {
-    currentStage = 'supabase_signup';
-
-    const signUpResult = await supabaseAuthService.signUpForEmailVerification(
-      normalizedEmail,
-      password,
-      emailRedirectTo ?? null
-    );
-    supabaseUserId = signUpResult.userId;
-    verificationEmailSent = signUpResult.verificationEmailSent !== false;
-  } catch (error: unknown) {
-    if (!(error instanceof AppError) || error.code !== 'SUPABASE_USER_EXISTS') {
-      logger.error(
-        {
-          err: error,
-          mode: getAuthProviderMode(),
-          email: normalizedEmail,
-          stage: currentStage,
-          durationMs: Date.now() - registerStartedAt,
-        },
-        'Cadastro Supabase: falha ao iniciar identidade'
-      );
-      throw error;
-    }
-
-    try {
-      currentStage = 'supabase_lookup_after_user_exists';
-      const existingSupabaseUser = await supabaseAuthService.getUserByEmail(normalizedEmail);
-      supabaseUserId = existingSupabaseUser?.id || null;
-
-      if (existingSupabaseUser?.emailVerified) {
-        existingConfirmedSupabaseUser = existingSupabaseUser as unknown as Record<string, unknown>;
-        verificationEmailSent = false;
-      } else {
-        currentStage = 'supabase_resend_after_user_exists';
-        await supabaseAuthService.resendVerificationEmail(normalizedEmail, emailRedirectTo ?? null);
-        verificationEmailSent = true;
-      }
-    } catch (resendError: unknown) {
-      verificationEmailSent = false;
-      logger.error(
-        {
-          err: resendError,
-          mode: getAuthProviderMode(),
-          email: normalizedEmail,
-          stage: currentStage,
-          durationMs: Date.now() - registerStartedAt,
-        },
-        'Falha ao reenviar confirmação Supabase durante cadastro'
-      );
-    }
-  }
-
-  currentStage = 'prepare_local_supabase_placeholder';
-  const passwordHash = generateSupabasePasswordHashPlaceholder();
+  // O cadastro fica pendente até a confirmação do e-mail; a senha já vai com hash.
   let pendingRegistration: Record<string, unknown> | null = null;
-
   try {
-    currentStage = 'persist_pending_registration';
-
     pendingRegistration = await authRepository.upsertPendingRegistration(null, {
       email: normalizedEmail,
-      supabaseUserId,
+      supabaseUserId: null,
       businessName,
       ownerName,
       whatsapp,
       cpfCnpj,
       desiredPlan: onboardingDesiredPlan,
-      passwordHash,
+      passwordHash: await hashSenha(password),
+      authProvider: 'senha',
     });
   } catch (error: unknown) {
     const err = error as Record<string, unknown>;
     if (err.code === '23505') {
       throw new ConflictError('Email já cadastrado');
     }
-
     if (error instanceof AppError) {
       throw error;
     }
-
-    logger.error(
-      {
-        err: error,
-        mode: getAuthProviderMode(),
-        email: normalizedEmail,
-        stage: currentStage,
-        durationMs: Date.now() - registerStartedAt,
-      },
-      'Erro ao persistir cadastro pendente Supabase'
-    );
+    logger.error({ err: error, email: maskEmail(normalizedEmail) }, 'Erro ao gravar o cadastro pendente');
     throw new AppError('Erro ao iniciar cadastro. Tente novamente.', 500, 'REGISTER_ERROR');
   }
 
-  currentStage = 'completed';
-
-  if (existingConfirmedSupabaseUser) {
-    await reconcileSupabaseConfirmedUser({
-      email: normalizedEmail,
-      supabaseUser: existingConfirmedSupabaseUser,
-      reason: 'register_existing_confirmed_supabase_user',
-    });
-  }
+  const verificationEmailSent = await enviarConfirmacaoDeEmail({ email: normalizedEmail, businessName, ownerName });
 
   logger.info(
-    {
-      mode: getAuthProviderMode(),
-      email: normalizedEmail,
-      desiredPlan: onboardingDesiredPlan,
-      verificationEmailSent,
-      pendingRegistrationId: pendingRegistration?.id || null,
-      supabaseUserId,
-      stage: currentStage,
-      durationMs: Date.now() - registerStartedAt,
-    },
-    'Cadastro iniciado com Supabase como fonte primária'
+    { email: maskEmail(normalizedEmail), desiredPlan: onboardingDesiredPlan, verificationEmailSent, pendingRegistrationId: pendingRegistration?.id || null },
+    'Cadastro iniciado'
   );
 
   return buildRegisterResponse({
@@ -569,11 +500,19 @@ const reconcileSupabaseConfirmedUser = async ({
   email,
   supabaseUser,
   reason = 'unspecified',
+  authProvider = 'supabase',
+  manterProvedorExistente = false,
 }: {
   email: string;
+  /** Identidade confirmada. No login próprio não há id do Supabase: só e-mail e data. */
   supabaseUser: Record<string, unknown>;
   reason?: string;
+  /** Provedor gravado no usuário criado agora. */
+  authProvider?: string;
+  /** Usuário que já existia mantém o provedor que tinha. */
+  manterProvedorExistente?: boolean;
 }): Promise<ReconcileSummary> => {
+  const provedorDoExistente = manterProvedorExistente ? null : authProvider;
   const normalizedEmail = normalizeEmail(email || supabaseUser?.email || '');
   const supabaseUserId = (supabaseUser?.id as string) || null;
   const supabaseEmailConfirmed = isSupabaseUserConfirmed(supabaseUser);
@@ -595,7 +534,7 @@ const reconcileSupabaseConfirmedUser = async ({
     reason,
   };
 
-  if (!normalizedEmail || !supabaseUserId || !supabaseEmailConfirmed) {
+  if (!normalizedEmail || !supabaseEmailConfirmed) {
     logger.info(summary, 'Reconciliação Supabase ignorada');
     return summary;
   }
@@ -604,7 +543,7 @@ const reconcileSupabaseConfirmedUser = async ({
 
   try {
     const [userBySupabaseId, userByEmail, pendingRegistration] = await Promise.all([
-      authRepository.findUserBySupabaseUserIdForUpdate(client, supabaseUserId),
+      supabaseUserId ? authRepository.findUserBySupabaseUserIdForUpdate(client, supabaseUserId) : Promise.resolve(null),
       authRepository.findUserByEmailForSync(client, normalizedEmail),
       authRepository.findPendingRegistrationForReconciliation(client, {
         email: normalizedEmail,
@@ -764,6 +703,7 @@ const reconcileSupabaseConfirmedUser = async ({
         passwordHash,
         supabaseUserId,
         emailVerified: true,
+        authProvider,
       }) as Record<string, unknown> | null;
 
       logger.info(
@@ -798,7 +738,7 @@ const reconcileSupabaseConfirmedUser = async ({
       const syncedUser = await authRepository.updateUserIdentitySync(client, {
         userId: localUser.id as string,
         supabaseUserId,
-        authProvider: 'supabase',
+        authProvider: provedorDoExistente,
       });
 
       if (syncedUser) {
@@ -815,7 +755,7 @@ const reconcileSupabaseConfirmedUser = async ({
         userId: localUser.id as string,
         supabaseUserId,
         emailVerifiedAt,
-        authProvider: 'supabase',
+        authProvider: summary.localUserCreated ? authProvider : provedorDoExistente,
       });
 
       summary.localUserUpdated = summary.localUserUpdated || Boolean(verifiedUser);
@@ -958,9 +898,11 @@ const verifyEmailWithSupabaseSession = async ({
 
 const createInternalSessionForConfirmedUser = async (
   res: Response,
-  { email, supabaseUserId }: { email: string; supabaseUserId: string }
+  { email, supabaseUserId = null }: { email: string; supabaseUserId?: string | null }
 ): Promise<InternalSessionResult> => {
-  let user = await authRepository.findUserBySupabaseUserId(supabaseUserId) as Record<string, unknown> | null;
+  let user = supabaseUserId
+    ? await authRepository.findUserBySupabaseUserId(supabaseUserId) as Record<string, unknown> | null
+    : null;
 
   if (!user) {
     user = await authRepository.findUserByEmailIncludingBlocked(email) as Record<string, unknown> | null;
@@ -1013,6 +955,67 @@ const createInternalSessionForConfirmedUser = async (
   };
 };
 
+/**
+ * E-mail confirmado no login próprio (link do e-mail ou Google): conclui o cadastro e abre a sessão.
+ * Mesma resposta do antigo confirmSignup, que as telas de confirmação e de pagamento já leem.
+ */
+const concluirConfirmacao = async (
+  res: Response,
+  {
+    email,
+    reason,
+    authProvider,
+    manterProvedorExistente,
+    nome = null,
+  }: { email: string; reason: string; authProvider: string; manterProvedorExistente: boolean; nome?: string | null }
+): Promise<Record<string, unknown>> => {
+  const normalizedEmail = normalizeEmail(email);
+  const confirmadoEm = new Date().toISOString();
+  let confirmation: ReconcileSummary | null = null;
+
+  try {
+    confirmation = await reconcileSupabaseConfirmedUser({
+      email: normalizedEmail,
+      supabaseUser: {
+        id: null,
+        email: normalizedEmail,
+        email_confirmed_at: confirmadoEm,
+        user_metadata: nome ? { full_name: nome } : {},
+      },
+      reason,
+      authProvider,
+      manterProvedorExistente,
+    });
+  } catch (error: unknown) {
+    const err = error as Record<string, unknown>;
+    if (err.code === '23505') {
+      throw new ConflictError('Email já cadastrado');
+    }
+    if (error instanceof AppError) {
+      throw error;
+    }
+    logger.error({ err: error, email: maskEmail(normalizedEmail) }, 'Erro ao concluir o cadastro confirmado');
+    throw new AppError('Não foi possível finalizar o cadastro. Tente novamente.', 500, 'CONFIRM_SIGNUP_ERROR');
+  }
+
+  const session = await createInternalSessionForConfirmedUser(res, { email: normalizedEmail });
+  const desiredPlan = confirmation?.desiredPlan || session.desiredPlan || DEFAULT_PLAN;
+  const subscriptionStatus = session.subscriptionStatus || confirmation?.subscriptionStatus || 'incomplete';
+  const paymentRequired = !['active', 'trialing'].includes(subscriptionStatus);
+
+  return {
+    ...buildVerificationResponse({
+      email: normalizedEmail,
+      emailVerifiedAt: confirmadoEm,
+      confirmation: { ...confirmation, businessId: session.businessId, desiredPlan, subscriptionStatus, paymentRequired } as ReconcileSummary,
+    }),
+    ...session,
+    desiredPlan,
+    subscriptionStatus,
+    paymentRequired,
+  };
+};
+
 // ─── Exported service ─────────────────────────────────────────────────────────
 
 export const authService = {
@@ -1040,10 +1043,9 @@ export const authService = {
       cpfCnpj,
       password,
       desiredPlan,
-      emailRedirectTo,
     }: RegisterParams
   ): Promise<RegisterResponse> {
-    return registerWithSupabasePrimaryFlow({
+    return registerFlow({
       businessName,
       ownerName,
       email,
@@ -1051,239 +1053,125 @@ export const authService = {
       cpfCnpj,
       password,
       desiredPlan,
-      emailRedirectTo,
     });
   },
 
   async login(res: Response, { email, password }: LoginParams): Promise<LoginResponse> {
     const normalizedEmail = normalizeEmail(email);
+    let user = await authRepository.findUserByEmailIncludingBlocked(normalizedEmail) as Record<string, unknown> | null;
 
-    try {
-      let supabaseIdentity: Awaited<ReturnType<typeof supabaseAuthService.signInWithPassword>>;
+    // Sempre compara (com um hash fictício quando não há usuário): o tempo não revela o cadastro.
+    const senhaConfere = await conferirSenha(password, user?.password_hash as string | null | undefined);
 
-      try {
-        supabaseIdentity = await supabaseAuthService.signInWithPassword(normalizedEmail, password);
-      } catch (error: unknown) {
-        if (error instanceof AppError && error.code === 'EMAIL_NOT_VERIFIED') {
-          throw error;
-        }
-
-        if (error instanceof UnauthorizedError) {
-          logger.warn(
-            {
-              email: normalizedEmail,
-              authMode: getAuthProviderMode(),
-              reason: 'invalid_supabase_credentials',
-            },
-            'Login negado: credenciais inválidas no Supabase Auth'
-          );
-          // Conta criada pelo Google não tem senha no Supabase: explica em vez de "senha incorreta".
-          const local = await authRepository.findAnyUserByEmail(normalizedEmail).catch(() => null) as Record<string, unknown> | null;
-          if (local?.auth_provider === 'google') {
-            throw new AppError(
-              'Essa conta entra com o Google. Use "Continuar com Google" ou crie uma senha em "Esqueci minha senha".',
-              401,
-              'CONTA_GOOGLE'
-            );
-          }
-          throw new UnauthorizedError('Email ou senha incorretos');
-        }
-
-        throw error;
-      }
-
-      if (!supabaseIdentity.emailVerified) {
-        logger.warn(
-          {
-            email: normalizedEmail,
-            supabaseUserId: supabaseIdentity.userId,
-            reason: 'email_not_verified_provider',
-          },
-          'Login negado: e-mail não verificado no provedor Supabase'
-        );
-        throw new AppError(
-          'Conta não verificada. Verifique seu e-mail antes de fazer login.',
-          403,
-          'EMAIL_NOT_VERIFIED'
-        );
-      }
-
-      let user = await authRepository.findUserBySupabaseUserId(supabaseIdentity.userId) as Record<string, unknown> | null;
-
+    if (!user || !senhaConfere) {
       if (!user) {
-        user = await authRepository.findUserByEmailIncludingBlocked(normalizedEmail) as Record<string, unknown> | null;
-      }
-
-      if (!user) {
-        const supabaseUser: Record<string, unknown> = supabaseIdentity.user
-          ? (supabaseIdentity.user as unknown as Record<string, unknown>)
-          : {
-              id: supabaseIdentity.userId,
-              email: supabaseIdentity.email,
-              email_confirmed_at: supabaseIdentity.emailVerifiedAt,
-              confirmed_at: supabaseIdentity.emailVerifiedAt,
-            };
-
-        await reconcileSupabaseConfirmedUser({
-          email: normalizedEmail,
-          supabaseUser,
-          reason: 'login_without_local_user',
-        });
-
-        user = (await authRepository.findUserBySupabaseUserId(supabaseIdentity.userId)
-          || await authRepository.findUserByEmailIncludingBlocked(normalizedEmail)) as Record<string, unknown> | null;
-      }
-
-      if (!user) {
-        logger.error(
-          {
-            email: normalizedEmail,
-            authMode: getAuthProviderMode(),
-            supabaseUserId: supabaseIdentity.userId,
-            reason: 'local_user_creation_failed_after_reconcile',
-          },
-          'Login falhou: reconciliação Supabase não criou usuário local'
-        );
-        throw new AppError(
-          'Não foi possível completar o login. Tente novamente ou entre em contato com o suporte.',
-          500,
-          'LOCAL_USER_RECONCILE_FAILED'
-        );
-      }
-
-      const authProvider = 'supabase';
-      const normalizedRole = normalizeRole(user.role as string);
-      let resolvedEmailVerified = Boolean(user.email_verified);
-
-      if (user.blocked) {
-        logger.warn(
-          {
-            email: normalizedEmail,
-            userId: user.id,
-            authProvider,
-            reason: 'blocked_user',
-          },
-          'Login negado: usuário bloqueado'
-        );
-        throw new UnauthorizedError('Email ou senha incorretos');
-      }
-
-      if (user.supabase_user_id && user.supabase_user_id !== supabaseIdentity.userId) {
-        logger.error(
-          {
-            email: normalizedEmail,
-            userId: user.id,
-            authProvider,
-            reason: 'identity_mismatch',
-            expectedSupabaseUserId: user.supabase_user_id,
-            providedSupabaseUserId: supabaseIdentity.userId,
-          },
-          'Login negado: divergência de identidade Supabase'
-        );
-        throw new UnauthorizedError('Email ou senha incorretos');
-      }
-
-      await authRepository.updateUserIdentitySync(null, {
-        userId: user.id as string,
-        supabaseUserId: supabaseIdentity.userId,
-        authProvider: 'supabase',
-      });
-
-      logger.info(
-        {
-          email: normalizedEmail,
-          userId: user.id,
-          authProvider,
-          supabaseUserId: supabaseIdentity.userId,
-          identityLinked: !user.supabase_user_id,
-        },
-        'Sincronização de identidade Supabase atualizada no login'
-      );
-
-      if (!resolvedEmailVerified) {
-        const supabaseUser: Record<string, unknown> = supabaseIdentity.user
-          ? (supabaseIdentity.user as unknown as Record<string, unknown>)
-          : {
-              id: supabaseIdentity.userId,
-              email: supabaseIdentity.email,
-              email_confirmed_at: supabaseIdentity.emailVerifiedAt,
-              confirmed_at: supabaseIdentity.emailVerifiedAt,
-            };
-
-        await reconcileSupabaseConfirmedUser({
-          email: normalizedEmail,
-          supabaseUser,
-          reason: 'login_confirmed_user',
-        });
-
-        const refreshedUser = (await authRepository.findUserBySupabaseUserId(supabaseIdentity.userId)
-          || await authRepository.findUserByEmailIncludingBlocked(normalizedEmail)) as Record<string, unknown> | null;
-
-        if (refreshedUser) {
-          user = refreshedUser;
-          resolvedEmailVerified = Boolean(refreshedUser.email_verified);
+        // Cadastro feito e ainda não confirmado: com a senha certa, avisa para confirmar o e-mail.
+        const pendente = await authRepository.findPendingRegistrationByEmail(normalizedEmail).catch(() => null) as Record<string, unknown> | null;
+        if (pendente?.status === 'pending' && await conferirSenha(password, pendente.password_hash as string | null)) {
+          throw new AppError('Conta não verificada. Verifique seu e-mail antes de fazer login.', 403, 'EMAIL_NOT_VERIFIED');
         }
-      }
-
-      if (!resolvedEmailVerified) {
-        logger.warn(
-          {
-            email: normalizedEmail,
-            userId: user.id,
-            authProvider,
-            reason: 'email_not_verified',
-          },
-          'Login negado: e-mail não verificado'
-        );
+      } else if (user.auth_provider === 'google' && !ehHashBcrypt(user.password_hash as string | null)) {
+        // Conta criada pelo Google não tem senha: explica em vez de "senha incorreta".
         throw new AppError(
-          'Conta não verificada. Verifique seu e-mail antes de fazer login.',
-          403,
-          'EMAIL_NOT_VERIFIED'
+          'Essa conta entra com o Google. Use "Continuar com Google" ou crie uma senha em "Esqueci minha senha".',
+          401,
+          'CONTA_GOOGLE'
         );
       }
+      logger.warn({ email: maskEmail(normalizedEmail), reason: user ? 'senha_errada' : 'sem_usuario' }, 'Login negado');
+      throw new UnauthorizedError('Email ou senha incorretos');
+    }
 
-      await refreshTokenRepository.revokeUserRefreshTokens(user.id as string);
+    if (user.blocked) {
+      logger.warn({ email: maskEmail(normalizedEmail), userId: user.id, reason: 'blocked_user' }, 'Login negado: usuário bloqueado');
+      throw new UnauthorizedError('Email ou senha incorretos');
+    }
 
-      const accessToken = generateAccessToken({
-        userId: user.id as string,
+    if (!user.email_verified) {
+      logger.warn({ email: maskEmail(normalizedEmail), userId: user.id, reason: 'email_not_verified' }, 'Login negado: e-mail não verificado');
+      throw new AppError('Conta não verificada. Verifique seu e-mail antes de fazer login.', 403, 'EMAIL_NOT_VERIFIED');
+    }
+
+    const normalizedRole = normalizeRole(user.role as string);
+    await refreshTokenRepository.revokeUserRefreshTokens(user.id as string);
+
+    const accessToken = generateAccessToken({
+      userId: user.id as string,
+      businessId: (user.business_id as string) || null,
+      email: user.email as string,
+      plan: user.plan as string,
+      role: normalizedRole,
+      subscriptionStatus: (user.subscription_status as string) || null,
+      subscriptionCurrentPeriodEnd: (user.subscription_current_period_end as string) || null,
+    });
+    const refreshToken = await generateRefreshToken(null, user.id as string);
+    setAuthCookies(res, accessToken, refreshToken);
+
+    logger.info({ userId: user.id, email: maskEmail(normalizedEmail) }, 'Login realizado');
+
+    user = user as Record<string, unknown>;
+    return {
+      token: accessToken,
+      refreshToken,
+      user: buildUserPayload({
         businessId: (user.business_id as string) || null,
         email: user.email as string,
-        plan: user.plan as string,
         role: normalizedRole,
+        businessName: (user.business_name as string) || null,
+        plan: user.plan as string,
+        emailVerified: true,
         subscriptionStatus: (user.subscription_status as string) || null,
         subscriptionCurrentPeriodEnd: (user.subscription_current_period_end as string) || null,
-      });
+      }),
+    };
+  },
 
-      const refreshToken = await generateRefreshToken(null, user.id as string);
-
-      setAuthCookies(res, accessToken, refreshToken);
-
-      logger.info(
-        {
-          userId: user.id,
-          email: normalizedEmail,
-          authProvider,
-        },
-        'Login realizado'
-      );
-
-      return {
-        token: accessToken,
-        refreshToken,
-        user: buildUserPayload({
-          businessId: (user.business_id as string) || null,
-          email: user.email as string,
-          role: normalizedRole,
-          businessName: (user.business_name as string) || null,
-          plan: user.plan as string,
-          emailVerified: resolvedEmailVerified,
-          subscriptionStatus: (user.subscription_status as string) || null,
-          subscriptionCurrentPeriodEnd: (user.subscription_current_period_end as string) || null,
-        }),
-      };
-    } catch (error: unknown) {
-      throw error;
+  /**
+   * Link do e-mail de confirmação: conclui o cadastro (cria negócio e usuário a partir do
+   * cadastro pendente) e abre a sessão. Resposta no mesmo formato de antes (confirmSignup).
+   */
+  async confirmarEmail(res: Response, codigo: string): Promise<Record<string, unknown>> {
+    const consumido = await codigosService.consumir(codigo, 'confirmar_email');
+    if (!consumido?.email) {
+      throw new AppError('Link de confirmação inválido ou expirado. Peça um novo e-mail.', 400, 'INVALID_VERIFICATION_TOKEN');
     }
+    return concluirConfirmacao(res, {
+      email: consumido.email,
+      reason: 'confirmar_email',
+      authProvider: 'senha',
+      manterProvedorExistente: true,
+    });
+  },
+
+  /** Sempre a mesma resposta, exista ou não a conta. O envio roda depois da resposta. */
+  esqueciSenha(email: string): { message: string; envio: Promise<void> } {
+    const normalizedEmail = normalizeEmail(email);
+    const envio = (async () => {
+      const user = await authRepository.findUserByEmailIncludingBlocked(normalizedEmail) as Record<string, unknown> | null;
+      if (!user || user.blocked) return;
+      const codigo = await codigosService.emitir({ tipo: 'redefinir_senha', userId: user.id as string });
+      await emailService.sendRedefinirSenha({ to: user.email as string, codigo });
+      logger.info({ userId: user.id }, 'Link de nova senha enviado');
+    })().catch((error: unknown) => {
+      logger.error({ err: error, email: maskEmail(normalizedEmail) }, 'Falha ao enviar o link de nova senha');
+    });
+    return {
+      message: 'Se houver uma conta com este e-mail, enviamos um link para criar uma nova senha.',
+      envio,
+    };
+  },
+
+  /** Grava a senha nova, anula os outros links e encerra todas as sessões abertas. */
+  async redefinirSenha(codigo: string, senha: string): Promise<{ message: string }> {
+    const consumido = await codigosService.consumir(codigo, 'redefinir_senha');
+    if (!consumido?.userId) {
+      throw new AppError('Link inválido ou expirado. Peça um novo em "Esqueci minha senha".', 400, 'CODIGO_INVALIDO');
+    }
+    await authRepository.definirSenha(consumido.userId, await hashSenha(senha));
+    await codigosService.anularDoUsuario(consumido.userId, 'redefinir_senha');
+    await refreshTokenRepository.revokeUserRefreshTokens(consumido.userId);
+    logger.info({ userId: consumido.userId }, 'Senha redefinida');
+    return { message: 'Senha alterada. Entre com a nova senha.' };
   },
 
   async refresh(res: Response, refreshCookieToken: string | undefined): Promise<RefreshResponse> {
@@ -1559,124 +1447,47 @@ export const authService = {
     return { ...sessao, completarCadastro: false };
   },
 
+  /**
+   * Reenvia o link de confirmação. Mesma resposta sempre; só envia se houver cadastro pendente
+   * ou usuário sem e-mail confirmado, e no máximo um envio por minuto para o mesmo e-mail.
+   */
   async resendVerificationEmail(
     email: string,
-    emailRedirectTo: string | null = null
+    _emailRedirectTo: string | null = null
   ): Promise<{ message: string }> {
     const normalizedEmail = normalizeEmail(email);
     const safeResponse = buildResendVerificationResponse();
-
-    const mode = getAuthProviderMode();
-    logger.info(
-      {
-        mode,
-        email: normalizedEmail,
-      },
-      'Reenvio de verificacao solicitado'
-    );
 
     const [pendingRegistration, user] = await Promise.all([
       authRepository.findPendingRegistrationByEmail(normalizedEmail),
       authRepository.findUserByEmail(normalizedEmail),
     ]);
-
     const pendingReg = pendingRegistration as Record<string, unknown> | null;
     const userRow = user as Record<string, unknown> | null;
 
-    if (!pendingReg && (!userRow || userRow.email_verified)) {
-      logger.info(
-        {
-          mode,
-          email: normalizedEmail,
-          userFound: Boolean(userRow),
-          alreadyVerified: Boolean(userRow?.email_verified),
-        },
-        'Reenvio de verificação tratado sem envio'
-      );
+    const pendenteAberto = Boolean(pendingReg && pendingReg.status === 'pending');
+    const precisaConfirmar = userRow ? !userRow.email_verified : pendenteAberto;
+    if (!precisaConfirmar) {
+      logger.info({ email: maskEmail(normalizedEmail), userFound: Boolean(userRow) }, 'Reenvio de confirmação sem envio');
       return safeResponse;
     }
 
-    try {
-      const supabaseUser = await supabaseAuthService.getUserByEmail(normalizedEmail);
-
-      if (supabaseUser?.emailVerified) {
-        logger.info(
-          {
-            mode,
-            email: normalizedEmail,
-            userId: userRow?.id || null,
-            pendingRegistrationId: pendingReg?.id || null,
-            supabaseUserId: supabaseUser.id,
-            supabaseEmailConfirmed: true,
-            localUserFound: Boolean(userRow),
-            pendingRegistrationFound: Boolean(pendingReg),
-            classification: 'already_confirmed',
-            accepted: false,
-            deliveryConfirmed: false,
-            reason: 'USER_ALREADY_CONFIRMED_IN_SUPABASE',
-          },
-          'Reenvio de verificacao ignorado para usuário já confirmado no Supabase'
-        );
-
-        await reconcileSupabaseConfirmedUser({
-          email: normalizedEmail,
-          supabaseUser: supabaseUser as unknown as Record<string, unknown>,
-          reason: 'resend_already_confirmed',
-        });
-
-        return safeResponse;
-      }
-
-      const resendResult = await supabaseAuthService.resendVerificationEmail(
-        normalizedEmail,
-        emailRedirectTo
-      );
-
-      logger.info(
-        {
-          mode,
-          email: normalizedEmail,
-          userId: userRow?.id || null,
-          pendingRegistrationId: pendingReg?.id || null,
-          supabaseUserId: supabaseUser?.id || pendingReg?.supabase_user_id || null,
-          supabaseEmailConfirmed: Boolean(supabaseUser?.emailVerified),
-          redirectTo: resendResult?.redirectTo || null,
-          accepted: resendResult?.accepted === true,
-          deliveryConfirmed: resendResult?.deliveryConfirmed === true,
-          classification: resendResult?.classification || 'ambiguous',
-          resendSummary: resendResult?.summary || null,
-          status: 'success',
-        },
-        'Reenvio de verificacao concluido no Supabase'
-      );
-    } catch (error: unknown) {
-      logger.error(
-        {
-          err: error,
-          mode,
-          email: normalizedEmail,
-          userId: userRow?.id || null,
-          pendingRegistrationId: pendingReg?.id || null,
-          status: 'error',
-        },
-        'Falha ao reenviar verificacao no Supabase'
-      );
-
-      throw mapResendVerificationSupabaseError(error);
+    const ultimoEnvio = pendingReg?.verification_sent_at ? new Date(pendingReg.verification_sent_at as string).getTime() : 0;
+    if (pendenteAberto && Date.now() - ultimoEnvio < REENVIO_INTERVALO_MS) {
+      logger.info({ email: maskEmail(normalizedEmail) }, 'Reenvio de confirmação ignorado: pedido repetido em menos de 1 minuto');
+      return safeResponse;
     }
 
-    if (pendingReg) {
-      try {
-        await authRepository.touchPendingRegistrationVerificationSentAt(
-          null,
-          pendingReg.id as string
-        );
-      } catch (error: unknown) {
-        logger.error(
-          { err: error, email: normalizedEmail, pendingRegistrationId: pendingReg.id },
-          'Erro ao atualizar pendência de verificação'
-        );
-      }
+    const enviado = await enviarConfirmacaoDeEmail({
+      email: normalizedEmail,
+      businessName: (pendingReg?.business_name as string) || null,
+      ownerName: (pendingReg?.owner_name as string) || null,
+    });
+
+    if (enviado && pendingReg?.id) {
+      await authRepository.touchPendingRegistrationVerificationSentAt(null, pendingReg.id as string).catch((error: unknown) => {
+        logger.error({ err: error, pendingRegistrationId: pendingReg.id }, 'Erro ao atualizar a data do envio da confirmação');
+      });
     }
 
     return safeResponse;

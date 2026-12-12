@@ -152,3 +152,18 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
 - **Entrega de e-mail**: depende do Resend; o domínio já está verificado lá. Conferir SPF/DKIM antes da virada.
 - **Ninguém perde a senha**, mas é preciso conferir no ensaio que um usuário antigo entra com a senha de hoje e que um usuário do Google entra pelo Google.
 - **Volta atrás**: até a limpeza (etapa 9), o Supabase cloud segue pausado e intacto.
+
+---
+
+## 6. Decisões tomadas na implementação
+
+- **Etapa 3 (login, cadastro, confirmação, senha):**
+  - O provedor gravado em `users.auth_provider` e em `pending_registrations.auth_provider` para conta com senha é `senha`. Contas que já existiam mantêm o valor que tinham (`supabase` ou `google`).
+  - O login responde igual para e-mail inexistente, senha errada e marcador antigo `supabase:` no lugar da senha. A única exceção, como já era antes, é a conta só do Google sem senha, que recebe a explicação `CONTA_GOOGLE`.
+  - Cadastro pendente com a senha certa recebe `EMAIL_NOT_VERIFIED` (403), como no Supabase.
+  - "Esqueci a senha" responde antes de procurar a conta e de mandar o e-mail, para o tempo não revelar se a conta existe.
+  - Redefinir a senha marca o e-mail como confirmado: quem usou o link provou que é dono da caixa.
+  - Senha nova tem no máximo 72 bytes, o limite que o bcrypt lê.
+  - Limites de tentativa: login 30 por IP e 10 por e-mail a cada 15 min; pedidos que mandam e-mail 10 por IP em 15 min e 3 por e-mail por hora; uso de código 20 por IP em 15 min; cadastro 10 por IP por hora. Reenvio da confirmação: no máximo um por minuto para o mesmo cadastro.
+  - As rotas antigas do Supabase (`/verify-email`, `/verify-email-session`, `/confirm`, `/oauth/*`) continuam no ar até a etapa 6, que troca as telas. `/resend-verification` já usa o fluxo novo.
+- **Risco aceito, que já existia:** enquanto o cadastro não é confirmado, um novo cadastro com o mesmo e-mail substitui os dados e a senha do pendente. Ele só vira conta se o dono da caixa clicar no link, e o e-mail mostra o nome do negócio cadastrado.

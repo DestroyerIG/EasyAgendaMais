@@ -9,9 +9,15 @@ import {
   resendVerificationSchema,
   oauthSessaoSchema,
   oauthCompletarSchema,
+  confirmarEmailSchema,
+  esqueciSenhaSchema,
+  redefinirSenhaSchema,
 } from '../validators/schemas/index.js';
 
 export {
+  confirmarEmailSchema,
+  esqueciSenhaSchema,
+  redefinirSenhaSchema,
   oauthSessaoSchema,
   oauthCompletarSchema,
   registerSchema,
@@ -126,6 +132,32 @@ export const confirmSignup = async (req: Request, res: Response, next: NextFunct
       accessToken: (req.body.accessToken as string | undefined) ?? '',
     });
     sendSuccess(res, data);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const confirmarEmail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    sendSuccess(res, await authService.confirmarEmail(res, req.body.codigo as string));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const esqueciSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    // Responde sem esperar o envio: o tempo da resposta não revela se a conta existe.
+    const { message } = authService.esqueciSenha(req.body.email as string);
+    sendSuccess(res, { message });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const redefinirSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    sendSuccess(res, await authService.redefinirSenha(req.body.codigo as string, req.body.senha as string));
   } catch (error) {
     next(error);
   }

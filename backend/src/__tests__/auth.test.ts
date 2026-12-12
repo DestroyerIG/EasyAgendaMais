@@ -125,7 +125,10 @@ vi.mock('../services/supabaseAuthService.js', () => ({
 const { createTestApp } = await import('./helpers/testApp.js');
 const supertest = (await import('supertest')).default;
 const jwt = (await import('jsonwebtoken')).default;
-const { UnauthorizedError } = await import('../utils/errors.js');
+const bcrypt = (await import('bcryptjs')).default;
+
+// Custo baixo só para o teste ficar rápido; o login lê o custo do próprio hash.
+const hashDaSenha = await bcrypt.hash('Senha123!', 4);
 
 const app = createTestApp();
 const request = supertest(app);
@@ -181,7 +184,7 @@ const resetMocks = () => {
   mockAuthRepository.saveRefreshToken.mockResolvedValue(undefined);
 };
 
-describe('Auth API — Supabase only', () => {
+describe('Auth API — login próprio', () => {
   beforeEach(resetMocks);
 
   describe('POST /api/v1/auth/register', () => {
@@ -211,13 +214,9 @@ describe('Auth API — Supabase only', () => {
       expect(res.body.data.business.desiredPlan).toBe(escolhido);
     });
 
-    it('inicia cadastro no Supabase Auth e salva pendência local', async () => {
+    it('grava o cadastro pendente com a senha em bcrypt, sem passar pelo Supabase', async () => {
       mockAuthRepository.findAnyUserByEmail.mockResolvedValue(null);
-      mockAuthRepository.upsertPendingRegistration.mockResolvedValue({
-        id: 'pending-uuid',
-        email: 'joao@teste.com',
-        supabase_user_id: 'supabase-user-uuid',
-      });
+      mockAuthRepository.upsertPendingRegistration.mockResolvedValue({ id: 'pending-uuid', email: 'joao@teste.com' });
 
       const res = await request.post('/api/v1/auth/register').send(validBody);
 
@@ -227,108 +226,90 @@ describe('Auth API — Supabase only', () => {
       // Salão é sob consulta: o teste dele roda no Equipe.
       expect(res.body.data.business.plan).toBe('profissional');
       expect(res.body.data.business.desiredPlan).toBe('premium');
-      expect(mockSupabaseAuthService.signUpForEmailVerification).toHaveBeenCalledWith(
-        'joao@teste.com',
-        'Senha123!',
-        null
-      );
+      expect(mockSupabaseAuthService.signUpForEmailVerification).not.toHaveBeenCalled();
       expect(mockAuthRepository.createUser).not.toHaveBeenCalled();
-      expect(mockAuthRepository.upsertPendingRegistration).toHaveBeenCalledWith(
-        null,
-        expect.objectContaining({
-          email: 'joao@teste.com',
-          supabaseUserId: 'supabase-user-uuid',
-          passwordHash: expect.stringMatching(/^supabase:/),
-        })
-      );
+      const gravado = mockAuthRepository.upsertPendingRegistration.mock.calls[0][1];
+      expect(gravado).toMatchObject({ email: 'joao@teste.com', supabaseUserId: null, authProvider: 'senha' });
+      expect(await bcrypt.compare('Senha123!', gravado.passwordHash)).toBe(true);
+    });
+
+    it('recusa e-mail que já tem conta', async () => {
+      mockAuthRepository.findAnyUserByEmail.mockResolvedValue(localUser);
+      const res = await request.post('/api/v1/auth/register').send(validBody);
+      expect(res.status).toBe(409);
+      expect(mockAuthRepository.upsertPendingRegistration).not.toHaveBeenCalled();
     });
   });
 
   describe('POST /api/v1/auth/login', () => {
-    it('autentica exclusivamente via Supabase Auth e mantém o JWT interno de sessão', async () => {
-      mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue(localUser);
+    const login = (password = 'Senha123!', email = 'joao@teste.com') =>
+      request.post('/api/v1/auth/login').send({ email, password });
 
-      const res = await request.post('/api/v1/auth/login').send({
-        email: 'joao@teste.com',
-        password: 'Senha123!',
-      });
+    it('confere a senha no banco e abre a sessão com o JWT interno', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...localUser, password_hash: hashDaSenha });
+
+      const res = await login();
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(typeof res.body.data.token).toBe('string');
       expect(typeof res.body.data.refreshToken).toBe('string');
-      expect(mockSupabaseAuthService.signInWithPassword).toHaveBeenCalledWith(
-        'joao@teste.com',
-        'Senha123!'
-      );
-      expect(mockAuthRepository.updateUserIdentitySync).toHaveBeenCalledWith(
-        null,
-        expect.objectContaining({
-          userId: 'user-uuid',
-          supabaseUserId: 'supabase-user-uuid',
-          authProvider: 'supabase',
-        })
-      );
+      expect(res.body.data.user.email).toBe('joao@teste.com');
+      expect(mockSupabaseAuthService.signInWithPassword).not.toHaveBeenCalled();
     });
 
-    it('não autentica usuário legacy via bcrypt quando Supabase rejeita a senha', async () => {
-      mockSupabaseAuthService.signInWithPassword.mockRejectedValue(
-        new UnauthorizedError('Email ou senha incorretos')
-      );
+    it('senha errada e e-mail inexistente dão a mesma resposta', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...localUser, password_hash: hashDaSenha });
+      const errada = await login('Outra123!');
+
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue(null);
+      mockAuthRepository.findPendingRegistrationByEmail.mockResolvedValue(null);
+      const inexistente = await login('Senha123!', 'ninguem@teste.com');
+
+      expect(errada.status).toBe(401);
+      expect(inexistente.status).toBe(401);
+      expect(errada.body.error).toEqual(inexistente.body.error);
+    });
+
+    it('marcador antigo do Supabase no lugar da senha não entra', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...localUser, password_hash: 'supabase:abc' });
+      const res = await login();
+      expect(res.status).toBe(401);
+    });
+
+    it('cadastro ainda não confirmado: com a senha certa, pede a confirmação do e-mail', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue(null);
+      mockAuthRepository.findPendingRegistrationByEmail.mockResolvedValue({ status: 'pending', password_hash: hashDaSenha });
+
+      const certa = await login();
+      const errada = await login('Outra123!');
+
+      expect(certa.status).toBe(403);
+      expect(certa.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+      expect(errada.status).toBe(401);
+    });
+
+    it('conta só do Google, sem senha, explica como entrar', async () => {
       mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({
-        ...localUser,
-        auth_provider: 'legacy',
-        supabase_user_id: null,
-        password_hash: '$2a$12$localbcrypthashthatmustnotbeused000000000000000000',
+        ...localUser, auth_provider: 'google', password_hash: 'supabase:abc',
       });
+      const res = await login();
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('CONTA_GOOGLE');
+    });
 
-      const res = await request.post('/api/v1/auth/login').send({
-        email: 'joao@teste.com',
-        password: 'Senha123!',
-      });
-
+    it('bloqueia usuário bloqueado mesmo com a senha certa', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...localUser, password_hash: hashDaSenha, blocked: true });
+      const res = await login();
       expect(res.status).toBe(401);
       expect(res.body.success).toBe(false);
-      expect(mockAuthRepository.findUserByEmailIncludingBlocked).not.toHaveBeenCalled();
-      expect(mockAuthRepository.updateUserIdentitySync).not.toHaveBeenCalled();
     });
 
-    it('sincroniza supabase_user_id quando encontra usuário local pelo e-mail', async () => {
-      mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue(null);
-      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({
-        ...localUser,
-        supabase_user_id: null,
-      });
-
-      const res = await request.post('/api/v1/auth/login').send({
-        email: 'joao@teste.com',
-        password: 'Senha123!',
-      });
-
-      expect(res.status).toBe(200);
-      expect(mockAuthRepository.updateUserIdentitySync).toHaveBeenCalledWith(
-        null,
-        expect.objectContaining({
-          userId: 'user-uuid',
-          supabaseUserId: 'supabase-user-uuid',
-          authProvider: 'supabase',
-        })
-      );
-    });
-
-    it('bloqueia usuário local bloqueado mesmo com credenciais Supabase válidas', async () => {
-      mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue({
-        ...localUser,
-        blocked: true,
-      });
-
-      const res = await request.post('/api/v1/auth/login').send({
-        email: 'joao@teste.com',
-        password: 'Senha123!',
-      });
-
-      expect(res.status).toBe(401);
-      expect(res.body.success).toBe(false);
+    it('e-mail não confirmado não entra', async () => {
+      mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...localUser, password_hash: hashDaSenha, email_verified: false });
+      const res = await login();
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('EMAIL_NOT_VERIFIED');
     });
   });
 

@@ -299,8 +299,8 @@ describe('Login e cadastro pelo Google', () => {
   });
 
   it('login de conta só do Google explica', async () => {
-    mockSupabaseAuthService.signInWithPassword.mockRejectedValue(new UnauthorizedError('Email ou senha incorretos'));
-    mockAuthRepository.findAnyUserByEmail.mockResolvedValue({ ...contaDona, auth_provider: 'google' });
+    // Conta do Google não tem senha: o hash é o marcador antigo do Supabase.
+    mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue({ ...contaDona, auth_provider: 'google', password_hash: 'supabase:abc' });
 
     const res = await request.post('/api/v1/auth/login').send({ email: 'dona@x.com', password: 'Senha123!' });
 

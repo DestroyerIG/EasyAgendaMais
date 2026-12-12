@@ -247,6 +247,56 @@ export const emailService = {
     }
   },
 
+  buildRedefinirSenhaUrl(codigo: string): string {
+    const url = new URL('/auth/redefinir-senha', getFrontendBaseUrl());
+    url.searchParams.set('codigo', codigo);
+    return url.toString();
+  },
+
+  /**
+   * Link para criar uma senha nova (vale 1 h). Lança se não conseguir entregar; quem chama
+   * decide o que fazer, sem contar a quem pediu se o e-mail existe.
+   */
+  async sendRedefinirSenha({ to, codigo }: { to: string; codigo: string }): Promise<EmailDeliveryResult> {
+    const url = emailService.buildRedefinirSenhaUrl(codigo);
+    const subject = 'Crie uma nova senha no EasyAgenda+';
+    const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="margin: 0 0 16px; color: #111827;">Crie uma nova senha</h2>
+      <p style="margin: 0 0 20px;">Recebemos um pedido para trocar a senha da sua conta no EasyAgenda+. Para criar a nova senha, use o botão abaixo:</p>
+      <p style="margin: 0 0 24px;">
+        <a href="${url}" style="display: inline-block; background: #f97316; color: #111827; font-weight: 700; text-decoration: none; padding: 12px 20px; border-radius: 10px;">
+          Criar nova senha
+        </a>
+      </p>
+      <p style="margin: 0 0 12px; color: #4b5563;">Se o botão não funcionar, copie e cole este link no navegador:</p>
+      <p style="margin: 0 0 20px; word-break: break-all;"><a href="${url}">${url}</a></p>
+      <p style="margin: 0; color: #6b7280; font-size: 13px;">O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu a troca, ignore esta mensagem: sua senha continua a mesma.</p>
+    </div>
+  `;
+    const text = [
+      'Crie uma nova senha no EasyAgenda+', '',
+      'Recebemos um pedido para trocar a senha da sua conta. Para criar a nova senha, abra o link abaixo:', url, '',
+      'O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu a troca, ignore esta mensagem.',
+    ].join('\n');
+
+    if (resendConfigurado()) {
+      await enviarPeloResend({ to, subject, html, text });
+      return { delivered: true, mode: 'smtp' };
+    }
+    const config = getSmtpConfig();
+    const mailTransport = config.isConfigured ? getTransporter() : null;
+    if (!mailTransport) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new AppError('Envio de e-mail não configurado.', 503, 'SMTP_NOT_CONFIGURED');
+      }
+      logger.info({ email: maskEmail(to), url }, 'Link de nova senha gerado (modo desenvolvimento)');
+      return { delivered: false, mode: 'log' };
+    }
+    await mailTransport.sendMail({ from: config.from, to, subject, html, text });
+    return { delivered: true, mode: 'smtp' };
+  },
+
   /**
    * Convite da profissional para o app. Nunca lança: a dona também recebe o link para copiar,
    * então um SMTP fora do ar não impede o convite.
