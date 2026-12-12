@@ -656,8 +656,19 @@ export const adminService = {
 
     const contexto = await subscriptionRepository.getBusinessBillingContext(tenantId);
     const assinaturaGateway = (contexto?.provider_subscription_id as string | null | undefined) || null;
+    let assinaturaCancelada = false;
+    let assinaturaInexistenteNoAsaas = false;
     if (assinaturaGateway) {
-      await asaasService.cancelSubscription(assinaturaGateway);
+      try {
+        await asaasService.cancelSubscription(assinaturaGateway);
+        assinaturaCancelada = true;
+      } catch (error) {
+        // 404: o Asaas não conhece a assinatura (ID de um gateway antigo ou já removida), então
+        // não há cobrança para parar. Qualquer outro erro bloqueia a exclusão.
+        if ((error as { statusCode?: number } | null)?.statusCode !== 404) throw error;
+        assinaturaInexistenteNoAsaas = true;
+        logger.warn({ tenantId, assinaturaGateway }, 'Admin: assinatura não existe no Asaas, exclusão segue');
+      }
     }
 
     const emails = [...new Set([emailNegocio, ...dados.usuarios.map((u) => u.email.toLowerCase())])];
@@ -686,7 +697,8 @@ export const adminService = {
         nome: dados.nome,
         email: emailNegocio,
         usuarios: dados.usuarios.length,
-        assinaturaCancelada: Boolean(assinaturaGateway),
+        assinaturaCancelada,
+        assinaturaInexistenteNoAsaas,
         identidadesNaoApagadas,
         reason: body.reason || null,
       },

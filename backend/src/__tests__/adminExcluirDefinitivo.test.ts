@@ -103,6 +103,17 @@ describe('DELETE /admin/tenants/:id/definitivo', () => {
     expect(supabase.deleteUserById).not.toHaveBeenCalled();
   });
 
+  it('assinatura que o Asaas não conhece (ID antigo) não impede a exclusão', async () => {
+    const { AppError } = await import('../utils/errors.js');
+    asaas.cancelSubscription.mockRejectedValue(new AppError('Erro Asaas (DELETE /subscriptions/sub_x)', 404, 'ASAAS_SUBSCRIPTION_CANCEL_ERROR'));
+    const res = await request.delete(url).send(corpo);
+    expect(res.status).toBe(200);
+    expect(adminRepo.excluirNegocioDefinitivo).toHaveBeenCalled();
+    expect(audit.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+      details: expect.objectContaining({ assinaturaCancelada: false, assinaturaInexistenteNoAsaas: true }),
+    }));
+  });
+
   it('negócio inexistente responde 404', async () => {
     adminRepo.dadosParaExclusao.mockResolvedValue(null);
     const res = await request.delete(url).send(corpo);
