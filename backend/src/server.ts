@@ -69,6 +69,7 @@ import clientRoutes from './modules/clients/clients.routes.js';
 import crmRoutes from './modules/crm/crm.routes.js';
 import buscaRoutes from './modules/busca/busca.routes.js';
 import clientPhotoRoutes from './modules/clientPhotos/clientPhotos.routes.js';
+import arquivosRoutes from './modules/arquivos/arquivos.routes.js';
 import tagRoutes from './modules/tags/tags.routes.js';
 import waitlistRoutes from './modules/waitlist/waitlist.routes.js';
 
@@ -405,6 +406,9 @@ const apiLimiter = rateLimit({
     },
   },
 });
+
+// Fotos (disco do servidor): antes do limitador global, porque uma vitrine carrega várias imagens.
+app.use(`${API_V1}/arquivos`, arquivosRoutes);
 
 app.use(API_V1, apiLimiter);
 

@@ -108,20 +108,6 @@ vi.mock('../config/prisma.js', () => ({
   },
 }));
 
-const mockSupabaseAuthService = {
-  signInWithPassword: vi.fn(),
-  signUpForEmailVerification: vi.fn(),
-  resendVerificationEmail: vi.fn(),
-  verifyEmailToken: vi.fn(),
-  getVerifiedIdentityFromAccessToken: vi.fn(),
-  getUserByEmail: vi.fn(),
-  getUserById: vi.fn(),
-};
-
-vi.mock('../services/supabaseAuthService.js', () => ({
-  supabaseAuthService: mockSupabaseAuthService,
-}));
-
 const { createTestApp } = await import('./helpers/testApp.js');
 const supertest = (await import('supertest')).default;
 const jwt = (await import('jsonwebtoken')).default;
@@ -167,14 +153,6 @@ const resetMocks = () => {
   process.env.AUTH_PROVIDER_MODE = 'legacy';
   process.env.JWT_SECRET = 'test-secret';
   mockClientQuery.mockResolvedValue({ rows: [] });
-  mockSupabaseAuthService.signInWithPassword.mockResolvedValue(verifiedSupabaseIdentity);
-  mockSupabaseAuthService.signUpForEmailVerification.mockResolvedValue({
-    userId: 'supabase-user-uuid',
-    email: 'joao@teste.com',
-    verificationEmailSent: true,
-  });
-  mockSupabaseAuthService.resendVerificationEmail.mockResolvedValue({ accepted: true });
-  mockSupabaseAuthService.getUserByEmail.mockResolvedValue(null);
   mockAuthRepository.updateUserIdentitySync.mockResolvedValue({
     id: 'user-uuid',
     supabase_user_id: 'supabase-user-uuid',
@@ -226,7 +204,6 @@ describe('Auth API — login próprio', () => {
       // Salão é sob consulta: o teste dele roda no Equipe.
       expect(res.body.data.business.plan).toBe('profissional');
       expect(res.body.data.business.desiredPlan).toBe('premium');
-      expect(mockSupabaseAuthService.signUpForEmailVerification).not.toHaveBeenCalled();
       expect(mockAuthRepository.createUser).not.toHaveBeenCalled();
       const gravado = mockAuthRepository.upsertPendingRegistration.mock.calls[0][1];
       expect(gravado).toMatchObject({ email: 'joao@teste.com', supabaseUserId: null, authProvider: 'senha' });
@@ -255,7 +232,6 @@ describe('Auth API — login próprio', () => {
       expect(typeof res.body.data.token).toBe('string');
       expect(typeof res.body.data.refreshToken).toBe('string');
       expect(res.body.data.user.email).toBe('joao@teste.com');
-      expect(mockSupabaseAuthService.signInWithPassword).not.toHaveBeenCalled();
     });
 
     it('senha errada e e-mail inexistente dão a mesma resposta', async () => {

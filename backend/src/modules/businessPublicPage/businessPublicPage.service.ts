@@ -1,20 +1,12 @@
-import { AppError, ConflictError, ValidationError } from '../../utils/errors.js';
-import { getSupabaseAdminClient } from '../../services/supabaseAuthService.js';
+import { randomUUID } from 'node:crypto';
+import { ConflictError, ValidationError } from '../../utils/errors.js';
+import { EXTENSAO, tipoPelosBytes, urlPublica } from '../arquivos/arquivos.rules.js';
+import { arquivosStorage } from '../arquivos/arquivos.storage.js';
 import { businessPublicPageRepository } from './businessPublicPage.repository.js';
 import type { PublicPageSettings, UpdatePublicPageInput, UploadImageInput } from './businessPublicPage.types.js';
 
-// Mesmo bucket já usado por ServiceProfessionalModal (frontend) para fotos de
-// profissional. O upload passa por aqui (admin/service-role, ignora RLS) porque o
-// cliente Supabase do navegador nunca tem uma sessão autenticada própria — o login
-// do app é por cookie/JWT nosso, não pelo SDK do Supabase — então um upload direto
-// do navegador sempre falha com "row-level security policy".
-const IMAGE_BUCKET = 'professional-photos';
+// Fotos públicas (logo, capa, galeria, foto da profissional) na área 'publico' do disco do servidor.
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const EXTENSION_BY_CONTENT_TYPE: Record<UploadImageInput['contentType'], string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
 
 export const slugify = (value: string): string =>
   value
@@ -68,18 +60,13 @@ export const businessPublicPageService = {
       throw new ValidationError('Imagem inválida ou maior que 4MB');
     }
 
-    const extension = EXTENSION_BY_CONTENT_TYPE[input.contentType];
-    const path = `${businessId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
-
-    const client = getSupabaseAdminClient();
-    const { error } = await client.storage
-      .from(IMAGE_BUCKET)
-      .upload(path, buffer, { contentType: input.contentType, upsert: true });
-    if (error) {
-      throw new AppError(`Falha ao enviar imagem: ${error.message}`, 502, 'IMAGE_UPLOAD_FAILED');
+    if (tipoPelosBytes(buffer) !== input.contentType) {
+      throw new ValidationError('O arquivo não é uma imagem JPG, PNG ou WebP válida');
     }
 
-    const { data } = client.storage.from(IMAGE_BUCKET).getPublicUrl(path);
-    return data.publicUrl;
+    const path = `${businessId}/${randomUUID()}.${EXTENSAO[input.contentType]}`;
+    const url = urlPublica(path); // antes de gravar: sem base configurada, nada fica no disco
+    await arquivosStorage.gravar('publico', path, buffer);
+    return url;
   },
 };

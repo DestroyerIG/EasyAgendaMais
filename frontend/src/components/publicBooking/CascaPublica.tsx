@@ -56,7 +56,7 @@ export function CabecalhoPublico({
         </div>
       </div>
       {logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- URL externa (Supabase Storage), sem domínio pro next/image otimizar
+        // eslint-disable-next-line @next/next/no-img-element -- URL externa (fotos servidas pela API), sem domínio pro next/image otimizar
         <img src={logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full border border-line object-cover" />
       ) : (
         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-on-brand">

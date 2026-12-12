@@ -110,20 +110,6 @@ vi.mock('../config/prisma.js', () => ({
   },
 }));
 
-const mockSupabaseAuthService = {
-  signInWithPassword: vi.fn(),
-  signUpForEmailVerification: vi.fn(),
-  resendVerificationEmail: vi.fn(),
-  verifyEmailToken: vi.fn(),
-  getVerifiedIdentityFromAccessToken: vi.fn(),
-  getUserByEmail: vi.fn(),
-  getUserById: vi.fn(),
-};
-
-vi.mock('../services/supabaseAuthService.js', () => ({
-  supabaseAuthService: mockSupabaseAuthService,
-}));
-
 const { createTestApp } = await import('./helpers/testApp.js');
 const supertest = (await import('supertest')).default;
 const jwt = (await import('jsonwebtoken')).default;
@@ -166,14 +152,6 @@ const resetMocks = () => {
   process.env.AUTH_PROVIDER_MODE = 'legacy';
   process.env.JWT_SECRET = 'test-secret';
   mockClientQuery.mockResolvedValue({ rows: [] });
-  mockSupabaseAuthService.signInWithPassword.mockResolvedValue(verifiedSupabaseIdentity);
-  mockSupabaseAuthService.signUpForEmailVerification.mockResolvedValue({
-    userId: 'supabase-user-uuid',
-    email: 'joao@teste.com',
-    verificationEmailSent: true,
-  });
-  mockSupabaseAuthService.resendVerificationEmail.mockResolvedValue({ accepted: true });
-  mockSupabaseAuthService.getUserByEmail.mockResolvedValue(null);
   mockAuthRepository.updateUserIdentitySync.mockResolvedValue({
     id: 'user-uuid',
     supabase_user_id: 'supabase-user-uuid',

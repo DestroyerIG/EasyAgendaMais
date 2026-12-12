@@ -90,7 +90,8 @@ const nextConfig = {
               // unsafe-eval apenas em dev (Next.js HMR)
               `script-src 'self' 'unsafe-inline'${metaScript}${isProd ? '' : " 'unsafe-eval'"}`,
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https:",
+              // Fotos servidas pela API (em desenvolvimento, http://localhost).
+              `img-src 'self' data: blob: https: ${apiOrigin}`,
               "font-src 'self'",
               `connect-src 'self' ${apiOrigin} ${PRODUCTION_BACKEND_ORIGIN}${metaConnect}`,
               // Mapa de localização na vitrine pública (/agendar/:slug) via iframe do Google Maps.

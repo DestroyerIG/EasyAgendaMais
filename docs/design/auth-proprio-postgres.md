@@ -121,7 +121,7 @@ O CSP do `next.config.js` perde o domínio do Supabase.
 2. Senhas: `update users set password_hash = au.encrypted_password from auth.users au where users.supabase_user_id = au.id` (feito com o dump de `auth.users` carregado numa tabela temporária). Os hashes do Supabase são bcrypt (`$2a$`), lidos pelo `bcryptjs`: **ninguém troca de senha**.
 3. Google: `google_sub` vem de `auth.identities` (`provider = 'google'`, campo `provider_id`).
 4. `email_verified` vem de `auth.users.email_confirmed_at`.
-5. Arquivos: baixados dos buckets (`professional-photos`, `client-photos`, `barber-photos`) para o `UPLOAD_DIR`, e as URLs no banco reescritas para a rota nova (`businesses.logo_url`, `cover_url`, `gallery_photos`, `professionals.photo`, `depoimentos.logo_url`).
+5. Arquivos: `src/scripts/migrar-fotos.ts` copia `professional-photos` e `client-photos` para o `UPLOAD_DIR` (pode rodar antes, e de novo no dia: só copia o que falta). Com `--reescrever-urls --aplicar`, troca os links públicos no banco (`businesses.logo_url`, `cover_url`, `gallery_photos`, `professionals.photo`, `depoimentos.logo_url`) e avisa se sobrou algum link do Supabase. O `barber-photos` era o bucket antigo, de testes, e já foi abandonado na migração `20260917150000`; não é copiado.
 6. As migrações do Prisma que mencionam `auth.*`/`storage.*` (RLS, políticas de storage) precisam rodar num Postgres sem esses schemas: uma migração nova remove as dependências, e o Postgres da VPS recebe um stub mínimo (como `prisma/local/supabase-stub.sql` já faz no ambiente local) só para o histórico de migrações aplicar.
 
 Como todo mundo entra com a mesma senha, a única coisa que o usuário percebe é ter que entrar de novo uma vez.
@@ -191,4 +191,14 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
   - O BFF manda o IP de quem usa o site (`x-real-ip` do proxy, ou o último item do `x-forwarded-for`) em todas as chamadas ao backend, inclusive pelo proxy geral `/api/*`. Os cabeçalhos que o navegador mandar com esses nomes são descartados.
   - Saíram do backend as rotas antigas do Supabase Auth: `/verify-email`, `/verify-email-session`, `/confirm`, `/resend-verification` e `/oauth/*`, com os esquemas delas. O `supabaseAuthService.ts` fica até a etapa 7, porque as fotos ainda usam o cliente admin dele.
   - Testes locais do site com Node 25 ou mais novo: usar `NODE_OPTIONS=--no-experimental-webstorage`, porque o `localStorage` do próprio Node atrapalha o jsdom. O projeto roda em Node 20, onde isso não acontece.
+- **Etapa 7 (fotos):**
+  - Módulo `modules/arquivos`: grava em `UPLOAD_DIR/publico` e `UPLOAD_DIR/clientes`, com os mesmos caminhos dos buckets, e escreve num temporário antes de renomear (nunca fica arquivo pela metade).
+  - Rotas `GET /api/v1/arquivos/publico/*` (cache de um ano: cada envio ganha nome novo) e `GET /api/v1/arquivos/clientes/*?exp=&sig=` (HMAC com o `JWT_SECRET`, válido por 10 minutos). Ficam antes do limitador global da API, porque uma vitrine carrega várias imagens.
+    - A foto de cliente é aberta num `<img>` do site, que fica em outro domínio e não manda o cookie da sessão para a API. Por isso vale só a assinatura, como era o link assinado do Supabase. Link inválido ou vencido responde 404.
+    - Resposta com o tipo pela extensão, `nosniff` e CSP `sandbox`. Caminho só com letras, números, `.`, `-` e `_`, sem `..`, e extensão jpg, jpeg, png ou webp.
+  - Envio: além do tamanho, o tipo é conferido pelos primeiros bytes. Agora é o nosso domínio que entrega o arquivo: um HTML enviado como "image/png" é recusado.
+  - Os links guardados no banco são absolutos (as telas validam como URL): `ARQUIVOS_URL_BASE` ou `BACKEND_URL` + `/api/v1/arquivos`. Sem nenhum dos dois em produção, o envio falha antes de gravar.
+  - Apagar foto de cliente: primeiro o registro, depois o arquivo. Se o disco falhar, sobra um arquivo sem link, nunca um link sem arquivo.
+  - Imagem Docker: `UPLOAD_DIR=/data/uploads`, com a pasta criada já com o dono `appuser`. O volume tem de ser montado no EasyPanel; não há `VOLUME` anônimo, que poderia ser trocado num novo deploy e levar as fotos junto.
+  - Saiu do backend o `supabaseAuthService.ts`. O pacote `@supabase/supabase-js` ainda é usado por `seedSystemUsers.ts` e `migrate-legacy-users-to-supabase.ts` (etapa 9).
 

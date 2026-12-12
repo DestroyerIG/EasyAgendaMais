@@ -29,7 +29,6 @@ vi.mock('../config/prisma.js', () => ({ prisma: {} }));
 vi.mock('../utils/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock('../repositories/authRepository.js', () => ({ authRepository: repo }));
 vi.mock('../repositories/refreshTokenRepository.js', () => ({ refreshTokenRepository: tokens }));
-vi.mock('../services/supabaseAuthService.js', () => ({ supabaseAuthService: {} }));
 vi.mock('../modules/authProprio/google.api.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../modules/authProprio/google.api.js')>();
   return { ...original, googleLoginApi: { ...original.googleLoginApi, trocarCodigo: api.trocarCodigo } };

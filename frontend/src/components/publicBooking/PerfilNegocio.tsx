@@ -24,14 +24,14 @@ export function PerfilNegocio({
       <div className="relative">
         <div className="relative h-44 overflow-hidden rounded-b-card bg-gradient-to-br from-brand to-brand-text">
           {capa && (
-            // eslint-disable-next-line @next/next/no-img-element -- galeria vem de URL externa (Supabase Storage), sem domínio pro next/image otimizar
+            // eslint-disable-next-line @next/next/no-img-element -- galeria vem de URL externa (fotos servidas pela API), sem domínio pro next/image otimizar
             <img src={capa} alt="" className="h-full w-full object-cover" />
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-ink/20 via-transparent to-ink/40" />
         </div>
         <div className="absolute -bottom-10 left-4 flex h-20 w-20 items-center justify-center rounded-full bg-surface p-1 shadow-md">
           {logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- URL externa (Supabase Storage), sem domínio pro next/image otimizar
+            // eslint-disable-next-line @next/next/no-img-element -- URL externa (fotos servidas pela API), sem domínio pro next/image otimizar
             <img src={logoUrl} alt="" className="h-full w-full rounded-full object-cover" />
           ) : (
             <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full bg-surface-2 text-[22px] font-bold text-brand-text">
@@ -89,7 +89,7 @@ export function PerfilNegocio({
           </div>
           <div className="grid grid-cols-3 gap-2">
             {galleryPhotos.map((url, index) => (
-              // eslint-disable-next-line @next/next/no-img-element -- galeria vem de URL externa (Supabase Storage), sem domínio pro next/image otimizar
+              // eslint-disable-next-line @next/next/no-img-element -- galeria vem de URL externa (fotos servidas pela API), sem domínio pro next/image otimizar
               <img
                 key={url}
                 src={url}

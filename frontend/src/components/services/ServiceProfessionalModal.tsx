@@ -157,8 +157,7 @@ export const ServiceProfessionalModal = ({
   const uploadPhoto = async (file: File): Promise<string> => {
     setUploading(true);
     try {
-      // O login guarda a sessão em cookie httpOnly, então o cliente Supabase do navegador
-      // sobe como "anon" e o RLS do Storage barra. O backend envia com a chave de serviço.
+      // O backend confere a imagem e grava no disco do servidor; devolve o link público.
       return await businessPublicPageApi.uploadImage(file);
     } finally {
       setUploading(false);

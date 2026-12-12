@@ -47,6 +47,13 @@ COPY --from=builder /app/dist ./dist
 # Configuração de segurança (usuário não-root)
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 appuser
+
+# Fotos (UPLOAD_DIR). A pasta já nasce do appuser: um volume novo montado aqui herda o dono,
+# e o backend consegue gravar sem rodar como root. O volume é montado no EasyPanel (Mounts),
+# nunca anônimo: um volume anônimo pode ser trocado num novo deploy e levar as fotos junto.
+ENV UPLOAD_DIR=/data/uploads
+RUN mkdir -p /data/uploads && chown -R appuser:appgroup /data/uploads
+
 USER appuser
 
 EXPOSE 5000

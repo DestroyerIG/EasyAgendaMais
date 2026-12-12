@@ -38,8 +38,6 @@ vi.mock('../repositories/authRepository.js', () => ({ authRepository: repo }));
 vi.mock('../repositories/refreshTokenRepository.js', () => ({ refreshTokenRepository: tokens }));
 vi.mock('../modules/authProprio/codigos.service.js', () => ({ codigosService: codigos }));
 vi.mock('../services/emailService.js', () => ({ emailService: email }));
-vi.mock('../services/supabaseAuthService.js', () => ({ supabaseAuthService: {} }));
-
 const router = (await import('../routes/auth.js')).default;
 const { errorHandler } = await import('../middleware/errorHandler.js');
 const supertest = (await import('supertest')).default;

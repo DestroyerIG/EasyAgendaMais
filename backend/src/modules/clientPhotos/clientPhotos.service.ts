@@ -1,16 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../config/prisma.js';
-import { AppError, NotFoundError, ValidationError } from '../../utils/errors.js';
-import { getSupabaseAdminClient } from '../../services/supabaseAuthService.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
+import { EXTENSAO, tipoPelosBytes, urlAssinada } from '../arquivos/arquivos.rules.js';
+import { arquivosStorage } from '../arquivos/arquivos.storage.js';
 import { getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
 import { todayInTimezone } from '../../utils/businessDate.js';
 import type { ClientPhotoDto, UploadPhotoInput } from './clientPhotos.types.js';
 
-// Bucket PRIVADO (LGPD): só links assinados de curta duração chegam ao navegador.
-const BUCKET = 'client-photos';
+// Área PRIVADA (LGPD): só links assinados de curta duração chegam ao navegador.
 const MAX_BYTES = 5 * 1024 * 1024;
-const SIGNED_URL_SECONDS = 600;
-const EXT: Record<UploadPhotoInput['contentType'], string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -29,17 +27,14 @@ export const clientPhotosService = {
       where: { businessId, clientId },
       orderBy: [{ takenAt: 'desc' }, { createdAt: 'desc' }],
     });
-    if (rows.length === 0) return [];
-    const { data, error } = await getSupabaseAdminClient().storage.from(BUCKET).createSignedUrls(rows.map((r) => r.storagePath), SIGNED_URL_SECONDS);
-    if (error) throw new AppError(`Falha ao gerar links das fotos: ${error.message}`, 502, 'IMAGE_SIGN_FAILED');
-    const byPath = new Map((data ?? []).map((d) => [d.path, d.signedUrl]));
-    return rows.map((r) => toDto(r, byPath.get(r.storagePath) ?? null));
+    return rows.map((r) => toDto(r, urlAssinada(r.storagePath)));
   },
 
   async upload(businessId: string, clientId: string, input: UploadPhotoInput, userId?: string): Promise<ClientPhotoDto> {
     await assertClient(businessId, clientId);
     const buffer = Buffer.from(input.imageBase64, 'base64');
     if (buffer.length === 0 || buffer.length > MAX_BYTES) throw new ValidationError('Imagem inválida ou maior que 5MB');
+    if (tipoPelosBytes(buffer) !== input.contentType) throw new ValidationError('O arquivo não é uma imagem JPG, PNG ou WebP válida');
 
     let serviceName: string | null = null;
     let takenAt: Date;
@@ -56,10 +51,9 @@ export const clientPhotosService = {
       takenAt = new Date(`${input.takenAt ?? todayInTimezone(timezone)}T00:00:00.000Z`);
     }
 
-    const path = `${businessId}/${clientId}/${randomUUID()}.${EXT[input.contentType]}`;
-    const client = getSupabaseAdminClient();
-    const { error } = await client.storage.from(BUCKET).upload(path, buffer, { contentType: input.contentType });
-    if (error) throw new AppError(`Falha ao enviar imagem: ${error.message}`, 502, 'IMAGE_UPLOAD_FAILED');
+    const path = `${businessId}/${clientId}/${randomUUID()}.${EXTENSAO[input.contentType]}`;
+    const link = urlAssinada(path); // antes de gravar: sem base configurada, nada fica no disco
+    await arquivosStorage.gravar('clientes', path, buffer);
 
     let row;
     try {
@@ -67,18 +61,17 @@ export const clientPhotosService = {
         data: { businessId, clientId, appointmentId: input.appointmentId ?? null, serviceName, caption: input.caption || null, storagePath: path, takenAt, createdBy: userId ?? null },
       });
     } catch (e) {
-      await client.storage.from(BUCKET).remove([path]).catch(() => undefined);
+      await arquivosStorage.remover('clientes', path).catch(() => undefined);
       throw e;
     }
-    const { data } = await client.storage.from(BUCKET).createSignedUrls([path], SIGNED_URL_SECONDS);
-    return toDto(row, data?.[0]?.signedUrl ?? null);
+    return toDto(row, link);
   },
 
   async remove(businessId: string, clientId: string, photoId: string): Promise<void> {
     const photo = await prisma.clientPhoto.findFirst({ where: { id: photoId, businessId, clientId } });
     if (!photo) throw new NotFoundError('Foto');
-    const { error } = await getSupabaseAdminClient().storage.from(BUCKET).remove([photo.storagePath]);
-    if (error) throw new AppError(`Falha ao remover imagem: ${error.message}`, 502, 'IMAGE_DELETE_FAILED');
+    // Primeiro o registro: se o disco falhar depois, sobra um arquivo sem link, nunca um link sem arquivo.
     await prisma.clientPhoto.delete({ where: { id: photo.id } });
+    await arquivosStorage.remover('clientes', photo.storagePath).catch(() => undefined);
   },
 };

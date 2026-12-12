@@ -98,7 +98,7 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
         {negocio.logoUrl && (
-          // eslint-disable-next-line @next/next/no-img-element -- URL externa (Supabase Storage), sem domínio pro next/image otimizar
+          // eslint-disable-next-line @next/next/no-img-element -- URL externa (fotos servidas pela API), sem domínio pro next/image otimizar
           <img src={negocio.logoUrl} alt="" className="h-8 w-8 rounded-full border border-line object-cover" />
         )}
         <p className="truncate font-bold text-ink">{negocio.nome}</p>

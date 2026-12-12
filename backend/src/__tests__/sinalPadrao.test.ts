@@ -7,8 +7,6 @@ import { ValidationError } from '../utils/errors.js';
 vi.mock('../modules/businessPublicPage/businessPublicPage.repository.js', () => ({
   businessPublicPageRepository: { findByBusinessId: vi.fn(), slugExists: vi.fn(), update: vi.fn() },
 }));
-vi.mock('../services/supabaseAuthService.js', () => ({ getSupabaseAdminClient: () => ({}) }));
-
 describe('percentualDoSinal', () => {
   const ligado = { ativo: true, pct: 30 };
   it('a porcentagem do serviço prevalece sobre a geral', () => expect(percentualDoSinal(50, ligado)).toBe(50));
