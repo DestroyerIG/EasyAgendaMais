@@ -37,7 +37,6 @@ vi.mock('../modules/authProprio/google.api.js', async (importOriginal) => {
 
 process.env.GOOGLE_CLIENT_ID = 'cliente-teste.apps.googleusercontent.com';
 process.env.FRONTEND_URL = 'https://site.test';
-process.env.BACKEND_URL = 'https://api.site.test';
 
 const regras = await import('../modules/authProprio/google.rules.js');
 const router = (await import('../routes/auth.js')).default;
@@ -122,31 +121,28 @@ describe('regras do login com Google', () => {
   });
 });
 
-// ─── Fluxo pelas rotas ────────────────────────────────────────────────────────
-
-const cookieDe = (res: { headers: Record<string, unknown> }, nome: string): string | null => {
-  const lista = ([] as string[]).concat((res.headers['set-cookie'] as string[] | undefined) ?? []);
-  const achado = lista.find((c) => c.startsWith(`${nome}=`) && !c.startsWith(`${nome}=;`));
-  return achado ? achado.split(';')[0] : null;
-};
-
-/** Começa o login e devolve o cookie do fluxo e o state/nonce que foram para o Google. */
-const iniciar = async (request: ReturnType<typeof criarApp>, query = '') => {
-  const res = await request.get(`/api/v1/auth/google${query}`);
-  const destino = new URL(res.headers.location as string);
-  return {
-    res,
-    destino,
-    cookie: cookieDe(res, 'g_fluxo') as string,
-    state: destino.searchParams.get('state') as string,
-    nonce: destino.searchParams.get('nonce') as string,
-  };
-};
+// ─── Fluxo pela API (chamada pelo BFF do site) ───────────────────────────────
 
 const contaExistente = {
   id: 'u1', email: 'dona@gmail.com', role: 'tenant_admin', blocked: false, email_verified: true,
   business_id: 'b1', business_name: 'Studio X', plan: 'basico', subscription_status: 'trialing',
 };
+
+/** Começa o login e devolve o selo do fluxo e o state/nonce que foram para o Google. */
+const iniciar = async (request: ReturnType<typeof criarApp>, plano?: string) => {
+  const res = await request.post('/api/v1/auth/google/inicio').send(plano ? { plano } : {});
+  const destino = new URL(res.body.data.url as string);
+  return {
+    res,
+    destino,
+    fluxo: res.body.data.fluxo as string,
+    state: destino.searchParams.get('state') as string,
+    nonce: destino.searchParams.get('nonce') as string,
+  };
+};
+
+const voltar = (request: ReturnType<typeof criarApp>, corpo: Record<string, unknown>) =>
+  request.post('/api/v1/auth/google/callback').send(corpo);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -160,141 +156,135 @@ beforeEach(() => {
   repo.markEmailAsVerifiedWithSupabaseIdentity.mockResolvedValue({ id: 'u1' });
 });
 
-describe('GET /auth/google', () => {
-  it('manda para o Google com PKCE S256, state, nonce e o cookie do fluxo', async () => {
-    const { res, destino, cookie, state, nonce } = await iniciar(criarApp(), '?plano=profissional');
+describe('POST /auth/google/inicio', () => {
+  it('devolve a URL do Google (PKCE S256, state, nonce) e o fluxo selado', async () => {
+    const { res, destino, fluxo, state, nonce } = await iniciar(criarApp(), 'profissional');
 
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(200);
     expect(destino.origin + destino.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(destino.searchParams.get('client_id')).toBe(CLIENTE);
-    expect(destino.searchParams.get('redirect_uri')).toBe('https://api.site.test/api/v1/auth/google/callback');
+    // O Google volta para o BFF do site, não para a API.
+    expect(destino.searchParams.get('redirect_uri')).toBe('https://site.test/api/auth/google/callback');
     expect(destino.searchParams.get('scope')).toBe('openid email profile');
     expect(destino.searchParams.get('code_challenge_method')).toBe('S256');
     expect(state).toHaveLength(43);
     expect(nonce).toHaveLength(43);
 
-    const fluxo = regras.abrir<{ state: string; verificador: string; plano: string; exp: number }>('fluxo', decodeURIComponent(cookie.split('=')[1]));
-    expect(fluxo?.state).toBe(state);
-    expect(fluxo?.plano).toBe('profissional');
-    expect(destino.searchParams.get('code_challenge')).toBe(regras.desafioPkce(fluxo!.verificador));
-    expect(String(res.headers['set-cookie'])).toMatch(/HttpOnly/);
-    expect(String(res.headers['set-cookie'])).toMatch(/Path=\/api\/v1\/auth\/google/);
+    const aberto = regras.abrir<{ state: string; verificador: string; plano: string; exp: number }>('fluxo', fluxo);
+    expect(aberto?.state).toBe(state);
+    expect(aberto?.plano).toBe('profissional');
+    expect(destino.searchParams.get('code_challenge')).toBe(regras.desafioPkce(aberto!.verificador));
+    // O verificador do PKCE nunca vai na URL.
+    expect(res.body.data.url).not.toContain(aberto!.verificador);
   });
 
-  it('plano desconhecido não vai para o cookie', async () => {
-    const { cookie } = await iniciar(criarApp(), '?plano=hacker');
-    expect(regras.abrir<{ plano: unknown; exp: number }>('fluxo', decodeURIComponent(cookie.split('=')[1]))?.plano).toBeNull();
+  it('plano desconhecido não entra no fluxo', async () => {
+    const { fluxo } = await iniciar(criarApp(), 'hacker');
+    expect(regras.abrir<{ plano: unknown; exp: number }>('fluxo', fluxo)?.plano).toBeNull();
   });
 });
 
-describe('GET /auth/google/callback', () => {
-  it('conta existente pelo e-mail: liga a conta Google, abre a sessão e volta ao site', async () => {
+describe('POST /auth/google/callback', () => {
+  it('conta existente pelo e-mail: liga a conta Google e devolve a sessão', async () => {
     const request = criarApp();
-    const { cookie, state, nonce } = await iniciar(request);
+    const { fluxo, state, nonce } = await iniciar(request);
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas(nonce)));
     repo.findUserByGoogleSub.mockResolvedValue(null);
     repo.findUserByEmailIncludingBlocked.mockResolvedValue(contaExistente);
 
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
 
-    expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=entrou');
+    expect(res.status).toBe(200);
+    expect(res.body.data.resultado).toBe('entrou');
+    expect(typeof res.body.data.token).toBe('string');
+    expect(typeof res.body.data.refreshToken).toBe('string');
     expect(api.trocarCodigo).toHaveBeenCalledWith('abc', expect.any(String));
     expect(repo.vincularGoogleSub).toHaveBeenCalledWith('u1', 'google-sub-1');
-    expect(cookieDe(res, 'refresh_token')).not.toBeNull();
-    expect(cookieDe(res, 'access_token')).not.toBeNull();
     // Usuário que já existia mantém o provedor.
     expect(repo.updateUserIdentitySync).toHaveBeenCalledWith(null, expect.objectContaining({ authProvider: null }));
   });
 
   it('conta já ligada pelo sub entra mesmo se o e-mail do Google mudou', async () => {
     const request = criarApp();
-    const { cookie, state, nonce } = await iniciar(request);
+    const { fluxo, state, nonce } = await iniciar(request);
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas(nonce, { email: 'novo@gmail.com' })));
     repo.findUserByGoogleSub.mockResolvedValue({ id: 'u1', email: 'dona@gmail.com', blocked: false });
     repo.findUserByEmailIncludingBlocked.mockResolvedValue(contaExistente);
 
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
 
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=entrou');
+    expect(res.body.data.resultado).toBe('entrou');
     expect(repo.vincularGoogleSub).not.toHaveBeenCalled();
     expect(repo.findUserByEmailIncludingBlocked).toHaveBeenCalledWith('dona@gmail.com');
   });
 
-  it('sem conta: guarda a identidade num cookie assinado e manda completar o cadastro', async () => {
+  it('sem conta: devolve a identidade selada para completar o cadastro, sem sessão', async () => {
     const request = criarApp();
-    const { cookie, state, nonce } = await iniciar(request, '?plano=basico');
+    const { fluxo, state, nonce } = await iniciar(request, 'basico');
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas(nonce)));
     repo.findUserByGoogleSub.mockResolvedValue(null);
     repo.findUserByEmailIncludingBlocked.mockResolvedValue(null);
 
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
 
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=completar');
-    expect(cookieDe(res, 'refresh_token')).toBeNull();
-    const cadastro = cookieDe(res, 'g_cadastro') as string;
-    const dados = await request.get('/api/v1/auth/google/cadastro').set('Cookie', cadastro);
+    expect(res.body.data).toMatchObject({ resultado: 'completar', email: 'dona@gmail.com', nome: 'Ana Dona', plano: 'basico' });
+    expect(res.body.data.token).toBeUndefined();
+    const dados = await request.post('/api/v1/auth/google/cadastro').send({ cadastro: res.body.data.cadastro });
     expect(dados.body.data).toEqual({ email: 'dona@gmail.com', nome: 'Ana Dona', plano: 'basico' });
   });
 
   it.each([
-    ['state diferente', (s: string) => `code=abc&state=${s}x`, 'expirado'],
-    ['sem código', (s: string) => `state=${s}`, 'expirado'],
-    ['pessoa cancelou no Google', () => 'error=access_denied', 'cancelado'],
-  ])('%s: volta com erro e não abre sessão', async (_caso, query, motivo) => {
+    ['state diferente', (f: string, s: string) => ({ fluxo: f, state: `${s}x`, code: 'abc' }), 'GOOGLE_EXPIRADO'],
+    ['sem código', (f: string, s: string) => ({ fluxo: f, state: s }), 'GOOGLE_EXPIRADO'],
+    ['sem o fluxo (outro navegador, CSRF)', (_f: string, s: string) => ({ state: s, code: 'abc' }), 'GOOGLE_EXPIRADO'],
+    ['fluxo adulterado', (f: string, s: string) => ({ fluxo: `${f}x`, state: s, code: 'abc' }), 'GOOGLE_EXPIRADO'],
+    ['pessoa cancelou no Google', (f: string) => ({ fluxo: f, error: 'access_denied' }), 'GOOGLE_CANCELADO'],
+  ])('%s: recusa sem falar com o Google', async (_caso, corpo, codigo) => {
     const request = criarApp();
-    const { cookie, state } = await iniciar(request);
-    const res = await request.get(`/api/v1/auth/google/callback?${query(state)}`).set('Cookie', cookie);
-    expect(res.headers.location).toBe(`https://site.test/auth/callback?google=erro&motivo=${motivo}`);
-    expect(api.trocarCodigo).not.toHaveBeenCalled();
-    expect(cookieDe(res, 'refresh_token')).toBeNull();
-  });
-
-  it('sem o cookie do fluxo (outro navegador, CSRF): recusa', async () => {
-    const request = criarApp();
-    const { state } = await iniciar(request);
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=erro&motivo=expirado');
+    const { fluxo, state } = await iniciar(request);
+    const res = await voltar(request, corpo(fluxo, state));
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe(codigo);
     expect(api.trocarCodigo).not.toHaveBeenCalled();
   });
 
   it('id_token com nonce de outro fluxo: recusa', async () => {
     const request = criarApp();
-    const { cookie, state } = await iniciar(request);
+    const { fluxo, state } = await iniciar(request);
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas('nonce-de-outro-fluxo')));
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=erro&motivo=google');
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
+    expect(res.body.error.code).toBe('GOOGLE_RECUSADO');
     expect(repo.findUserByGoogleSub).not.toHaveBeenCalled();
   });
 
-  it('conta bloqueada: volta com erro', async () => {
+  it('conta bloqueada: 401 sem sessão', async () => {
     const request = criarApp();
-    const { cookie, state, nonce } = await iniciar(request);
+    const { fluxo, state, nonce } = await iniciar(request);
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas(nonce)));
     repo.findUserByGoogleSub.mockResolvedValue({ id: 'u1', email: 'dona@gmail.com', blocked: true });
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=erro&motivo=bloqueada');
-    expect(cookieDe(res, 'refresh_token')).toBeNull();
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
+    expect(res.status).toBe(401);
+    expect(res.body.data?.token).toBeUndefined();
   });
 
   it('conta do e-mail já ligada a outra conta Google: recusa', async () => {
     const request = criarApp();
-    const { cookie, state, nonce } = await iniciar(request);
+    const { fluxo, state, nonce } = await iniciar(request);
     api.trocarCodigo.mockResolvedValue(idToken(claimsValidas(nonce)));
     repo.findUserByGoogleSub.mockResolvedValue(null);
     repo.findUserByEmailIncludingBlocked.mockResolvedValue(contaExistente);
     repo.vincularGoogleSub.mockResolvedValue(false);
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=erro&motivo=outra_conta');
-    expect(cookieDe(res, 'refresh_token')).toBeNull();
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('GOOGLE_OUTRA_CONTA');
   });
 
-  it('o Google recusa a troca do código: volta com erro', async () => {
+  it('o Google recusa a troca do código: recusa', async () => {
     const request = criarApp();
-    const { cookie, state } = await iniciar(request);
+    const { fluxo, state } = await iniciar(request);
     api.trocarCodigo.mockRejectedValue(new Error('invalid_grant'));
-    const res = await request.get(`/api/v1/auth/google/callback?code=abc&state=${state}`).set('Cookie', cookie);
-    expect(res.headers.location).toBe('https://site.test/auth/callback?google=erro&motivo=google');
+    const res = await voltar(request, { fluxo, state, code: 'abc' });
+    expect(res.body.error.code).toBe('GOOGLE_RECUSADO');
   });
 });
 
@@ -302,13 +292,10 @@ describe('POST /auth/google/completar', () => {
   const dadosNegocio = {
     businessName: 'Studio X', ownerName: 'Ana Dona', whatsapp: '11999999999', cpfCnpj: '52998224725', desiredPlan: 'basico',
   };
-  const cookieCadastro = () =>
-    `g_cadastro=${encodeURIComponent(regras.selar('cadastro', {
-      sub: 'google-sub-1', email: 'dona@gmail.com', nome: 'Ana Dona', plano: null, exp: Date.now() + 60_000,
-    }))}`;
+  const cadastroSelado = () =>
+    regras.selar('cadastro', { sub: 'google-sub-1', email: 'dona@gmail.com', nome: 'Ana Dona', plano: null, exp: Date.now() + 60_000 });
 
-  it('cria o cadastro com provedor google, sem senha, liga a conta Google e abre a sessão', async () => {
-    const request = criarApp();
+  it('cria o cadastro com provedor google, sem senha, liga a conta Google e devolve a sessão', async () => {
     repo.findUserByGoogleSub.mockResolvedValue(null);
     // Antes de criar não há conta; depois de criar, há.
     repo.findUserByEmailIncludingBlocked.mockResolvedValueOnce(null).mockResolvedValue(contaExistente);
@@ -322,7 +309,7 @@ describe('POST /auth/google/completar', () => {
     repo.createBusiness.mockResolvedValue({ id: 'b1' });
     repo.upsertTenantAdminUser.mockResolvedValue({ id: 'u1', business_id: 'b1' });
 
-    const res = await request.post('/api/v1/auth/google/completar').set('Cookie', cookieCadastro()).send(dadosNegocio);
+    const res = await criarApp().post('/api/v1/auth/google/completar').send({ ...dadosNegocio, cadastro: cadastroSelado() });
 
     expect(res.status).toBe(200);
     expect(repo.upsertPendingRegistration).toHaveBeenCalledWith(null, expect.objectContaining({
@@ -331,28 +318,56 @@ describe('POST /auth/google/completar', () => {
     expect(repo.upsertTenantAdminUser).toHaveBeenCalledWith(null, expect.objectContaining({ authProvider: 'google' }));
     expect(repo.vincularGoogleSub).toHaveBeenCalledWith('u1', 'google-sub-1');
     expect(typeof res.body.data.token).toBe('string');
-    expect(String(res.headers['set-cookie'])).toMatch(/g_cadastro=;/);
   });
 
-  it('sem o cookie da identidade (ou vencido): 401 e nada é criado', async () => {
+  it('sem a identidade selada: 400 e nada é criado', async () => {
     const res = await criarApp().post('/api/v1/auth/google/completar').send(dadosNegocio);
-    expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('GOOGLE_CADASTRO_EXPIRADO');
+    expect(res.status).toBe(400);
     expect(repo.upsertPendingRegistration).not.toHaveBeenCalled();
   });
 
-  it('cookie forjado (assinado com outra chave) não passa', async () => {
-    const forjado = `g_cadastro=${Buffer.from(JSON.stringify({ sub: 'x', email: 'vitima@x.com', exp: Date.now() + 60_000 })).toString('base64url')}.assinaturafalsa`;
-    const res = await criarApp().post('/api/v1/auth/google/completar').set('Cookie', forjado).send(dadosNegocio);
-    expect(res.status).toBe(401);
+  it('identidade vencida ou forjada: 401 e nada é criado', async () => {
+    const vencida = regras.selar('cadastro', { sub: 'x', email: 'v@x.com', nome: '', plano: null, exp: Date.now() - 1 });
+    const forjada = `${Buffer.from(JSON.stringify({ sub: 'x', email: 'vitima@x.com', exp: Date.now() + 60_000 })).toString('base64url')}.assinaturafalsa`;
+    for (const cadastro of [vencida, forjada]) {
+      const res = await criarApp().post('/api/v1/auth/google/completar').send({ ...dadosNegocio, cadastro });
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('GOOGLE_CADASTRO_EXPIRADO');
+    }
     expect(repo.upsertPendingRegistration).not.toHaveBeenCalled();
+  });
+
+  it('o selo do fluxo não serve como identidade de cadastro', async () => {
+    const { fluxo } = await iniciar(criarApp());
+    const res = await criarApp().post('/api/v1/auth/google/completar').send({ ...dadosNegocio, cadastro: fluxo });
+    expect(res.status).toBe(401);
   });
 
   it('conta criada no meio do caminho: só entra, sem novo cadastro', async () => {
     repo.findUserByGoogleSub.mockResolvedValue({ id: 'u1', email: 'dona@gmail.com', blocked: false });
     repo.findUserByEmailIncludingBlocked.mockResolvedValue(contaExistente);
-    const res = await criarApp().post('/api/v1/auth/google/completar').set('Cookie', cookieCadastro()).send(dadosNegocio);
+    const res = await criarApp().post('/api/v1/auth/google/completar').send({ ...dadosNegocio, cadastro: cadastroSelado() });
     expect(res.status).toBe(200);
     expect(repo.upsertPendingRegistration).not.toHaveBeenCalled();
+  });
+});
+
+describe('IP de quem pediu, vindo do BFF', () => {
+  it('só vale com o segredo compartilhado certo', async () => {
+    const { ipDoCliente } = await import('../modules/authProprio/limites.js');
+    const pedido = (h: Record<string, string>) =>
+      ({ ip: '172.18.0.5', get: (n: string) => h[n.toLowerCase()] }) as unknown as import('express').Request;
+    const segredo = 's'.repeat(40);
+    process.env.BFF_SHARED_SECRET = segredo;
+    try {
+      expect(ipDoCliente(pedido({ 'x-cliente-ip': '200.1.2.3', 'x-bff-segredo': segredo }))).toBe('200.1.2.3');
+      expect(ipDoCliente(pedido({ 'x-cliente-ip': '200.1.2.3', 'x-bff-segredo': 'errado' }))).toBe('172.18.0.5');
+      expect(ipDoCliente(pedido({ 'x-cliente-ip': '200.1.2.3' }))).toBe('172.18.0.5');
+      expect(ipDoCliente(pedido({ 'x-cliente-ip': 'nao-e-ip', 'x-bff-segredo': segredo }))).toBe('172.18.0.5');
+      process.env.BFF_SHARED_SECRET = 'curto';
+      expect(ipDoCliente(pedido({ 'x-cliente-ip': '200.1.2.3', 'x-bff-segredo': 'curto' }))).toBe('172.18.0.5');
+    } finally {
+      delete process.env.BFF_SHARED_SECRET;
+    }
   });
 });

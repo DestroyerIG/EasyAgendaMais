@@ -1,12 +1,28 @@
 import type { Request } from 'express';
+import { isIP } from 'node:net';
 import rateLimit, { ipKeyGenerator, type RateLimitRequestHandler } from 'express-rate-limit';
+import { mesmoTexto } from './google.rules.js';
 
 // Limites de tentativa do login próprio. Por IP (quem tenta muitas contas) e por e-mail
 // (quem tenta muitas senhas numa conta, ou enche a caixa de alguém com e-mails).
 
 const MINUTO = 60 * 1000;
 
-const porIp = (req: Request): string => ipKeyGenerator(req.ip ?? 'unknown');
+/**
+ * IP de quem fez o pedido. As telas chamam a API pelo BFF do Next, então a conexão vem sempre do
+ * servidor do site: o BFF manda o IP da pessoa em x-cliente-ip, com o segredo compartilhado
+ * (BFF_SHARED_SECRET) em x-bff-segredo. Sem o segredo certo, vale o IP da conexão.
+ */
+export const ipDoCliente = (req: Request): string => {
+  const segredo = process.env.BFF_SHARED_SECRET;
+  const informado = String(req.get('x-cliente-ip') ?? '').trim();
+  if (segredo && segredo.length >= 32 && mesmoTexto(req.get('x-bff-segredo'), segredo) && isIP(informado)) {
+    return informado;
+  }
+  return req.ip ?? 'unknown';
+};
+
+const porIp = (req: Request): string => ipKeyGenerator(ipDoCliente(req));
 
 const porEmail = (prefixo: string) => (req: Request): string => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';

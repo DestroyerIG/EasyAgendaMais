@@ -8,9 +8,10 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const clienteGoogle = () => ({
   id: process.env.GOOGLE_CLIENT_ID ?? '',
   segredo: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  // O Google volta para o BFF do site (que guarda os cookies no domínio do site), não para a API.
   redirect:
     process.env.GOOGLE_LOGIN_REDIRECT_URI ||
-    `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/api/v1/auth/google/callback`,
+    `${(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/api/auth/google/callback`,
 });
 
 export const googleLoginApi = {

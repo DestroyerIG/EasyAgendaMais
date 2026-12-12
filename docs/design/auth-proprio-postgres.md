@@ -168,11 +168,13 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
   - As rotas antigas do Supabase (`/verify-email`, `/verify-email-session`, `/confirm`, `/oauth/*`) continuam no ar até a etapa 6, que troca as telas. `/resend-verification` já usa o fluxo novo.
 - **Risco aceito, que já existia:** enquanto o cadastro não é confirmado, um novo cadastro com o mesmo e-mail substitui os dados e a senha do pendente. Ele só vira conta se o dono da caixa clicar no link, e o e-mail mostra o nome do negócio cadastrado.
 - **Etapa 4 (Google):**
-  - Rotas: `GET /auth/google` (aceita `?plano=`), `GET /auth/google/callback`, `GET /auth/google/cadastro` (e-mail, nome e plano para a tela) e `POST /auth/google/completar`.
-  - O `state`, o `nonce` e o verificador do PKCE ficam num cookie `httpOnly` assinado (HMAC com o `JWT_SECRET`), de 10 min, só no caminho `/api/v1/auth/google`. A identidade de quem ainda não tem conta fica em outro cookie assinado, de 30 min, até completar o cadastro.
-  - O backend volta ao site em `/auth/callback?google=entrou|completar|erro` (com `motivo=cancelado|expirado|google|bloqueada|outra_conta|indisponivel` no erro). A tela é refeita na etapa 6.
+  - As telas falam com a API pelo BFF do Next (`/api/auth/...`), que grava os cookies da sessão no domínio do site. Por isso o backend só responde JSON e não guarda estado, e o BFF faz os redirecionamentos:
+    - `POST /auth/google/inicio` devolve a URL do Google e o "fluxo" selado (state, nonce e verificador do PKCE, com HMAC do `JWT_SECRET`, válido por 10 min). O BFF guarda o fluxo num cookie `httpOnly` e manda a pessoa ao Google.
+    - O Google volta para o BFF (`/api/auth/google/callback`), que manda fluxo, `state` e `code` para `POST /auth/google/callback`. A resposta é a sessão, ou a "identidade" selada (30 min) de quem ainda não tem conta.
+    - `POST /auth/google/cadastro` e `POST /auth/google/completar` recebem essa identidade, que o BFF guarda em outro cookie `httpOnly`.
   - Conta achada pelo e-mail ganha o `google_sub` na hora. Uma conta já ligada a outra conta Google é recusada (`GOOGLE_OUTRA_CONTA`).
-  - URL de retorno: `GOOGLE_LOGIN_REDIRECT_URI` ou, sem ela, `BACKEND_URL` + `/api/v1/auth/google/callback`. Precisa estar cadastrada no Google Cloud Console.
+  - URL de retorno: `GOOGLE_LOGIN_REDIRECT_URI` ou, sem ela, `FRONTEND_URL` + `/api/auth/google/callback`. Precisa estar cadastrada no Google Cloud Console.
+- **IP de quem pede:** pelo BFF, a conexão chega ao backend sempre do servidor do site. O BFF manda o IP da pessoa em `x-cliente-ip`, junto com `x-bff-segredo` (variável `BFF_SHARED_SECRET`, com 32 caracteres ou mais, igual nos dois serviços). O backend só confia nesse IP quando o segredo confere; sem ele, vale o IP da conexão. Isso vale para os limites do login e também para o limite geral da API, que antes contava todos os pedidos vindos do site como um IP só.
 - **Etapa 5 (conta, convite, admin):**
   - Troca de senha na conta: confere a senha atual no banco. Conta só do Google não tem senha atual; cria uma em `Esqueci minha senha`.
   - Troca de e-mail na conta: continua valendo na hora, sem confirmar o endereço novo, como já era (o Supabase era chamado com `email_confirm: true`). Confirmar o endereço novo, com o código `trocar_email` que a tabela já aceita, fica como melhoria separada, porque muda a tela.

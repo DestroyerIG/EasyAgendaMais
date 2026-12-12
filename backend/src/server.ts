@@ -23,6 +23,7 @@ import logger from './utils/logger.js';
 
 import { errorHandler } from './middleware/errorHandler.js';
 import { criarApiLimiterSkip } from './middleware/apiLimiterSkip.js';
+import { ipDoCliente } from './modules/authProprio/limites.js';
 
 import { requestIdMiddleware } from './modules/core/middleware/requestId.js';
 
@@ -389,7 +390,8 @@ const apiLimiter = rateLimit({
       return `tenant:${user.businessId}`;
     }
 
-    return ipKeyGenerator(req.ip || 'unknown');
+    // Pelo BFF do site, o IP da pessoa vem no cabeçalho assinado (ver ipDoCliente).
+    return ipKeyGenerator(ipDoCliente(req));
   },
 
   skip: criarApiLimiterSkip(API_V1, webhookPaths),
