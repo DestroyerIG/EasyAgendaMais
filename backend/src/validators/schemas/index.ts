@@ -5,11 +5,7 @@
 
 export {
 	registerSchema,
-	oauthSessaoSchema,
-	oauthCompletarSchema,
 	loginSchema,
-	verifyEmailSchema,
-	verifyEmailSessionSchema,
 	resendVerificationSchema,
 	confirmarEmailSchema,
 	esqueciSenhaSchema,

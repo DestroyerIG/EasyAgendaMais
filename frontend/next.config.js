@@ -35,12 +35,6 @@ const nextConfig = {
       process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_URL,
       'http://localhost:5000'
     );
-    const supabaseOrigin = getOrigin(
-      process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
-      'https://beiovtfhdpybinkxtqlb.supabase.co'
-    );
-    // wss:// para Supabase Realtime
-    const supabaseWssOrigin = supabaseOrigin.replace(/^https:/, 'wss:');
 
     const isProd = process.env.NODE_ENV === 'production';
 
@@ -98,7 +92,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https:",
               "font-src 'self'",
-              `connect-src 'self' ${apiOrigin} ${PRODUCTION_BACKEND_ORIGIN} ${supabaseOrigin} ${supabaseWssOrigin}${metaConnect}`,
+              `connect-src 'self' ${apiOrigin} ${PRODUCTION_BACKEND_ORIGIN}${metaConnect}`,
               // Mapa de localização na vitrine pública (/agendar/:slug) via iframe do Google Maps.
               "frame-src 'self' https://www.google.com https://maps.google.com",
               "frame-ancestors 'none'",

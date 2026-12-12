@@ -19,6 +19,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const upstream = await requestBackendAuth(`${encodeURIComponent(token)}/aceitar`, {
+    cliente: request,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

@@ -180,4 +180,15 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
   - Troca de e-mail na conta: continua valendo na hora, sem confirmar o endereço novo, como já era (o Supabase era chamado com `email_confirm: true`). Confirmar o endereço novo, com o código `trocar_email` que a tabela já aceita, fica como melhoria separada, porque muda a tela.
   - Convite da profissional: a senha escolhida vai com bcrypt para `users.password_hash`, com provedor `senha`.
   - Exclusão definitiva no admin: não há mais identidade fora do banco. O campo `identidadesNaoApagadas` segue na resposta, sempre 0, até a tela do admin deixar de lê-lo.
+- **Etapa 6 (telas do site):**
+  - O site não usa mais o cliente do Supabase: saíram `lib/supabase/` e o pacote `@supabase/supabase-js`, e o CSP não libera mais o domínio do Supabase.
+  - Rotas do BFF novas: `/api/auth/confirmar-email`, `reenviar-confirmacao`, `esqueci-senha` e `redefinir-senha` (repassam o corpo e gravam a sessão quando ela vem), mais `/api/auth/google` (vai ao Google), `google/callback` (volta do Google), `google/cadastro` e `google/completar`.
+    - Os selos do Google ficam em cookies `httpOnly` com path `/api/auth/google`. Em `google/completar`, a identidade vem só do cookie; o corpo não escolhe de quem é a conta.
+    - O BFF só segue uma URL de `https://accounts.google.com/`. A volta para o site usa a URL configurada (`NEXT_PUBLIC_APP_URL` ou `FRONTEND_URL`), não a origem do pedido, que atrás do proxy pode ser o endereço interno do container.
+  - O link de confirmação abre `/verificar-email?token=`: a tela confirma, a sessão já sai aberta, e a pessoa segue para o pagamento ou o painel. O endereço antigo `/auth/confirm` redireciona para ela.
+    - `/verificar-email` passou a ser página pública. Antes, o 401 do `/auth/me` no carregamento podia mandar a pessoa ao login no meio da confirmação.
+  - Redefinir a senha: a tela lê `codigo` da URL e tira o código da barra de endereço. Um erro de senha mantém o formulário; só um código vencido pede link novo.
+  - O BFF manda o IP de quem usa o site (`x-real-ip` do proxy, ou o último item do `x-forwarded-for`) em todas as chamadas ao backend, inclusive pelo proxy geral `/api/*`. Os cabeçalhos que o navegador mandar com esses nomes são descartados.
+  - Saíram do backend as rotas antigas do Supabase Auth: `/verify-email`, `/verify-email-session`, `/confirm`, `/resend-verification` e `/oauth/*`, com os esquemas delas. O `supabaseAuthService.ts` fica até a etapa 7, porque as fotos ainda usam o cliente admin dele.
+  - Testes locais do site com Node 25 ou mais novo: usar `NODE_OPTIONS=--no-experimental-webstorage`, porque o `localStorage` do próprio Node atrapalha o jsdom. O projeto roda em Node 20, onde isso não acontece.
 

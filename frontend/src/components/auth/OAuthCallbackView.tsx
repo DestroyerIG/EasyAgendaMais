@@ -4,50 +4,21 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui';
-import api from '@/lib/api';
-import { useAuth } from '@/contexts/AuthContext';
-import { getSupabaseClient } from '@/lib/supabase/client';
-import { getApiErrorMessage } from '@/utils/handleApiError';
-import { destinoAposConfirmar } from './AuthConfirmView';
+import { resolvePostAuthRoute, resolveTenantPostLoginRoute, useAuth } from '@/contexts/AuthContext';
 import { TelaCarregandoPainel } from './TelaCarregandoPainel';
 
-export const CHAVE_OAUTH_COMPLETAR = 'easyagenda:oauth-completar';
+// Mensagem para cada motivo que o BFF (/api/auth/google/callback) põe na URL.
+const MENSAGENS: Record<string, string> = {
+  cancelado: 'O login com o Google foi cancelado.',
+  expirado: 'O login com o Google demorou demais ou foi aberto em outra janela. Tente de novo.',
+  outra_conta: 'Este e-mail já está ligado a outra conta Google. Entre com a senha ou com a conta Google de antes.',
+  bloqueada: 'Esta conta está bloqueada. Fale com o suporte.',
+  tentativas: 'Muitas tentativas. Espere alguns minutos e tente de novo.',
+  indisponivel: 'O login com o Google não está disponível agora. Entre com e-mail e senha.',
+};
+const MENSAGEM_PADRAO = 'Não foi possível entrar com o Google. Tente de novo.';
 
-/**
- * Sessão do Supabase depois do Google. O cliente não lê a URL sozinho (detectSessionInUrl: false),
- * então aqui tratamos o fluxo implícito (#access_token) e o PKCE (?code=) e guardamos a sessão,
- * que a tela de completar cadastro lê de novo.
- */
-export async function sessaoDoGoogle(): Promise<string | null> {
-  const supabase = getSupabaseClient();
-  if (typeof window !== 'undefined') {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const accessToken = hash.get('access_token');
-    const refreshToken = hash.get('refresh_token');
-    if (accessToken && refreshToken) {
-      await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-      return accessToken;
-    }
-    const code = new URLSearchParams(window.location.search).get('code');
-    if (code) {
-      const { data } = await supabase.auth.exchangeCodeForSession(code);
-      if (data.session?.access_token) return data.session.access_token;
-    }
-  }
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
-}
-
-/**
- * A sessão do Supabase só serve para trocar pela sessão do app. Depois disso sai do navegador, para
- * ninguém reabrir a conta pelo /auth/callback num computador compartilhado.
- */
-export async function encerrarSessaoDoGoogle(): Promise<void> {
-  try {
-    await getSupabaseClient().auth.signOut({ scope: 'local' });
-  } catch { /* não impede a entrada */ }
-}
-
+/** Volta do Google. O BFF já gravou a sessão (entrou) ou a identidade para o cadastro (completar). */
 export function OAuthCallbackView() {
   const router = useRouter();
   const { refreshMe } = useAuth();
@@ -57,27 +28,26 @@ export function OAuthCallbackView() {
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const resultado = q.get('google');
+    if (resultado === 'completar') {
+      router.replace('/cadastro/completar');
+      return;
+    }
+    if (resultado !== 'entrou') {
+      setErro(MENSAGENS[q.get('motivo') ?? ''] ?? MENSAGEM_PADRAO);
+      return;
+    }
     (async () => {
-      try {
-        const accessToken = await sessaoDoGoogle();
-        if (!accessToken) {
-          router.replace('/login');
-          return;
-        }
-        const { data } = await api.post('/auth/oauth/sessao', { accessToken });
-        const resposta = data as { completarCadastro?: boolean; email?: string; nome?: string };
-        if (resposta.completarCadastro) {
-          sessionStorage.setItem(CHAVE_OAUTH_COMPLETAR, JSON.stringify({ email: resposta.email, nome: resposta.nome }));
-          const plano = new URLSearchParams(window.location.search).get('plan');
-          router.replace(`/cadastro/completar${plano ? `?plan=${encodeURIComponent(plano)}` : ''}`);
-          return;
-        }
-        await encerrarSessaoDoGoogle();
-        await refreshMe();
-        router.replace(destinoAposConfirmar(resposta));
-      } catch (e) {
-        setErro(getApiErrorMessage(e, 'Não foi possível entrar com o Google. Tente de novo.'));
+      const usuario = await refreshMe();
+      if (!usuario) {
+        setErro(MENSAGEM_PADRAO);
+        return;
       }
+      const destino = usuario.role === 'tenant_admin'
+        ? await resolveTenantPostLoginRoute(usuario.onboarding?.bloqueante ? '/onboarding' : undefined)
+        : resolvePostAuthRoute(usuario.role);
+      router.replace(destino);
     })();
   }, [refreshMe, router]);
 

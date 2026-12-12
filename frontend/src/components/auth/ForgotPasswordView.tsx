@@ -2,37 +2,12 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import {
-  getSupabaseClient,
-  getSupabaseClientDiagnostics,
-  getMissingSupabasePublicEnvVars,
-  isSupabaseClientConfigured,
-} from '@/lib/supabase/client';
-import { resolveResetPasswordRedirectUrl } from '@/lib/appUrl';
+import api from '@/lib/api';
+import { getApiErrorMessage } from '@/utils/handleApiError';
 import { Banner, Button, Card, Field, Input } from '@/components/ui';
 
-type ForgotPasswordViewProps = {
-  appUrl?: string;
-};
-
-const AUTH_CONNECTION_ERROR_MESSAGE =
-  'Não foi possível conectar ao serviço de autenticação. Verifique a configuração do Supabase.';
-
-const maskEmail = (email: string) => {
-  const [localPart, domainPart = ''] = email.split('@');
-
-  if (!localPart || !domainPart) {
-    return 'email-invalido';
-  }
-
-  if (localPart.length <= 2) {
-    return `${localPart[0] || '*'}***@${domainPart}`;
-  }
-
-  return `${localPart.slice(0, 2)}***${localPart.slice(-1)}@${domainPart}`;
-};
-
-export function ForgotPasswordView({ appUrl }: ForgotPasswordViewProps) {
+// A resposta é a mesma exista ou não a conta: a tela não revela quais e-mails têm cadastro.
+export function ForgotPasswordView() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -53,72 +28,12 @@ export function ForgotPasswordView({ appUrl }: ForgotPasswordViewProps) {
     setMessage('');
 
     try {
-      const redirectTo = resolveResetPasswordRedirectUrl(appUrl);
-      const maskedEmail = maskEmail(normalizedEmail);
-      const diagnostics = getSupabaseClientDiagnostics();
-
-      console.info('[forgot-password] debug seguro de configuração', {
-        operation: 'resetPasswordForEmail',
-        email: maskedEmail,
-        redirectTo,
-        supabaseUrl: diagnostics.supabaseUrlMasked,
-        hasSupabaseUrl: diagnostics.hasSupabaseUrl,
-        hasSupabaseAnonKey: diagnostics.hasSupabaseAnonKey,
-        supabaseUrlProjectRef: diagnostics.supabaseUrlProjectRef,
-        anonKeyProjectRef: diagnostics.anonKeyProjectRef,
-        canCompareProjectRef: diagnostics.canCompareProjectRef,
-        isProjectRefMismatch: diagnostics.isProjectRefMismatch,
-      });
-
-      if (!isSupabaseClientConfigured()) {
-        throw new Error(
-          `Configuração do Supabase ausente no frontend. Verifique ${getMissingSupabasePublicEnvVars().join(', ')}.`
-        );
-      }
-
-      const supabase = getSupabaseClient();
-
-      const response = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo,
-      });
-
-      console.info('[forgot-password] operação concluída', {
-        operation: 'resetPasswordForEmail',
-        email: maskedEmail,
-        redirectTo,
-        supabaseUrl: diagnostics.supabaseUrlMasked,
-        message: response.error?.message || null,
-        name: response.error?.name || null,
-      });
-
-      if (response.error) {
-        throw response.error;
-      }
-
+      await api.post('/auth/esqueci-senha', { email: normalizedEmail });
       setStatus('success');
-      setMessage('Link de redefinição enviado. Confira seu e-mail para continuar.');
+      setMessage('Se houver uma conta com este e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada.');
     } catch (error) {
-      const diagnostics = getSupabaseClientDiagnostics();
-      const message = error instanceof Error ? error.message : 'Erro desconhecido';
-      const name = error instanceof Error ? error.name : 'UnknownError';
-
-      console.error('[forgot-password] operação falhou', {
-        operation: 'resetPasswordForEmail',
-        email: maskEmail(normalizedEmail),
-        redirectTo: resolveResetPasswordRedirectUrl(appUrl),
-        supabaseUrl: diagnostics.supabaseUrlMasked,
-        message,
-        name,
-      });
-
       setStatus('error');
-      if (message.includes('Failed to fetch')) {
-        setMessage(AUTH_CONNECTION_ERROR_MESSAGE);
-      } else if (message.includes('Configuração do Supabase')) {
-        setMessage(message);
-      } else {
-        setMessage('Não foi possível enviar o link de redefinição agora. Tente novamente.');
-      }
+      setMessage(getApiErrorMessage(error, 'Não foi possível enviar o link de redefinição agora. Tente novamente.'));
     } finally {
       setLoading(false);
     }

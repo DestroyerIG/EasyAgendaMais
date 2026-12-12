@@ -18,6 +18,7 @@ export async function POST(request: NextRequest) {
   }
 
   const upstream = await requestBackendAuth('login', {
+    cliente: request,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

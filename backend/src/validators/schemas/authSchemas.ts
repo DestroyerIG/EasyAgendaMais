@@ -39,82 +39,15 @@ export const registerSchema = z.object({
   emailRedirectTo: authConfirmRedirectSchema,
 });
 
-// Login com Google (fase 7): o token é a sessão do Supabase devolvida pelo OAuth.
-const oauthAccessTokenSchema = z.string().min(20, 'Sessão do Google inválida').max(4096);
-
-export const oauthSessaoSchema = z.object({ accessToken: oauthAccessTokenSchema });
-
-/** Os dados do cadastro, sem e-mail e senha: o e-mail vem do Google. */
-export const oauthCompletarSchema = registerSchema
-  .omit({ email: true, password: true, emailRedirectTo: true })
-  .extend({ accessToken: oauthAccessTokenSchema });
-
 export const loginSchema = z.object({
   email: z.string().email('Email inválido'),
   password: z.string().min(1, 'Senha é obrigatória'),
 });
 
-const verificationTokenSchema = z
-  .string()
-  .trim()
-  .min(20, 'Token de verificação inválido')
-  .max(512, 'Token de verificação inválido');
-
-export const verifyEmailSchema = z
-  .object({
-    token: verificationTokenSchema.optional(),
-    token_hash: verificationTokenSchema.optional(),
-    tokenHash: verificationTokenSchema.optional(),
-    type: z
-      .string()
-      .trim()
-      .min(3, 'Tipo de token inválido')
-      .max(32, 'Tipo de token inválido')
-      .optional(),
-  })
-  .superRefine((data, ctx) => {
-    if (!data.token && !data.token_hash && !data.tokenHash) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Token de verificação inválido',
-        path: ['token'],
-      });
-    }
-  })
-  .transform((data) => ({
-    token: data.token,
-    tokenHash: data.token_hash || data.tokenHash,
-    type: data.type,
-  }));
-
 export const resendVerificationSchema = z.object({
   email: z.string().email('Email inválido').max(255),
   emailRedirectTo: authConfirmRedirectSchema,
 });
-
-const accessTokenSchema = z
-  .string()
-  .trim()
-  .min(20, 'Sessão de confirmação inválida')
-  .max(4096, 'Sessão de confirmação inválida');
-
-export const verifyEmailSessionSchema = z
-  .object({
-    accessToken: accessTokenSchema.optional(),
-    access_token: accessTokenSchema.optional(),
-  })
-  .superRefine((data, ctx) => {
-    if (!data.accessToken && !data.access_token) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Sessão de confirmação inválida',
-        path: ['accessToken'],
-      });
-    }
-  })
-  .transform((data) => ({
-    accessToken: data.accessToken || data.access_token,
-  }));
 
 // Login próprio: o código vai no link do e-mail (32 bytes em base64url).
 const codigoSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{43}$/, 'Link inválido ou expirado');
@@ -145,6 +78,4 @@ export const redefinirSenhaSchema = z.object({ codigo: codigoSchema, senha: pass
 
 export type Register = z.infer<typeof registerSchema>;
 export type Login = z.infer<typeof loginSchema>;
-export type VerifyEmail = z.infer<typeof verifyEmailSchema>;
 export type ResendVerification = z.infer<typeof resendVerificationSchema>;
-export type VerifyEmailSession = z.infer<typeof verifyEmailSessionSchema>;

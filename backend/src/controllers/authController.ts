@@ -4,11 +4,7 @@ import { sendSuccess, sendCreated } from '../utils/response.js';
 import {
   registerSchema,
   loginSchema,
-  verifyEmailSchema,
-  verifyEmailSessionSchema,
   resendVerificationSchema,
-  oauthSessaoSchema,
-  oauthCompletarSchema,
   confirmarEmailSchema,
   esqueciSenhaSchema,
   redefinirSenhaSchema,
@@ -18,12 +14,8 @@ export {
   confirmarEmailSchema,
   esqueciSenhaSchema,
   redefinirSenhaSchema,
-  oauthSessaoSchema,
-  oauthCompletarSchema,
   registerSchema,
   loginSchema,
-  verifyEmailSchema,
-  verifyEmailSessionSchema,
   resendVerificationSchema,
 };
 
@@ -57,22 +49,6 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
   }
 };
 
-export const oauthSessao = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    sendSuccess(res, await authService.oauthSessao(res, req.body.accessToken as string));
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const oauthCompletar = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    sendSuccess(res, await authService.oauthCompletar(res, req.body));
-  } catch (error) {
-    next(error);
-  }
-};
-
 export const refreshAccessToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const refreshToken = resolveRefreshToken(req);
@@ -96,41 +72,6 @@ export const logout = async (req: Request, res: Response, next: NextFunction): P
 export const me = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const data = await authService.getMe(req.user as { userId: string; businessId: string | null; email: string; plan: string; role: string });
-    sendSuccess(res, data);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const verifyEmail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const data = await authService.verifyEmail({
-      token: req.query['token'] as string | undefined,
-      tokenHash: req.query['tokenHash'] as string | undefined,
-      type: req.query['type'] as string | undefined,
-    });
-    sendSuccess(res, data);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const verifyEmailSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const data = await authService.verifyEmail({
-      accessToken: req.body.accessToken as string | undefined,
-    });
-    sendSuccess(res, data);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const confirmSignup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const data = await authService.confirmSignup(res, {
-      accessToken: (req.body.accessToken as string | undefined) ?? '',
-    });
     sendSuccess(res, data);
   } catch (error) {
     next(error);

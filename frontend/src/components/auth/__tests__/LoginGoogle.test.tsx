@@ -1,25 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
-const mockSignIn = vi.fn();
-const mockGetSession = vi.fn();
-const mockSignOut = vi.fn();
 const mockPost = vi.fn();
+const mockGet = vi.fn();
 const mockReplace = vi.fn();
 const mockRefreshMe = vi.fn();
+const mockRotaDona = vi.fn();
+const mockAssign = vi.fn();
 
-vi.mock('@/lib/supabase/client', () => ({
-  getSupabaseClient: () => ({ auth: { signInWithOAuth: mockSignIn, getSession: mockGetSession, signOut: mockSignOut } }),
-  resolveAuthConfirmRedirectUrl: () => 'http://localhost/auth/confirm',
-}));
-
-vi.mock('@/lib/api', () => ({ default: { post: mockPost, get: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ default: { post: mockPost, get: mockGet } }));
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: null, loading: false, isAuthenticated: false,
     login: vi.fn(), register: vi.fn(), logout: vi.fn(), refreshMe: mockRefreshMe,
   }),
+  resolveTenantPostLoginRoute: mockRotaDona,
+  resolvePostAuthRoute: (role: string) => (role === 'professional' ? '/bancada' : '/admin'),
 }));
 
 vi.mock('@/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
@@ -34,18 +31,18 @@ const { OAuthCallbackView } = await import('../OAuthCallbackView');
 const { CompletarCadastroView } = await import('../CompletarCadastroView');
 
 const irPara = (url: string) => window.history.replaceState({}, '', url);
+const localOriginal = window.location;
 
 describe('Login com Google', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO = '1';
-    mockGetSession.mockResolvedValue({ data: { session: { access_token: 'token-do-supabase-com-mais-de-20' } } });
-    mockSignIn.mockResolvedValue({ data: {}, error: null });
-    mockSignOut.mockResolvedValue({ error: null });
-    sessionStorage.clear();
+    mockRefreshMe.mockResolvedValue({ id: 'u1', role: 'tenant_admin' });
+    mockRotaDona.mockResolvedValue('/dashboard');
   });
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO;
+    Object.defineProperty(window, 'location', { configurable: true, value: localOriginal });
     irPara('/');
   });
 
@@ -65,62 +62,60 @@ describe('Login com Google', () => {
     expect(screen.queryByRole('button', { name: 'Continuar com Google' })).not.toBeInTheDocument();
   });
 
-  it('botão leva o plano para o callback', async () => {
+  it('o botão vai ao BFF do site levando o plano', () => {
     irPara('/cadastro?plan=premium');
     render(<AuthForm mode="register" />);
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...localOriginal, assign: mockAssign } });
     fireEvent.click(screen.getByRole('button', { name: 'Continuar com Google' }));
-    await waitFor(() => expect(mockSignIn).toHaveBeenCalled());
-    const arg = mockSignIn.mock.calls[0][0];
-    expect(arg.provider).toBe('google');
-    expect(arg.options.redirectTo).toMatch(/\/auth\/callback\?plan=premium$/);
+    expect(mockAssign).toHaveBeenCalledWith('/api/auth/google?plano=premium');
   });
 
-  it('callback com conta existente vai para o destino', async () => {
-    mockPost.mockResolvedValue({ data: { completarCadastro: false, paymentRequired: false } });
+  it('volta com a sessão aberta: carrega a conta e segue para o destino', async () => {
+    irPara('/auth/callback?google=entrou');
     render(<OAuthCallbackView />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
-    expect(mockPost).toHaveBeenCalledWith('/auth/oauth/sessao', { accessToken: 'token-do-supabase-com-mais-de-20' });
     expect(mockRefreshMe).toHaveBeenCalled();
-    // A sessão do Google não fica no navegador depois de virar a sessão do app.
-    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it('callback sem conta vai para completar', async () => {
-    irPara('/auth/callback?plan=premium');
-    mockPost.mockResolvedValue({ data: { completarCadastro: true, email: 'dona@x.com', nome: 'Ana Souza' } });
+  it('volta sem conta: vai completar o cadastro', async () => {
+    irPara('/auth/callback?google=completar');
     render(<OAuthCallbackView />);
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/cadastro/completar?plan=premium'));
-    expect(JSON.parse(sessionStorage.getItem('easyagenda:oauth-completar') || '{}')).toEqual({ email: 'dona@x.com', nome: 'Ana Souza' });
-    // O completar ainda precisa da sessão do Google.
-    expect(mockSignOut).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/cadastro/completar'));
+    expect(mockRefreshMe).not.toHaveBeenCalled();
   });
 
-  it('completar envia os dados sem e-mail e senha', async () => {
-    irPara('/cadastro/completar?plan=premium');
-    sessionStorage.setItem('easyagenda:oauth-completar', JSON.stringify({ email: 'dona@x.com', nome: 'Ana Souza' }));
-    mockPost.mockResolvedValue({ data: { completarCadastro: false, paymentRequired: true, desiredPlan: 'premium' } });
+  it('volta com erro: mostra o motivo', async () => {
+    irPara('/auth/callback?google=erro&motivo=outra_conta');
+    render(<OAuthCallbackView />);
+    expect(await screen.findByText(/já está ligado a outra conta Google/)).toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('completar lê a identidade pelo BFF e envia só os dados do negócio', async () => {
+    mockGet.mockResolvedValue({ data: { email: 'dona@x.com', nome: 'Ana Souza', plano: 'premium' } });
+    mockPost.mockResolvedValue({ data: { paymentRequired: true, desiredPlan: 'premium' } });
     render(<CompletarCadastroView />);
 
     expect(await screen.findByText('dona@x.com')).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith('/auth/google/cadastro');
     expect(screen.getByLabelText('Nome do responsável')).toHaveValue('Ana Souza');
     expect(screen.queryByLabelText(/senha/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Já tem conta com outro e-mail? Entre com ele.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Nome do negócio'), { target: { value: 'Studio Aurora' } });
     fireEvent.change(screen.getByLabelText('WhatsApp'), { target: { value: '11999999999' } });
     fireEvent.change(screen.getByLabelText('CPF/CNPJ'), { target: { value: '529.982.247-25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
 
-    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/auth/oauth/completar', {
-      accessToken: 'token-do-supabase-com-mais-de-20', businessName: 'Studio Aurora', ownerName: 'Ana Souza',
-      whatsapp: '11999999999', cpfCnpj: '52998224725', desiredPlan: 'premium',
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/auth/google/completar', {
+      businessName: 'Studio Aurora', ownerName: 'Ana Souza', whatsapp: '11999999999', cpfCnpj: '52998224725', desiredPlan: 'premium',
     }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/pagamento?from=confirm&plan=premium'));
-    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mockRefreshMe).toHaveBeenCalled();
   });
 
-  it('completar sem sessão do Google volta ao cadastro', async () => {
-    mockGetSession.mockResolvedValue({ data: { session: null } });
+  it('completar sem identidade (venceu ou não existe) volta ao cadastro', async () => {
+    mockGet.mockRejectedValue(new Error('401'));
     render(<CompletarCadastroView />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/cadastro'));
   });

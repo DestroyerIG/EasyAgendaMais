@@ -182,19 +182,6 @@ const resetMocks = () => {
   mockAuthRepository.revokeUserRefreshTokens.mockResolvedValue(undefined);
   mockAuthRepository.saveRefreshToken.mockResolvedValue(undefined);
 };
-const googleIdentity = {
-  ...verifiedSupabaseIdentity,
-  userId: 'sb1',
-  email: 'dona@x.com',
-  user: {
-    id: 'sb1',
-    email: 'dona@x.com',
-    email_confirmed_at: new Date().toISOString(),
-    confirmed_at: new Date().toISOString(),
-    user_metadata: { full_name: 'Ana Souza' },
-  },
-};
-
 const contaDona = {
   ...localUser,
   id: 'u1',
@@ -204,98 +191,14 @@ const contaDona = {
   business_name: 'Studio Aurora',
 };
 
-const ACCESS = 'token-do-supabase-com-mais-de-20';
-
-describe('Login e cadastro pelo Google', () => {
+// O login e o cadastro pelo Google estão em authProprioGoogle.test.ts.
+describe('Login por senha em conta do Google', () => {
   beforeEach(() => {
     resetMocks();
-    mockSupabaseAuthService.getVerifiedIdentityFromAccessToken.mockResolvedValue(googleIdentity);
     mockAuthRepository.findPendingRegistrationForReconciliation.mockResolvedValue(null);
     mockAuthRepository.findUserBySupabaseUserIdForUpdate.mockResolvedValue(null);
     mockAuthRepository.findUserByEmailForSync.mockResolvedValue(null);
     mockAuthRepository.findBusinessById.mockResolvedValue({ id: 'b1', subscription_status: 'trialing', desired_plan: 'premium' });
-  });
-
-  it('oauthSessao liga conta existente pelo e-mail', async () => {
-    mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue(null);
-    mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue(contaDona);
-    mockAuthRepository.findUserByEmailForSync.mockResolvedValue(contaDona);
-
-    const res = await request.post('/api/v1/auth/oauth/sessao').send({ accessToken: ACCESS });
-
-    expect(res.status).toBe(200);
-    expect(res.body.data.completarCadastro).toBe(false);
-    expect(res.headers['set-cookie']?.join(';')).toContain('access_token=');
-    expect(mockAuthRepository.createBusiness).not.toHaveBeenCalled();
-  });
-
-  it('oauthSessao sem conta pede completar', async () => {
-    mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue(null);
-    mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue(null);
-
-    const res = await request.post('/api/v1/auth/oauth/sessao').send({ accessToken: ACCESS });
-
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ completarCadastro: true, email: 'dona@x.com', nome: 'Ana Souza' });
-    expect(res.headers['set-cookie']).toBeUndefined();
-  });
-
-  it('oauthSessao recusa conta bloqueada', async () => {
-    mockAuthRepository.findUserBySupabaseUserId.mockResolvedValue({ ...contaDona, blocked: true });
-
-    const res = await request.post('/api/v1/auth/oauth/sessao').send({ accessToken: ACCESS });
-
-    expect(res.status).toBe(401);
-  });
-
-  it('oauthSessao recusa e-mail não verificado', async () => {
-    mockSupabaseAuthService.getVerifiedIdentityFromAccessToken.mockResolvedValue({ ...googleIdentity, emailVerified: false });
-
-    const res = await request.post('/api/v1/auth/oauth/sessao').send({ accessToken: ACCESS });
-
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('EMAIL_NOT_VERIFIED');
-  });
-
-  it('oauthCompletar grava o pendente e cria a conta', async () => {
-    let criado = false;
-    mockAuthRepository.findUserBySupabaseUserId.mockImplementation(async () => (criado ? { ...contaDona, supabase_user_id: 'sb1' } : null));
-    mockAuthRepository.findUserByEmailIncludingBlocked.mockResolvedValue(null);
-    mockAuthRepository.upsertPendingRegistration.mockResolvedValue({ id: 'p1', email: 'dona@x.com' });
-    mockAuthRepository.findPendingRegistrationForReconciliation.mockResolvedValue({
-      id: 'p1', email: 'dona@x.com', business_name: 'Studio Aurora', owner_name: 'Ana Souza',
-      whatsapp: '11999999999', cpf_cnpj: '52998224725', desired_plan: 'premium', supabase_user_id: 'sb1',
-    });
-    mockAuthRepository.findBusinessByEmailForUpdate.mockResolvedValue(null);
-    mockAuthRepository.createBusiness.mockResolvedValue({ id: 'b1', name: 'Studio Aurora' });
-    mockAuthRepository.createUser.mockImplementation(async () => { criado = true; return { ...contaDona, supabase_user_id: 'sb1' }; });
-    mockAuthRepository.upsertTenantAdminUser.mockImplementation(async () => { criado = true; return { ...contaDona, supabase_user_id: 'sb1' }; });
-
-    const res = await request.post('/api/v1/auth/oauth/completar').send({
-      accessToken: ACCESS, businessName: 'Studio Aurora', ownerName: 'Ana Souza',
-      whatsapp: '11999999999', cpfCnpj: '52998224725', desiredPlan: 'premium',
-    });
-
-    expect(res.status).toBe(200);
-    expect(mockAuthRepository.upsertPendingRegistration).toHaveBeenCalledWith(null, expect.objectContaining({
-      email: 'dona@x.com', supabaseUserId: 'sb1', businessName: 'Studio Aurora', ownerName: 'Ana Souza',
-      whatsapp: '11999999999', cpfCnpj: '52998224725', desiredPlan: 'premium',
-      passwordHash: expect.stringMatching(/^supabase:/),
-    }));
-    expect(mockAuthRepository.updateUserIdentitySync).toHaveBeenCalledWith(null, expect.objectContaining({
-      userId: 'u1', authProvider: 'google',
-    }));
-    expect(res.headers['set-cookie']?.join(';')).toContain('access_token=');
-  });
-
-  it('oauthCompletar valida como o cadastro', async () => {
-    const res = await request.post('/api/v1/auth/oauth/completar').send({
-      accessToken: ACCESS, businessName: 'Studio Aurora', ownerName: 'Ana Souza',
-      whatsapp: '11999999999', cpfCnpj: '11111111111', desiredPlan: 'premium',
-    });
-
-    expect(res.status).toBe(400);
-    expect(mockAuthRepository.upsertPendingRegistration).not.toHaveBeenCalled();
   });
 
   it('login de conta só do Google explica', async () => {

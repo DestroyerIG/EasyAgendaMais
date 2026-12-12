@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { CABECALHO_IP, CABECALHO_SEGREDO, cabecalhosDoCliente } from '@/lib/server/clienteIp';
 
 export const BACKEND_URL =
   process.env.BACKEND_API_URL || 'http://localhost:5000/api/v1';
@@ -75,6 +76,11 @@ export function buildHeaders(request: Request) {
   if (cookie) {
     headers.set('cookie', cookie);
   }
+
+  // O navegador não escolhe o próprio IP: estes dois só saem daqui, com o IP visto pelo proxy da frente.
+  headers.delete(CABECALHO_IP);
+  headers.delete(CABECALHO_SEGREDO);
+  for (const [nome, valor] of Object.entries(cabecalhosDoCliente(request))) headers.set(nome, valor);
 
   return headers;
 }

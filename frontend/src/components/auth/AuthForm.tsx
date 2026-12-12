@@ -9,7 +9,6 @@ import { Banner, BrandLogo, Button, Card, Field, Input, PasswordInput } from '@/
 import api from '@/lib/api';
 import { getApiErrorCode, getApiErrorMessage } from '@/utils/handleApiError';
 import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/cpfCnpj';
-import { resolveAuthConfirmRedirectUrl } from '@/lib/supabase/client';
 import { guardarSegmentoDoCadastro } from '@/lib/onboarding';
 import { guardarEscolhaTeste, type EscolhaTeste } from '@/lib/escolhaTeste';
 import { trackCadastroConcluido } from '@/lib/metaPixel';
@@ -204,10 +203,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     setResendingVerification(true);
 
     try {
-      const response = await api.post('/auth/resend-verification', {
-        email,
-        emailRedirectTo: resolveAuthConfirmRedirectUrl(),
-      });
+      const response = await api.post('/auth/reenviar-confirmacao', { email });
       const message =
         typeof response.data?.message === 'string'
           ? response.data.message

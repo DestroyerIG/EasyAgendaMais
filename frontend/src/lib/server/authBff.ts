@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cabecalhosDoCliente } from '@/lib/server/clienteIp';
 
 type BackendEnvelope = {
   success?: boolean;
@@ -204,10 +205,13 @@ const sanitizeSuccessEnvelope = (payload: BackendEnvelope | null): BackendEnvelo
   };
 };
 
-/** `prefix` troca o módulo do backend (ex.: `convites`, cujo aceite também abre a sessão). */
+/**
+ * `prefix` troca o módulo do backend (ex.: `convites`, cujo aceite também abre a sessão).
+ * `init.cliente` (o pedido do navegador) leva o IP da pessoa para os limites de tentativa do backend.
+ */
 export const requestBackendAuth = async (
   path: string,
-  init: RequestInit = {},
+  { cliente, ...init }: RequestInit & { cliente?: Request | null } = {},
   prefix = 'auth'
 ): Promise<BackendRequestResult> => {
   const timeoutMs = resolveBackendAuthTimeoutMs();
@@ -221,6 +225,7 @@ export const requestBackendAuth = async (
       headers: {
         Accept: 'application/json',
         ...(init.headers || {}),
+        ...cabecalhosDoCliente(cliente),
       },
     });
 

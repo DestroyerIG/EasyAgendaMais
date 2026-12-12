@@ -28,19 +28,20 @@ const api = axios.create({
 
 let refreshPromise: Promise<void> | null = null;
 
-export const shouldSkipRefreshByUrl = (url: string) => {
-  return (
-    url.includes('/auth/login') ||
-    url.includes('/auth/register') ||
-    url.includes('/auth/confirm') ||
-    url.includes('/auth/verify-email') ||
-    url.includes('/auth/verify-email-session') ||
-    url.includes('/auth/resend-verification') ||
-    url.includes('/auth/refresh') ||
-    url.includes('/auth/logout') ||
-    url.includes('/auth/oauth/')
-  );
-};
+// Rotas de login: um 401 delas é resposta (senha errada, link vencido), não sessão expirada.
+const ROTAS_SEM_RENOVACAO = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/confirmar-email',
+  '/auth/reenviar-confirmacao',
+  '/auth/esqueci-senha',
+  '/auth/redefinir-senha',
+  '/auth/google/',
+];
+
+export const shouldSkipRefreshByUrl = (url: string) => ROTAS_SEM_RENOVACAO.some((rota) => url.includes(rota));
 
 const getErrorCode = (data: unknown) => {
   if (!data || typeof data !== 'object') {
