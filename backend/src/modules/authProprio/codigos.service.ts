@@ -1,28 +1,38 @@
 import { prisma } from '../../config/prisma.js';
 import { codigoBemFormado, expiraEm, gerarCodigo, hashCodigo, type TipoCodigo } from './codigos.rules.js';
 
+// A quem o código se refere. confirmar_email vale pelo e-mail (o cadastro ainda não tem usuário);
+// redefinir_senha, pelo usuário; trocar_email, pelo usuário e o endereço novo.
+export type AlvoCodigo =
+  | { tipo: 'confirmar_email'; email: string }
+  | { tipo: 'redefinir_senha'; userId: string }
+  | { tipo: 'trocar_email'; userId: string; email: string };
+
 export interface CodigoConsumido {
-  userId: string;
-  emailDestino: string | null;
+  userId: string | null;
+  email: string | null;
 }
+
+const normalizarEmail = (email: string): string => email.trim().toLowerCase();
 
 export const codigosService = {
   /**
    * Gera um código novo e devolve o código em claro (para o link do e-mail).
-   * Os códigos anteriores do mesmo tipo e usuário, ainda não usados, deixam de valer.
+   * Os códigos anteriores do mesmo tipo e alvo, ainda não usados, deixam de valer.
    */
-  async emitir(
-    { userId, tipo, emailDestino = null }: { userId: string; tipo: TipoCodigo; emailDestino?: string | null },
-    agora: Date = new Date()
-  ): Promise<string> {
+  async emitir(alvo: AlvoCodigo, agora: Date = new Date()): Promise<string> {
+    const userId = 'userId' in alvo ? alvo.userId : null;
+    const email = 'email' in alvo ? normalizarEmail(alvo.email) : null;
+    const tipo: TipoCodigo = alvo.tipo;
+
     const codigo = gerarCodigo();
     await prisma.$transaction([
       prisma.authCodigo.updateMany({
-        where: { userId, tipo, usadoEm: null },
+        where: { tipo, usadoEm: null, ...(userId ? { userId } : { email }) },
         data: { usadoEm: agora },
       }),
       prisma.authCodigo.create({
-        data: { userId, tipo, tokenHash: hashCodigo(codigo), emailDestino, expiraEm: expiraEm(tipo, agora) },
+        data: { tipo, userId, email, tokenHash: hashCodigo(codigo), expiraEm: expiraEm(tipo, agora) },
       }),
     ]);
     return codigo;
@@ -45,8 +55,13 @@ export const codigosService = {
 
     const registro = await prisma.authCodigo.findUnique({
       where: { tokenHash },
-      select: { userId: true, emailDestino: true },
+      select: { userId: true, email: true },
     });
-    return registro ? { userId: registro.userId, emailDestino: registro.emailDestino } : null;
+    return registro ? { userId: registro.userId, email: registro.email } : null;
+  },
+
+  /** Anula os códigos pendentes do usuário (por exemplo, depois de redefinir a senha). */
+  async anularDoUsuario(userId: string, tipo: TipoCodigo, agora: Date = new Date()): Promise<void> {
+    await prisma.authCodigo.updateMany({ where: { userId, tipo, usadoEm: null }, data: { usadoEm: agora } });
   },
 };

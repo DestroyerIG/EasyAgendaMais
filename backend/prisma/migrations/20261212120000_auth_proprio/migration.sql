@@ -6,22 +6,29 @@ ALTER TABLE "users" ADD COLUMN "google_sub" VARCHAR(255);
 CREATE UNIQUE INDEX "users_google_sub_key" ON "users"("google_sub");
 
 -- Códigos de uso único mandados por e-mail. Só o hash é gravado.
+-- confirmar_email: o cadastro ainda não tem usuário (está em pending_registrations), então vale pelo e-mail.
+-- redefinir_senha: pelo usuário. trocar_email: usuário + o endereço novo.
 CREATE TABLE "auth_codigos" (
     "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-    "user_id" UUID NOT NULL,
     "tipo" VARCHAR(20) NOT NULL,
+    "user_id" UUID,
+    "email" VARCHAR(255),
     "token_hash" CHAR(64) NOT NULL,
-    "email_destino" VARCHAR(255),
     "expira_em" TIMESTAMP(3) NOT NULL,
     "usado_em" TIMESTAMP(3),
     "criado_em" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "auth_codigos_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "auth_codigos_tipo_check" CHECK ("tipo" IN ('confirmar_email', 'redefinir_senha', 'trocar_email'))
+    CONSTRAINT "auth_codigos_alvo_check" CHECK (
+        ("tipo" = 'confirmar_email' AND "email" IS NOT NULL)
+        OR ("tipo" = 'redefinir_senha' AND "user_id" IS NOT NULL)
+        OR ("tipo" = 'trocar_email' AND "user_id" IS NOT NULL AND "email" IS NOT NULL)
+    )
 );
 
 CREATE UNIQUE INDEX "auth_codigos_token_hash_key" ON "auth_codigos"("token_hash");
 CREATE INDEX "auth_codigos_user_id_tipo_idx" ON "auth_codigos"("user_id", "tipo");
+CREATE INDEX "auth_codigos_email_tipo_idx" ON "auth_codigos"("email", "tipo");
 
 ALTER TABLE "auth_codigos" ADD CONSTRAINT "auth_codigos_user_id_fkey"
     FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -192,20 +192,22 @@ model RefreshToken {
 // Só o hash (SHA-256) é gravado; o código vai apenas no link.
 
 model AuthCodigo {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId       String    @map("user_id") @db.Uuid
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // confirmar_email | redefinir_senha | trocar_email
-  tipo         String    @db.VarChar(20)
-  tokenHash    String    @unique @map("token_hash") @db.Char(64)
-  // Só em trocar_email: o endereço novo, que vira o e-mail do usuário ao confirmar.
-  emailDestino String?   @map("email_destino") @db.VarChar(255)
-  expiraEm     DateTime  @map("expira_em")
-  usadoEm      DateTime? @map("usado_em")
-  criadoEm     DateTime  @default(now()) @map("criado_em")
+  tipo      String    @db.VarChar(20)
+  // redefinir_senha e trocar_email. Vazio em confirmar_email: o cadastro ainda não tem usuário.
+  userId    String?   @map("user_id") @db.Uuid
+  // confirmar_email: o e-mail do cadastro pendente. trocar_email: o endereço novo.
+  email     String?   @db.VarChar(255)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiraEm  DateTime  @map("expira_em")
+  usadoEm   DateTime? @map("usado_em")
+  criadoEm  DateTime  @default(now()) @map("criado_em")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, tipo])
+  @@index([email, tipo])
   @@map("auth_codigos")
 }
 

@@ -44,10 +44,10 @@ Tabela nova `auth_codigos`:
 | coluna | tipo | |
 |---|---|---|
 | `id` | uuid | |
-| `user_id` | uuid → users, cascade | |
 | `tipo` | varchar | `confirmar_email`, `redefinir_senha`, `trocar_email` |
+| `user_id` | uuid → users, cascade | em `redefinir_senha` e `trocar_email`; vazio em `confirmar_email`, porque o cadastro só vira usuário depois da confirmação (até lá fica em `pending_registrations`) |
+| `email` | varchar | `confirmar_email`: o e-mail do cadastro; `trocar_email`: o endereço novo |
 | `token_hash` | char(64) | SHA-256 do código; o código em si nunca é gravado |
-| `email_destino` | varchar | só para `trocar_email` |
 | `expira_em` | timestamptz | confirmação 24 h, senha 1 h, troca de e-mail 24 h |
 | `usado_em` | timestamptz | uso único |
 | `criado_em` | timestamptz | |

@@ -54,29 +54,49 @@ describe('regras dos códigos', () => {
 });
 
 describe('codigosService.emitir', () => {
-  it('invalida os anteriores do mesmo tipo e grava só o hash', async () => {
-    const codigo = await codigosService.emitir({ userId: 'u1', tipo: 'redefinir_senha' }, AGORA);
+  it('redefinir_senha: invalida os anteriores do usuário e grava só o hash', async () => {
+    const codigo = await codigosService.emitir({ tipo: 'redefinir_senha', userId: 'u1' }, AGORA);
 
     expect(codigoBemFormado(codigo)).toBe(true);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(authCodigo.updateMany).toHaveBeenCalledWith({
-      where: { userId: 'u1', tipo: 'redefinir_senha', usadoEm: null },
+      where: { tipo: 'redefinir_senha', usadoEm: null, userId: 'u1' },
       data: { usadoEm: AGORA },
     });
     const gravado = authCodigo.create.mock.calls[0][0].data;
     expect(gravado).toEqual({
-      userId: 'u1',
       tipo: 'redefinir_senha',
+      userId: 'u1',
+      email: null,
       tokenHash: hashCodigo(codigo),
-      emailDestino: null,
       expiraEm: new Date('2026-12-12T13:00:00.000Z'),
     });
     expect(JSON.stringify(gravado)).not.toContain(codigo);
   });
 
-  it('guarda o e-mail de destino na troca de e-mail', async () => {
-    await codigosService.emitir({ userId: 'u1', tipo: 'trocar_email', emailDestino: 'novo@ex.com' }, AGORA);
-    expect(authCodigo.create.mock.calls[0][0].data.emailDestino).toBe('novo@ex.com');
+  it('confirmar_email: vale pelo e-mail (normalizado), sem usuário', async () => {
+    await codigosService.emitir({ tipo: 'confirmar_email', email: ' Dono@Ex.com ' }, AGORA);
+    expect(authCodigo.updateMany).toHaveBeenCalledWith({
+      where: { tipo: 'confirmar_email', usadoEm: null, email: 'dono@ex.com' },
+      data: { usadoEm: AGORA },
+    });
+    expect(authCodigo.create.mock.calls[0][0].data).toMatchObject({ userId: null, email: 'dono@ex.com' });
+  });
+
+  it('trocar_email: guarda usuário e endereço novo, invalida pelo usuário', async () => {
+    await codigosService.emitir({ tipo: 'trocar_email', userId: 'u1', email: 'novo@ex.com' }, AGORA);
+    expect(authCodigo.updateMany.mock.calls[0][0].where).toEqual({ tipo: 'trocar_email', usadoEm: null, userId: 'u1' });
+    expect(authCodigo.create.mock.calls[0][0].data).toMatchObject({ userId: 'u1', email: 'novo@ex.com' });
+  });
+});
+
+describe('codigosService.anularDoUsuario', () => {
+  it('marca como usados os pendentes do usuário naquele tipo', async () => {
+    await codigosService.anularDoUsuario('u1', 'redefinir_senha', AGORA);
+    expect(authCodigo.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', tipo: 'redefinir_senha', usadoEm: null },
+      data: { usadoEm: AGORA },
+    });
   });
 });
 
@@ -84,11 +104,11 @@ describe('codigosService.consumir', () => {
   it('marca como usado só se for do tipo certo, não usado e dentro da validade', async () => {
     const codigo = gerarCodigo();
     authCodigo.updateMany.mockResolvedValue({ count: 1 });
-    authCodigo.findUnique.mockResolvedValue({ userId: 'u1', emailDestino: null });
+    authCodigo.findUnique.mockResolvedValue({ userId: 'u1', email: null });
 
     const resultado = await codigosService.consumir(codigo, 'confirmar_email', AGORA);
 
-    expect(resultado).toEqual({ userId: 'u1', emailDestino: null });
+    expect(resultado).toEqual({ userId: 'u1', email: null });
     expect(authCodigo.updateMany).toHaveBeenCalledWith({
       where: { tokenHash: hashCodigo(codigo), tipo: 'confirmar_email', usadoEm: null, expiraEm: { gt: AGORA } },
       data: { usadoEm: AGORA },
