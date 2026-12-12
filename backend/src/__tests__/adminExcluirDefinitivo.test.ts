@@ -5,7 +5,6 @@ const adminRepo = vi.hoisted(() => ({ dadosParaExclusao: vi.fn(), excluirNegocio
 const audit = vi.hoisted(() => ({ logAdminAction: vi.fn(), safeLogFailure: vi.fn() }));
 const assinaturas = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn() }));
 const asaas = vi.hoisted(() => ({ cancelSubscription: vi.fn() }));
-const supabase = vi.hoisted(() => ({ deleteUserById: vi.fn() }));
 const usuarioLogado = vi.hoisted(() => ({ atual: { userId: 'u1', businessId: null as string | null, role: 'platform_admin' } }));
 
 vi.mock('../config/prisma.js', () => ({ prisma: {} }));
@@ -13,7 +12,6 @@ vi.mock('../repositories/adminRepository.js', () => ({ adminRepository: adminRep
 vi.mock('../services/auditLogService.js', () => ({ auditLogService: audit }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: assinaturas }));
 vi.mock('../integrations/asaas/service.js', () => ({ asaasService: asaas }));
-vi.mock('../services/supabaseAuthService.js', () => ({ supabaseAuthService: supabase }));
 vi.mock('../middleware/auth.js', () => ({
   authMiddleware: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
     (req as unknown as { user: unknown }).user = usuarioLogado.atual;
@@ -51,11 +49,10 @@ beforeEach(() => {
   adminRepo.excluirNegocioDefinitivo.mockResolvedValue(true);
   assinaturas.getBusinessBillingContext.mockResolvedValue({ provider_subscription_id: 'sub_1' });
   asaas.cancelSubscription.mockResolvedValue({ canceled: true });
-  supabase.deleteUserById.mockResolvedValue(undefined);
 });
 
 describe('DELETE /admin/tenants/:id/definitivo', () => {
-  it('cancela a assinatura, apaga o negócio e as identidades e grava a auditoria', async () => {
+  it('cancela a assinatura, apaga o negócio (com os logins) e grava a auditoria', async () => {
     const res = await request.delete(url).send(corpo);
 
     expect(res.status).toBe(200);
@@ -64,7 +61,6 @@ describe('DELETE /admin/tenants/:id/definitivo', () => {
     expect(adminRepo.excluirNegocioDefinitivo).toHaveBeenCalledWith(ID, [
       'dono@negocio.com', 'pro@negocio.com', 'antigo@negocio.com',
     ]);
-    expect(supabase.deleteUserById.mock.calls).toEqual([['sb-a'], ['sb-b']]);
     expect(asaas.cancelSubscription.mock.invocationCallOrder[0])
       .toBeLessThan(adminRepo.excluirNegocioDefinitivo.mock.invocationCallOrder[0]);
     expect(audit.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
@@ -100,7 +96,6 @@ describe('DELETE /admin/tenants/:id/definitivo', () => {
     const res = await request.delete(url).send(corpo);
     expect(res.status).toBe(500);
     expect(adminRepo.excluirNegocioDefinitivo).not.toHaveBeenCalled();
-    expect(supabase.deleteUserById).not.toHaveBeenCalled();
   });
 
   it('assinatura que o Asaas não conhece (ID antigo) não impede a exclusão', async () => {
@@ -125,14 +120,5 @@ describe('DELETE /admin/tenants/:id/definitivo', () => {
     const res = await request.delete(url).send(corpo);
     expect(res.status).toBe(403);
     expect(adminRepo.excluirNegocioDefinitivo).not.toHaveBeenCalled();
-  });
-
-  it('identidade que falha no Supabase não desfaz a exclusão e volta na contagem', async () => {
-    supabase.deleteUserById.mockImplementation(async (id: string) => {
-      if (id === 'sb-b') throw new Error('Supabase fora');
-    });
-    const res = await request.delete(url).send(corpo);
-    expect(res.status).toBe(200);
-    expect(res.body.data.identidadesNaoApagadas).toBe(1);
   });
 });

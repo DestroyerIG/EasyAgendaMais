@@ -63,7 +63,7 @@ export const equipeRepository = {
    * Marca o convite como usado e cria o login, numa transação. Devolve false se outro aceite
    * chegou antes (o compare-and-set no convite impede duas contas para o mesmo convite).
    */
-  async aceitar(d: { conviteId: string; businessId: string; professionalId: string; email: string; supabaseUserId: string; passwordHash: string }) {
+  async aceitar(d: { conviteId: string; businessId: string; professionalId: string; email: string; passwordHash: string }) {
     return prisma.$transaction(async (tx) => {
       const marcado = await tx.profissionalConvite.updateMany({
         where: { id: d.conviteId, aceitoEm: null, revogadoEm: null, expiraEm: { gt: new Date() } },
@@ -74,7 +74,7 @@ export const equipeRepository = {
         data: {
           businessId: d.businessId, email: d.email, passwordHash: d.passwordHash, role: 'professional',
           professionalId: d.professionalId, emailVerified: true, emailVerifiedAt: new Date(),
-          supabaseUserId: d.supabaseUserId, authProvider: 'supabase',
+          authProvider: 'senha',
         },
       });
       return true;

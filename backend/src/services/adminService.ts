@@ -16,7 +16,6 @@ import { motivoParaNaoEstenderTeste } from '../modules/admin/painel.rules.js';
 import { SalaoSobConsultaError, valorCombinadoDe } from '../config/valorPlano.js';
 import { asaasService } from '../integrations/asaas/service.js';
 import { professionalService } from './professionalService.js';
-import { supabaseAuthService } from './supabaseAuthService.js';
 import type { Request } from 'express';
 
 interface AuthUser {
@@ -675,16 +674,9 @@ export const adminService = {
     const apagado = await adminRepository.excluirNegocioDefinitivo(tenantId, emails);
     if (!apagado) throw new NotFoundError('Negócio');
 
-    let identidadesNaoApagadas = 0;
-    for (const usuario of dados.usuarios) {
-      if (!usuario.supabaseUserId) continue;
-      try {
-        await supabaseAuthService.deleteUserById(usuario.supabaseUserId);
-      } catch (error) {
-        identidadesNaoApagadas += 1;
-        logger.error({ err: error, tenantId, supabaseUserId: usuario.supabaseUserId }, 'Admin: identidade não apagada no Supabase');
-      }
-    }
+    // O login mora na tabela users, que sai junto com o negócio: não há identidade em outro lugar.
+    // O campo continua na resposta porque a tela do admin ainda o lê.
+    const identidadesNaoApagadas = 0;
 
     // O negócio já não existe: a auditoria guarda o id e o e-mail nos detalhes, sem a chave estrangeira.
     await auditLogService.logAdminAction({

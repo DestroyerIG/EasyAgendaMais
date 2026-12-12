@@ -173,3 +173,9 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
   - O backend volta ao site em `/auth/callback?google=entrou|completar|erro` (com `motivo=cancelado|expirado|google|bloqueada|outra_conta|indisponivel` no erro). A tela é refeita na etapa 6.
   - Conta achada pelo e-mail ganha o `google_sub` na hora. Uma conta já ligada a outra conta Google é recusada (`GOOGLE_OUTRA_CONTA`).
   - URL de retorno: `GOOGLE_LOGIN_REDIRECT_URI` ou, sem ela, `BACKEND_URL` + `/api/v1/auth/google/callback`. Precisa estar cadastrada no Google Cloud Console.
+- **Etapa 5 (conta, convite, admin):**
+  - Troca de senha na conta: confere a senha atual no banco. Conta só do Google não tem senha atual; cria uma em `Esqueci minha senha`.
+  - Troca de e-mail na conta: continua valendo na hora, sem confirmar o endereço novo, como já era (o Supabase era chamado com `email_confirm: true`). Confirmar o endereço novo, com o código `trocar_email` que a tabela já aceita, fica como melhoria separada, porque muda a tela.
+  - Convite da profissional: a senha escolhida vai com bcrypt para `users.password_hash`, com provedor `senha`.
+  - Exclusão definitiva no admin: não há mais identidade fora do banco. O campo `identidadesNaoApagadas` segue na resposta, sempre 0, até a tela do admin deixar de lê-lo.
+

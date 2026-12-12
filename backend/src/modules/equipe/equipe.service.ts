@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { authService } from '../../services/authService.js';
-import { supabaseAuthService } from '../../services/supabaseAuthService.js';
+import { hashSenha } from '../authProprio/senha.js';
 import { emailService } from '../../services/emailService.js';
 import { evaluateFeatureAccess } from '../../services/featureAccessService.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors.js';
@@ -104,21 +104,20 @@ export const equipeService = {
     return { negocio: c.business.name, profissional: c.professional.name, email: c.email, vocabulario: vocabularioDe(c.business.settings?.segment) };
   },
 
-  /** Cria o login no Supabase (já confirmado) e o usuário local, e abre a sessão. */
+  /** Cria o login (e-mail já confirmado pelo convite) com a senha escolhida e abre a sessão. */
   async aceitar(res: Response, token: string, senha: string) {
     const c = await conviteValido(token);
     if (c.professional.usuario) throw new ConviteInvalidoError(MENSAGEM_CONVITE.usado);
     const outro = await repo.usuarioDoEmail(c.email);
     if (outro) throw new ConflictError('Este e-mail já tem acesso ao EasyAgenda+. Peça à dona um convite com outro e-mail');
 
-    const { userId: supabaseUserId } = await supabaseAuthService.createConfirmedUser(c.email, senha);
     const ok = await repo.aceitar({
       conviteId: c.id, businessId: c.businessId, professionalId: c.professionalId, email: c.email,
-      supabaseUserId, passwordHash: authService.senhaPlaceholder(),
+      passwordHash: await hashSenha(senha),
     });
     if (!ok) throw new ConviteInvalidoError(MENSAGEM_CONVITE.usado);
     logger.info({ businessId: c.businessId, professionalId: c.professionalId }, 'Convite da profissional aceito');
-    const sessao = await authService.abrirSessaoConfirmada(res, { email: c.email, supabaseUserId });
+    const sessao = await authService.abrirSessaoConfirmada(res, { email: c.email });
     return { token: sessao.token, refreshToken: sessao.refreshToken, user: sessao.user };
   },
 };

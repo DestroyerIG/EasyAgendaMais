@@ -5,7 +5,6 @@ const mockFindAccountProfileByUserId = vi.hoisted(() => vi.fn());
 const mockUpdateAccountProfile = vi.hoisted(() => vi.fn());
 const mockFindOtherUserByEmail = vi.hoisted(() => vi.fn());
 const mockGetClient = vi.hoisted(() => vi.fn());
-const mockUpdateUserEmailById = vi.hoisted(() => vi.fn());
 
 vi.mock('../repositories/businessSettingsRepository.js', () => ({
   businessSettingsRepository: {
@@ -19,12 +18,6 @@ vi.mock('../repositories/authRepository.js', () => ({
   authRepository: {
     findOtherUserByEmail: mockFindOtherUserByEmail,
     getClient: mockGetClient,
-  },
-}));
-
-vi.mock('../services/supabaseAuthService.js', () => ({
-  supabaseAuthService: {
-    updateUserEmailById: mockUpdateUserEmailById,
   },
 }));
 
@@ -82,11 +75,6 @@ describe('businessSettingsService.updateAccountProfile', () => {
     });
 
     mockFindOtherUserByEmail.mockResolvedValue(null);
-    mockUpdateUserEmailById.mockResolvedValue({
-      userId: 'sb-user-1',
-      email: 'novo@email.com',
-    });
-
     mockUpdateAccountProfile.mockResolvedValue({
       businessName: 'Negócio Central',
       ownerName: 'Joao da Silva',
@@ -101,7 +89,7 @@ describe('businessSettingsService.updateAccountProfile', () => {
     });
   });
 
-  it('normaliza payload e atualiza auth externo antes do commit local', async () => {
+  it('normaliza o payload e troca o e-mail só no banco, numa transação', async () => {
     const dbClient = {
       query: vi.fn().mockResolvedValue(undefined),
       release: vi.fn(),
@@ -111,7 +99,6 @@ describe('businessSettingsService.updateAccountProfile', () => {
     const result = await businessSettingsService.updateAccountProfile(baseAuthUser, basePayload);
 
     expect(mockFindOtherUserByEmail).toHaveBeenCalledWith('novo@email.com', 'user-1');
-    expect(mockUpdateUserEmailById).toHaveBeenCalledWith('sb-user-1', 'novo@email.com');
     expect(mockUpdateAccountProfile).toHaveBeenCalledWith(
       'shop-1',
       'user-1',
@@ -157,7 +144,6 @@ describe('businessSettingsService.updateAccountProfile', () => {
     });
 
     expect(mockFindOtherUserByEmail).not.toHaveBeenCalled();
-    expect(mockUpdateUserEmailById).not.toHaveBeenCalled();
     expect(mockUpdateAccountProfile).toHaveBeenCalledWith(
       'shop-1',
       'user-1',
@@ -185,7 +171,6 @@ describe('businessSettingsService.updateAccountProfile', () => {
     });
 
     expect(mockFindOtherUserByEmail).not.toHaveBeenCalled();
-    expect(mockUpdateUserEmailById).not.toHaveBeenCalled();
     expect(mockUpdateAccountProfile).toHaveBeenCalledWith(
       'shop-1',
       'user-1',
@@ -207,11 +192,10 @@ describe('businessSettingsService.updateAccountProfile', () => {
       businessSettingsService.updateAccountProfile(baseAuthUser, basePayload)
     ).rejects.toBeInstanceOf(ConflictError);
 
-    expect(mockUpdateUserEmailById).not.toHaveBeenCalled();
     expect(mockUpdateAccountProfile).not.toHaveBeenCalled();
   });
 
-  it('restaura o e-mail no auth externo quando o update local falha após sincronização', async () => {
+  it('desfaz a transação quando o update local falha', async () => {
     const dbClient = {
       query: vi.fn().mockResolvedValue(undefined),
       release: vi.fn(),
@@ -227,7 +211,5 @@ describe('businessSettingsService.updateAccountProfile', () => {
 
     expect(dbClient.query).toHaveBeenCalledWith('BEGIN');
     expect(dbClient.query).toHaveBeenCalledWith('ROLLBACK');
-    expect(mockUpdateUserEmailById).toHaveBeenNthCalledWith(1, 'sb-user-1', 'novo@email.com');
-    expect(mockUpdateUserEmailById).toHaveBeenNthCalledWith(2, 'sb-user-1', 'atual@email.com');
   });
 });

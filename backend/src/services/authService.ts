@@ -1023,8 +1023,8 @@ export const authService = {
     return COMMON_PASSWORDS.has(password.toLowerCase());
   },
 
-  /** Abre a sessão de quem já tem conta confirmada no Supabase (aceite do convite da profissional). */
-  abrirSessaoConfirmada(res: Response, dados: { email: string; supabaseUserId: string }): Promise<InternalSessionResult> {
+  /** Abre a sessão de quem já tem conta com e-mail confirmado (aceite do convite da profissional). */
+  abrirSessaoConfirmada(res: Response, dados: { email: string }): Promise<InternalSessionResult> {
     return createInternalSessionForConfirmedUser(res, dados);
   },
 
