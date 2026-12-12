@@ -1,0 +1,154 @@
+# Plano: login e fotos sem Supabase (Postgres puro)
+
+Objetivo: tirar o Supabase do EasyAgenda+ para rodar na VPS com um Postgres comum. O Supabase hoje faz três papéis: banco, login (Auth) e arquivos (Storage). O banco já é Postgres puro. Este plano troca o login e os arquivos por código próprio.
+
+Status: proposta, aguardando aprovação. Branch: `feat/auth-proprio-postgres`.
+
+---
+
+## 1. Como é hoje
+
+O backend **já tem sessão própria**: depois que o Supabase confere quem é a pessoa, o backend emite um JWT de 15 min (`services/authService.ts`, `generateAccessToken`) e um refresh token guardado em `refresh_tokens`, ambos em cookie. O middleware (`middleware/auth.ts`) só valida esse JWT próprio.
+
+O Supabase é usado só para **conferir identidade e mandar e-mails**:
+
+| Onde | Chamada ao Supabase | Para quê |
+|---|---|---|
+| `authService.login` | `signInWithPassword` | conferir a senha |
+| `authService.register` | `signUpForEmailVerification`, `getUserByEmail`, `resendVerificationEmail` | cadastro e e-mail de confirmação |
+| `authService.verifyEmail` / `confirmSignup` | `verifyEmailToken`, `getVerifiedIdentityFromAccessToken` | confirmar o e-mail |
+| `authService.oauthSessao` / `oauthCompletar` | `getVerifiedIdentityFromAccessToken` | login com Google |
+| `equipe.service` (convite) | `createConfirmedUser` | criar o login da profissional |
+| `businessSettingsService` | `updateUserEmailById`, `updateUserPasswordById` | trocar e-mail e senha na conta |
+| `adminService` (exclusão) | `deleteUserById` | apagar o login |
+| Frontend: `ForgotPasswordView`, `ResetPasswordView`, `AuthConfirmView`, `OAuthCallbackView`, `BotaoGoogle`, `lib/supabase/client.ts` | `supabase.auth.*` | esqueci a senha, redefinir, confirmar, Google |
+| `clientPhotos.service`, `businessPublicPage.service` | `storage.*` | fotos de clientes e imagens da página pública |
+
+A tabela `users` já tem o que é preciso: `password_hash` (bcrypt, 60 caracteres), `email_verified`, `email_verification_token_hash`, `email_verification_expires_at`, `auth_provider`. O backend já depende de `bcryptjs` e `jsonwebtoken`.
+
+---
+
+## 2. Como fica
+
+### 2.1 Senha
+
+- Cadastro: `bcrypt.hash(senha, 12)` em `users.password_hash`.
+- Login: `bcrypt.compare`. Mesma mensagem de erro para e-mail inexistente e senha errada, e o tempo de resposta não muda quando o e-mail não existe (compara com um hash fixo).
+- Conta bloqueada (`users.blocked`) e e-mail não confirmado continuam barrando o login como hoje.
+- Regras de senha: as mesmas do Supabase hoje (mínimo atual do formulário), validadas com zod no backend.
+
+### 2.2 Códigos de uso único (confirmação, recuperação, troca de e-mail)
+
+Tabela nova `auth_codigos`:
+
+| coluna | tipo | |
+|---|---|---|
+| `id` | uuid | |
+| `user_id` | uuid → users, cascade | |
+| `tipo` | varchar | `confirmar_email`, `redefinir_senha`, `trocar_email` |
+| `token_hash` | char(64) | SHA-256 do código; o código em si nunca é gravado |
+| `email_destino` | varchar | só para `trocar_email` |
+| `expira_em` | timestamptz | confirmação 24 h, senha 1 h, troca de e-mail 24 h |
+| `usado_em` | timestamptz | uso único |
+| `criado_em` | timestamptz | |
+
+- O código: 32 bytes aleatórios (`crypto.randomBytes`), em base64url, só no link do e-mail.
+- Gerar um código novo do mesmo tipo invalida os anteriores do usuário.
+- Ao redefinir a senha: todos os refresh tokens do usuário são revogados (derruba as sessões abertas).
+- As colunas antigas `email_verification_token_hash` e `email_verification_expires_at` ficam sem uso; saem numa migração posterior.
+
+### 2.3 Endpoints novos (backend, `/api/v1/auth`)
+
+| Método | Rota | O que faz |
+|---|---|---|
+| POST | `/register` | (existe) passa a criar o usuário direto no banco e mandar o e-mail de confirmação |
+| POST | `/login` | (existe) passa a conferir a senha com bcrypt |
+| POST | `/confirmar-email` | recebe o código, marca `email_verified`, abre a sessão |
+| POST | `/reenviar-confirmacao` | (substitui `/resend-verification`) |
+| POST | `/esqueci-senha` | manda o link; responde igual exista ou não o e-mail |
+| POST | `/redefinir-senha` | código + senha nova; revoga as sessões |
+| GET | `/google` | redireciona para o Google |
+| GET | `/google/callback` | volta do Google, abre a sessão, redireciona ao frontend |
+
+Saem: `/verify-email-session`, `/confirm`, `/oauth/sessao`, `/oauth/completar` (eram o elo com a sessão do Supabase). `/oauth/completar` (completar cadastro de quem entrou com Google pela primeira vez) é refeito sobre a sessão própria.
+
+Limites de tentativa (`express-rate-limit`): login, esqueci-senha, reenviar-confirmação e redefinir-senha, por IP e por e-mail.
+
+### 2.4 Login com Google (OAuth feito pelo backend)
+
+1. `GET /auth/google`: gera `state` e `code_verifier` (PKCE) aleatórios, guarda em cookie `httpOnly` de 10 min, redireciona para `accounts.google.com` com escopo `openid email profile`.
+2. `GET /auth/google/callback`: confere o `state`, troca o `code` no endpoint de token do Google, valida o `id_token` (assinatura pelas chaves públicas do Google, `aud` = nosso client id, `iss`, `exp`) e exige `email_verified`.
+3. Acha o usuário por `google_sub`; se não houver, por e-mail (e grava o `google_sub`); se não houver nenhum, manda para a tela de completar cadastro, como hoje.
+4. Abre a sessão própria e redireciona para o painel.
+
+Coluna nova `users.google_sub` (varchar, única). Cliente OAuth: o mesmo do Google Agenda (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), com a nova URL de retorno `https://api.easyagendamais.com.br/api/v1/auth/google/callback` cadastrada no Google Cloud Console. Validação do `id_token`: biblioteca `jose` (verifica JWT com o JWKS do Google), sem SDK pesado.
+
+### 2.5 E-mails
+
+Todos saem pelo `emailService` do backend: Resend pela API (`RESEND_API_KEY`, `RESEND_FROM`) e, sem ele, SMTP. Modelos novos no código, em português e com a marca:
+
+- Confirme seu e-mail (já existe `sendAccountVerificationEmail`, reaproveitado)
+- Redefinir senha
+- Confirmar novo e-mail (troca de e-mail na conta)
+
+### 2.6 Telas do frontend
+
+| Tela | Muda para |
+|---|---|
+| `BotaoGoogle` | link para `/api/v1/auth/google` |
+| `OAuthCallbackView` | sai (o backend já volta logado); fica só a tela de completar cadastro |
+| `ForgotPasswordView` | `POST /auth/esqueci-senha` |
+| `ResetPasswordView` | lê o código da URL, `POST /auth/redefinir-senha` |
+| `AuthConfirmView` / `EmailVerificationView` | lê o código da URL, `POST /auth/confirmar-email` |
+| `AuthContext` | sem `supabase.auth`; só a sessão do backend (já é assim no essencial) |
+| `lib/supabase/client.ts` | sai, junto com `@supabase/supabase-js` |
+
+O CSP do `next.config.js` perde o domínio do Supabase.
+
+### 2.7 Fotos (Storage)
+
+- Pasta no servidor: `UPLOAD_DIR` (na VPS, um volume do EasyPanel montado no backend, por exemplo `/data/uploads`).
+- Fotos públicas (logo, capa, galeria, foto da profissional): servidas pelo backend em `GET /api/v1/arquivos/publico/...`, com cache longo. O banco guarda a URL dessa rota.
+- Fotos de clientes (privadas): servidas só com sessão válida e do mesmo negócio, por um link assinado com validade curta (HMAC com chave própria), no lugar do `createSignedUrls` do Supabase.
+- Mesmas validações de hoje (tipo e tamanho), e nomes de arquivo gerados pelo servidor.
+- Backup: o volume entra no backup diário junto com o banco.
+
+---
+
+## 3. Migração dos dados (no dia da virada)
+
+1. Dump do schema `public` do Supabase cloud para o Postgres da VPS (tabelas do sistema, sem `auth` e `storage`).
+2. Senhas: `update users set password_hash = au.encrypted_password from auth.users au where users.supabase_user_id = au.id` (feito com o dump de `auth.users` carregado numa tabela temporária). Os hashes do Supabase são bcrypt (`$2a$`), lidos pelo `bcryptjs`: **ninguém troca de senha**.
+3. Google: `google_sub` vem de `auth.identities` (`provider = 'google'`, campo `provider_id`).
+4. `email_verified` vem de `auth.users.email_confirmed_at`.
+5. Arquivos: baixados dos buckets (`professional-photos`, `client-photos`, `barber-photos`) para o `UPLOAD_DIR`, e as URLs no banco reescritas para a rota nova (`businesses.logo_url`, `cover_url`, `gallery_photos`, `professionals.photo`, `depoimentos.logo_url`).
+6. As migrações do Prisma que mencionam `auth.*`/`storage.*` (RLS, políticas de storage) precisam rodar num Postgres sem esses schemas: uma migração nova remove as dependências, e o Postgres da VPS recebe um stub mínimo (como `prisma/local/supabase-stub.sql` já faz no ambiente local) só para o histórico de migrações aplicar.
+
+Como todo mundo entra com a mesma senha, a única coisa que o usuário percebe é ter que entrar de novo uma vez.
+
+---
+
+## 4. Ordem de implementação
+
+Cada etapa num commit, com testes, sem quebrar a produção atual (que segue no Supabase até a virada).
+
+1. **Migração do banco**: `auth_codigos`, `users.google_sub`. Nada de remoção ainda.
+2. **Serviço de senha e códigos** (`authProprioService`): hash, comparação, gerar/consumir código. Testes unitários.
+3. **Login, cadastro, confirmação, esqueci/redefinir senha** no backend + e-mails. Testes de rota (supertest).
+4. **Google OAuth** no backend. Testes com o Google simulado.
+5. **Conta, convite da profissional, exclusão no admin** sem Supabase.
+6. **Frontend**: as 6 telas, sem `@supabase/supabase-js`. Testes das telas.
+7. **Arquivos**: serviço de upload/leitura, rotas, troca nos dois módulos. Testes.
+8. **Script de migração** (senhas, Google, e-mail confirmado, arquivos, URLs) e ensaio completo na VPS com uma cópia do banco.
+9. **Limpeza**: remover `supabaseAuthService.ts`, `@supabase/supabase-js` do backend, variáveis `SUPABASE_*`, colunas antigas. Só depois da virada estável.
+
+Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está no plano: mantê-los lado a lado dobraria o código e os testes. A troca é de uma vez, no dia da virada, depois do ensaio.
+
+---
+
+## 5. Riscos e cuidados
+
+- **Segurança do login passa a ser nossa**: limites de tentativa, códigos com hash e uso único, sem revelar se o e-mail existe, revogar sessões ao trocar a senha, PKCE e `state` no Google. Cada item tem teste.
+- **Entrega de e-mail**: depende do Resend; o domínio já está verificado lá. Conferir SPF/DKIM antes da virada.
+- **Ninguém perde a senha**, mas é preciso conferir no ensaio que um usuário antigo entra com a senha de hoje e que um usuário do Google entra pelo Google.
+- **Volta atrás**: até a limpeza (etapa 9), o Supabase cloud segue pausado e intacto.
