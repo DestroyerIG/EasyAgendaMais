@@ -121,6 +121,9 @@ const codigoSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{43}$/, 'Link invál
 
 export const confirmarEmailSchema = z.object({ codigo: codigoSchema });
 
+/** Cadastro de quem entrou com o Google: os dados do negócio. E-mail e nome vêm do Google. */
+export const googleCompletarSchema = registerSchema.omit({ email: true, password: true, emailRedirectTo: true });
+
 export const esqueciSenhaSchema = z.object({ email: z.string().trim().email('Email inválido').max(255) });
 
 export const redefinirSenhaSchema = z.object({ codigo: codigoSchema, senha: passwordSchema });

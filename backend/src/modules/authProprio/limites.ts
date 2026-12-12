@@ -36,5 +36,8 @@ export const limitesEnvioEmail = [criar(15 * MINUTO, 10, porIp), criar(60 * MINU
 /** Uso de código (confirmar e-mail, redefinir senha): 20 por IP em 15 minutos. */
 export const limitesCodigo = [criar(15 * MINUTO, 20, porIp)];
 
+/** Ida e volta do login com Google: 30 por IP a cada 15 minutos. */
+export const limitesGoogle = [criar(15 * MINUTO, 30, porIp)];
+
 /** Cadastro: 10 por IP por hora. */
 export const limitesCadastro = [criar(60 * MINUTO, 10, porIp)];

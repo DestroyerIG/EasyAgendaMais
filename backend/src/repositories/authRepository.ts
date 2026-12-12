@@ -1108,6 +1108,26 @@ export const authRepository = {
   // Login próprio
   // -------------------------------------------------------------------------
 
+  /** Usuário ligado a esta conta Google (claim `sub`), ou null. */
+  async findUserByGoogleSub(googleSub: string): Promise<{ id: string; email: string; blocked: boolean } | null> {
+    return prisma.user.findUnique({
+      where: { googleSub },
+      select: { id: true, email: true, blocked: true },
+    });
+  },
+
+  /**
+   * Liga a conta Google ao usuário. Não troca uma ligação que já existe: devolve false se o
+   * usuário já está ligado a outra conta Google.
+   */
+  async vincularGoogleSub(userId: string, googleSub: string): Promise<boolean> {
+    const ligado = await prisma.user.updateMany({
+      where: { id: userId, OR: [{ googleSub: null }, { googleSub }] },
+      data: { googleSub },
+    });
+    return ligado.count === 1;
+  },
+
   /** Grava a senha nova. Quem redefine pelo link prova que é dono do e-mail: fica confirmado. */
   async definirSenha(userId: string, passwordHash: string): Promise<void> {
     await prisma.$executeRaw(Prisma.sql`

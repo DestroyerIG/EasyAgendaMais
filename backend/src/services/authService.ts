@@ -1161,6 +1161,73 @@ export const authService = {
     };
   },
 
+  /**
+   * Login com Google feito pelo backend: o Google já confirmou o e-mail. Conta existente (pela
+   * conta Google ligada ou pelo e-mail) entra; sem conta, a tela pede os dados do negócio.
+   */
+  async entrarComGoogle(
+    res: Response,
+    google: { sub: string; email: string; nome: string }
+  ): Promise<{ resultado: 'entrou'; sessao: Record<string, unknown> } | { resultado: 'completar' }> {
+    const porSub = await authRepository.findUserByGoogleSub(google.sub);
+    const conta = porSub ?? await authRepository.findUserByEmailIncludingBlocked(google.email) as Record<string, unknown> | null;
+    if (!conta) return { resultado: 'completar' };
+    if (conta.blocked) throw new UnauthorizedError('Conta bloqueada');
+
+    if (!porSub && !await authRepository.vincularGoogleSub(conta.id as string, google.sub)) {
+      logger.warn({ userId: conta.id }, 'Login com Google negado: a conta já está ligada a outra conta Google');
+      throw new AppError('Esta conta já está ligada a outra conta Google.', 409, 'GOOGLE_OUTRA_CONTA');
+    }
+
+    const sessao = await concluirConfirmacao(res, {
+      email: conta.email as string,
+      reason: 'google_login',
+      authProvider: 'google',
+      manterProvedorExistente: true,
+    });
+    logger.info({ userId: conta.id, ligouAgora: !porSub }, 'Login com Google');
+    return { resultado: 'entrou', sessao };
+  },
+
+  /** Conta nova pelo Google: grava o cadastro com os dados do formulário e confirma na hora. */
+  async completarCadastroGoogle(
+    res: Response,
+    google: { sub: string; email: string; nome: string },
+    dados: { businessName: string; ownerName: string; whatsapp: string; cpfCnpj: string; desiredPlan: string }
+  ): Promise<Record<string, unknown>> {
+    // Abriu a tela em duas abas, ou criou a conta por outro caminho no meio: só entra.
+    const ja = await this.entrarComGoogle(res, google);
+    if (ja.resultado === 'entrou') return ja.sessao;
+
+    const email = normalizeEmail(google.email);
+    // O upsert por e-mail substitui um cadastro por senha que nunca foi confirmado.
+    await authRepository.upsertPendingRegistration(null, {
+      email,
+      supabaseUserId: null,
+      businessName: dados.businessName,
+      ownerName: dados.ownerName,
+      whatsapp: dados.whatsapp,
+      cpfCnpj: dados.cpfCnpj,
+      desiredPlan: dados.desiredPlan,
+      // Sem senha: o marcador não é hash de bcrypt, então o login por senha nunca confere.
+      passwordHash: generateSupabasePasswordHashPlaceholder(),
+      authProvider: 'google',
+    });
+
+    const sessao = await concluirConfirmacao(res, {
+      email,
+      reason: 'google_cadastro',
+      authProvider: 'google',
+      manterProvedorExistente: false,
+      nome: google.nome,
+    });
+
+    const criado = await authRepository.findUserByEmailIncludingBlocked(email) as Record<string, unknown> | null;
+    if (criado?.id) await authRepository.vincularGoogleSub(criado.id as string, google.sub);
+    logger.info({ userId: criado?.id ?? null }, 'Cadastro pelo Google concluído');
+    return sessao;
+  },
+
   /** Grava a senha nova, anula os outros links e encerra todas as sessões abertas. */
   async redefinirSenha(codigo: string, senha: string): Promise<{ message: string }> {
     const consumido = await codigosService.consumir(codigo, 'redefinir_senha');

@@ -81,7 +81,7 @@ Limites de tentativa (`express-rate-limit`): login, esqueci-senha, reenviar-conf
 3. Acha o usuário por `google_sub`; se não houver, por e-mail (e grava o `google_sub`); se não houver nenhum, manda para a tela de completar cadastro, como hoje.
 4. Abre a sessão própria e redireciona para o painel.
 
-Coluna nova `users.google_sub` (varchar, única). Cliente OAuth: o mesmo do Google Agenda (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), com a nova URL de retorno `https://api.easyagendamais.com.br/api/v1/auth/google/callback` cadastrada no Google Cloud Console. Validação do `id_token`: biblioteca `jose` (verifica JWT com o JWKS do Google), sem SDK pesado.
+Coluna nova `users.google_sub` (varchar, única). Cliente OAuth: o mesmo do Google Agenda (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), com a nova URL de retorno `https://api.easyagendamais.com.br/api/v1/auth/google/callback` cadastrada no Google Cloud Console. Validação do `id_token`: sem biblioteca. Ele vem direto do endpoint de token do Google, por HTTPS e com o segredo do cliente; nesse caso o OpenID Connect (seção 3.1.3.7) dispensa conferir a assinatura. São conferidos `iss`, `aud`/`azp`, `exp`, `nonce` e `email_verified`.
 
 ### 2.5 E-mails
 
@@ -167,3 +167,9 @@ Uma chave para ligar/desligar (`AUTH_PROVIDER=proprio|supabase`) **não** está 
   - Limites de tentativa: login 30 por IP e 10 por e-mail a cada 15 min; pedidos que mandam e-mail 10 por IP em 15 min e 3 por e-mail por hora; uso de código 20 por IP em 15 min; cadastro 10 por IP por hora. Reenvio da confirmação: no máximo um por minuto para o mesmo cadastro.
   - As rotas antigas do Supabase (`/verify-email`, `/verify-email-session`, `/confirm`, `/oauth/*`) continuam no ar até a etapa 6, que troca as telas. `/resend-verification` já usa o fluxo novo.
 - **Risco aceito, que já existia:** enquanto o cadastro não é confirmado, um novo cadastro com o mesmo e-mail substitui os dados e a senha do pendente. Ele só vira conta se o dono da caixa clicar no link, e o e-mail mostra o nome do negócio cadastrado.
+- **Etapa 4 (Google):**
+  - Rotas: `GET /auth/google` (aceita `?plano=`), `GET /auth/google/callback`, `GET /auth/google/cadastro` (e-mail, nome e plano para a tela) e `POST /auth/google/completar`.
+  - O `state`, o `nonce` e o verificador do PKCE ficam num cookie `httpOnly` assinado (HMAC com o `JWT_SECRET`), de 10 min, só no caminho `/api/v1/auth/google`. A identidade de quem ainda não tem conta fica em outro cookie assinado, de 30 min, até completar o cadastro.
+  - O backend volta ao site em `/auth/callback?google=entrou|completar|erro` (com `motivo=cancelado|expirado|google|bloqueada|outra_conta|indisponivel` no erro). A tela é refeita na etapa 6.
+  - Conta achada pelo e-mail ganha o `google_sub` na hora. Uma conta já ligada a outra conta Google é recusada (`GOOGLE_OUTRA_CONTA`).
+  - URL de retorno: `GOOGLE_LOGIN_REDIRECT_URI` ou, sem ela, `BACKEND_URL` + `/api/v1/auth/google/callback`. Precisa estar cadastrada no Google Cloud Console.

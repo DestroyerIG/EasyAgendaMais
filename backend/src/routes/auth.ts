@@ -30,7 +30,9 @@ import {
 import { validate } from '../middleware/validate.js';
 // @ts-ignore
 import { authMiddleware } from '../middleware/auth.js';
-import { limitesCadastro, limitesCodigo, limitesEnvioEmail, limitesLogin } from '../modules/authProprio/limites.js';
+import { limitesCadastro, limitesCodigo, limitesEnvioEmail, limitesGoogle, limitesLogin } from '../modules/authProprio/limites.js';
+import { callbackGoogle, completarCadastroGoogle, dadosCadastroGoogle, iniciarGoogle } from '../modules/authProprio/google.controller.js';
+import { googleCompletarSchema } from '../validators/schemas/authSchemas.js';
 
 const router = express.Router();
 
@@ -42,6 +44,12 @@ router.post('/confirmar-email', ...limitesCodigo, validate({ body: confirmarEmai
 router.post('/reenviar-confirmacao', ...limitesEnvioEmail, validate({ body: resendVerificationSchema }), resendVerification);
 router.post('/esqueci-senha', ...limitesEnvioEmail, validate({ body: esqueciSenhaSchema }), esqueciSenha);
 router.post('/redefinir-senha', ...limitesCodigo, validate({ body: redefinirSenhaSchema }), redefinirSenha);
+
+// Login com Google feito pelo backend (OAuth com PKCE).
+router.get('/google', ...limitesGoogle, iniciarGoogle);
+router.get('/google/callback', ...limitesGoogle, callbackGoogle);
+router.get('/google/cadastro', ...limitesGoogle, dadosCadastroGoogle);
+router.post('/google/completar', ...limitesCadastro, validate({ body: googleCompletarSchema }), completarCadastroGoogle);
 
 // Antigas, do Supabase Auth: saem junto com as telas que as usam (etapa 6 do plano).
 router.get('/verify-email', validate({ query: verifyEmailSchema }), verifyEmail);
