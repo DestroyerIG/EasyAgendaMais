@@ -629,15 +629,15 @@ export const adminService = {
 
   /**
    * Exclusão definitiva: libera o e-mail para um cadastro novo. Cancela a assinatura no Asaas
-   * (se falhar, nada é apagado, para não seguir cobrando), apaga o negócio com tudo dele e, por
-   * último, as identidades no Supabase. O operador confirma digitando o e-mail do negócio.
+   * (se falhar, nada é apagado, para não seguir cobrando), apaga o negócio com tudo dele, inclusive
+   * os logins (moram na tabela users). O operador confirma digitando o e-mail do negócio.
    */
   async excluirDefinitivo(
     authUser: AuthUser | null,
     tenantId: string,
     body: TenantActionBody & { email?: string },
     req: Request
-  ): Promise<{ tenantId: string; identidadesNaoApagadas: number }> {
+  ): Promise<{ tenantId: string }> {
     ensureConfirmed(body.confirmation);
 
     const dados = await adminRepository.dadosParaExclusao(tenantId);
@@ -674,10 +674,6 @@ export const adminService = {
     const apagado = await adminRepository.excluirNegocioDefinitivo(tenantId, emails);
     if (!apagado) throw new NotFoundError('Negócio');
 
-    // O login mora na tabela users, que sai junto com o negócio: não há identidade em outro lugar.
-    // O campo continua na resposta porque a tela do admin ainda o lê.
-    const identidadesNaoApagadas = 0;
-
     // O negócio já não existe: a auditoria guarda o id e o e-mail nos detalhes, sem a chave estrangeira.
     await auditLogService.logAdminAction({
       req,
@@ -691,13 +687,12 @@ export const adminService = {
         usuarios: dados.usuarios.length,
         assinaturaCancelada,
         assinaturaInexistenteNoAsaas,
-        identidadesNaoApagadas,
         reason: body.reason || null,
       },
     });
 
-    logger.info({ tenantId, identidadesNaoApagadas }, 'Admin: negócio excluído definitivamente');
-    return { tenantId, identidadesNaoApagadas };
+    logger.info({ tenantId }, 'Admin: negócio excluído definitivamente');
+    return { tenantId };
   },
 
   async cancelSubscription(

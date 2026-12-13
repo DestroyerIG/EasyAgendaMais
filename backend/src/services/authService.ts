@@ -461,7 +461,7 @@ const reconcileSupabaseConfirmedUser = async ({
   email,
   supabaseUser,
   reason = 'unspecified',
-  authProvider = 'supabase',
+  authProvider = 'senha',
   manterProvedorExistente = false,
 }: {
   email: string;

@@ -42,7 +42,7 @@ const upsertManagedUser = async (
     role,
     supabaseUserId = null,
     emailVerified = true,
-    authProvider = 'supabase',
+    authProvider = 'senha',
   }: {
     businessId: string;
     email: string;
@@ -525,7 +525,7 @@ export const authRepository = {
       role,
       emailVerified = true,
       supabaseUserId = null,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       businessId: string;
       email: string;
@@ -577,7 +577,7 @@ export const authRepository = {
       cpfCnpj,
       desiredPlan,
       passwordHash,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       email: string;
       supabaseUserId: string | null;
@@ -947,7 +947,7 @@ export const authRepository = {
       userId,
       supabaseUserId,
       emailVerifiedAt,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       userId: string;
       supabaseUserId: string | null;
@@ -1041,7 +1041,7 @@ export const authRepository = {
     {
       userId,
       supabaseUserId,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       userId: string;
       supabaseUserId: string | null;
@@ -1087,7 +1087,7 @@ export const authRepository = {
       authProvider?: string;
     }
   ): Promise<Record<string, unknown> | null> {
-    return upsertManagedUser(null, { authProvider: 'supabase', ...payload, role: 'platform_admin' });
+    return upsertManagedUser(null, { authProvider: 'senha', ...payload, role: 'platform_admin' });
   },
 
   async upsertTenantAdminUser(
@@ -1101,7 +1101,7 @@ export const authRepository = {
       authProvider?: string;
     }
   ): Promise<Record<string, unknown> | null> {
-    return upsertManagedUser(null, { authProvider: 'supabase', ...payload, role: 'tenant_admin' });
+    return upsertManagedUser(null, { authProvider: 'senha', ...payload, role: 'tenant_admin' });
   },
 
   // -------------------------------------------------------------------------

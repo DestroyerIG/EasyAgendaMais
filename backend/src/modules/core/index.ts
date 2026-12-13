@@ -5,7 +5,6 @@ export * from '../../utils/date.js';
 export { default as logger } from '../../utils/logger.js';
 
 export * from '../../config/planPermissions.js';
-export * from '../../config/authProviderMode.js';
 export { prisma } from '../../config/prisma.js';
 
 export * from '../../middleware/auth.js';

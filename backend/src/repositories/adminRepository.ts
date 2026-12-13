@@ -88,22 +88,22 @@ export const adminRepository = {
     id: string;
     nome: string;
     email: string | null;
-    usuarios: Array<{ id: string; email: string; supabaseUserId: string | null }>;
+    usuarios: Array<{ id: string; email: string }>;
   } | null> {
     const negocio = await prisma.$queryRaw<Array<{ id: string; name: string; email: string | null }>>(
       Prisma.sql`SELECT id, name, email FROM businesses WHERE id = ${tenantId}::uuid`
     );
     if (!negocio[0]) return null;
 
-    const usuarios = await prisma.$queryRaw<Array<{ id: string; email: string; supabase_user_id: string | null }>>(
-      Prisma.sql`SELECT id, email, supabase_user_id FROM users WHERE business_id = ${tenantId}::uuid`
+    const usuarios = await prisma.$queryRaw<Array<{ id: string; email: string }>>(
+      Prisma.sql`SELECT id, email FROM users WHERE business_id = ${tenantId}::uuid`
     );
 
     return {
       id: negocio[0].id,
       nome: negocio[0].name,
       email: negocio[0].email,
-      usuarios: usuarios.map((u) => ({ id: u.id, email: u.email, supabaseUserId: u.supabase_user_id })),
+      usuarios: usuarios.map((u) => ({ id: u.id, email: u.email })),
     };
   },
 

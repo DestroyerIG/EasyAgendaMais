@@ -147,7 +147,7 @@ export const adminApi = {
     const response = await api.delete(`/admin/tenants/${tenantId}/definitivo`, {
       data: { ...actionPayload(reason), email },
     });
-    return response.data as { tenantId: string; identidadesNaoApagadas: number };
+    return response.data as { tenantId: string };
   },
 
   async softDeleteTenant(tenantId: string, reason?: string) {

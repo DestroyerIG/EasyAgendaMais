@@ -1,14 +1,11 @@
-import crypto from 'crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+// Cria ou atualiza os usuários do sistema (admin da plataforma e o tenant de teste) no login
+// próprio: senha com bcrypt direto em users.password_hash, e-mail já confirmado.
 import { prisma } from '../config/prisma.js';
 import { Prisma } from '@prisma/client';
 import { authRepository } from '../repositories/authRepository.js';
 import { refreshTokenRepository } from '../repositories/refreshTokenRepository.js';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
-
-const SUPABASE_PAGE_SIZE = 200;
-const SUPABASE_MAX_PAGES = 20;
-const PASSWORD_HASH_PLACEHOLDER_PREFIX = 'supabase:';
+import { hashSenha, conferirSenha } from '../modules/authProprio/senha.js';
 
 interface SeedBusiness {
   name: string;
@@ -24,12 +21,6 @@ interface SeedAccount {
   password: string;
   role: string;
   business: SeedBusiness;
-}
-
-interface SupabaseUserResult {
-  id: string;
-  email?: string;
-  user_metadata?: Record<string, unknown>;
 }
 
 interface BusinessRecord {
@@ -100,10 +91,6 @@ const ACCOUNTS: Record<string, SeedAccount> = {
 
 const normalizeEmail = (email: unknown): string => String(email || '').trim().toLowerCase();
 
-const generateSupabasePasswordHashPlaceholder = (): string => {
-  return `${PASSWORD_HASH_PLACEHOLDER_PREFIX}${crypto.randomBytes(64).toString('hex').slice(0, 51)}`;
-};
-
 const parseExecutionScope = (): string => {
   const onlyArg = process.argv.find((arg) => arg.startsWith('--only='));
 
@@ -122,131 +109,13 @@ const parseExecutionScope = (): string => {
   return onlyValue;
 };
 
-const resolveSupabaseAdminClient = (): SupabaseClient => {
-  // O seed redefine senhas e confirma emails via API administrativa: nunca contra produção por engano.
+// O seed redefine senhas e confirma e-mails: nunca contra produção por engano.
+const recusarEmProducao = (): void => {
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED_IN_PRODUCTION !== 'true') {
     throw new Error(
       'seed:system-users recusado com NODE_ENV=production. Defina ALLOW_SEED_IN_PRODUCTION=true apenas se for intencional.'
     );
   }
-
-  const supabaseUrl = String(process.env.SUPABASE_URL || '').trim();
-  const serviceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error(
-      'SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY sao obrigatorias para executar seed:system-users.'
-    );
-  }
-
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
-};
-
-const isSupabaseUserExistsError = (error: unknown): boolean => {
-  const errObj = error as Record<string, unknown>;
-  const normalizedMessage = String(errObj?.message || '').toLowerCase();
-  const normalizedCode = String(errObj?.code || errObj?.error_code || '').toLowerCase();
-
-  return (
-    normalizedCode === 'email_exists' ||
-    normalizedCode === 'user_already_exists' ||
-    normalizedMessage.includes('already registered') ||
-    normalizedMessage.includes('already been registered')
-  );
-};
-
-const findSupabaseUserByEmail = async (supabaseAdminClient: SupabaseClient, email: string): Promise<SupabaseUserResult | null> => {
-  const normalizedEmail = normalizeEmail(email);
-
-  for (let page = 1; page <= SUPABASE_MAX_PAGES; page += 1) {
-    const { data, error } = await supabaseAdminClient.auth.admin.listUsers({
-      page,
-      perPage: SUPABASE_PAGE_SIZE,
-    });
-
-    if (error) {
-      throw new Error(`Falha ao listar usuarios no Supabase Auth: ${error.message}`);
-    }
-
-    const users = Array.isArray(data?.users) ? data.users : [];
-    const found = users.find((item) => normalizeEmail(item.email) === normalizedEmail);
-
-    if (found) {
-      return found as SupabaseUserResult;
-    }
-
-    if (users.length < SUPABASE_PAGE_SIZE) {
-      break;
-    }
-  }
-
-  return null;
-};
-
-const ensureSupabaseIdentity = async (
-  supabaseAdminClient: SupabaseClient,
-  { email, password, role }: { email: string; password: string; role: string }
-): Promise<{ userId: string; email: string }> => {
-  const normalizedEmail = normalizeEmail(email);
-  const metadataPatch = {
-    source: 'easyagenda',
-    auth_provider: 'supabase',
-    role,
-    managed_by: 'seedSystemUsers',
-  };
-
-  let supabaseUser = await findSupabaseUserByEmail(supabaseAdminClient, normalizedEmail);
-
-  if (!supabaseUser) {
-    const { data, error } = await supabaseAdminClient.auth.admin.createUser({
-      email: normalizedEmail,
-      password,
-      email_confirm: true,
-      user_metadata: metadataPatch,
-    });
-
-    if (error && !isSupabaseUserExistsError(error)) {
-      throw new Error(`Falha ao criar usuario no Supabase Auth (${normalizedEmail}): ${error.message}`);
-    }
-
-    if ((data?.user as SupabaseUserResult | undefined)?.id) {
-      supabaseUser = data!.user as SupabaseUserResult;
-      console.log(`[supabase] usuario criado: ${normalizedEmail}`);
-    } else {
-      supabaseUser = await findSupabaseUserByEmail(supabaseAdminClient, normalizedEmail);
-    }
-  }
-
-  if (!supabaseUser?.id) {
-    throw new Error(`Nao foi possivel resolver usuario no Supabase Auth para ${normalizedEmail}`);
-  }
-
-  const { data: updatedData, error: updateError } = await supabaseAdminClient.auth.admin.updateUserById(
-    supabaseUser.id,
-    {
-      password,
-      email_confirm: true,
-      user_metadata: {
-        ...(supabaseUser.user_metadata || {}),
-        ...metadataPatch,
-      },
-    }
-  );
-
-  if (updateError) {
-    throw new Error(`Falha ao sincronizar usuario no Supabase Auth (${normalizedEmail}): ${updateError.message}`);
-  }
-
-  return {
-    userId: (updatedData?.user as SupabaseUserResult | undefined)?.id || supabaseUser.id,
-    email: normalizedEmail,
-  };
 };
 
 const findBusinessBySeedIdentity = async (
@@ -355,20 +224,16 @@ const ensureBusinessPremiumPlan = async (businessId: string): Promise<void> => {
 const ensureInternalUser = async ({
   account,
   businessId,
-  supabaseUserId,
 }: {
   account: SeedAccount;
   businessId: string;
-  supabaseUserId: string;
-}): Promise<InternalUserRecord & { passwordHash: string }> => {
-  const passwordHash = generateSupabasePasswordHashPlaceholder();
-
+}): Promise<InternalUserRecord> => {
   const payload = {
     businessId,
     email: normalizeEmail(account.email),
-    passwordHash,
-    supabaseUserId,
+    passwordHash: await hashSenha(account.password),
     emailVerified: true,
+    authProvider: 'senha',
   };
 
   const user = account.role === 'platform_admin'
@@ -379,35 +244,28 @@ const ensureInternalUser = async ({
     throw new Error(`Falha ao persistir usuario interno: ${account.email}`);
   }
 
+  // Senha nova: as sessões abertas com a senha antiga saem.
   await refreshTokenRepository.revokeUserRefreshTokens(user.id);
 
-  return {
-    ...user,
-    passwordHash,
-  };
+  return user;
 };
 
 const validateSyncedUser = async ({
-  email,
-  expectedRole,
-  expectedSupabaseUserId,
+  account,
   expectedBusinessId,
   shouldBePremium,
 }: {
-  email: string;
-  expectedRole: string;
-  expectedSupabaseUserId: string;
+  account: SeedAccount;
   expectedBusinessId: string;
   shouldBePremium: boolean;
 }): Promise<void> => {
+  const email = account.email;
   const result = await prisma.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
     SELECT u.id,
            u.email,
            u.role,
            u.blocked,
            u.email_verified,
-           u.auth_provider,
-           u.supabase_user_id,
            u.password_hash,
            b.id as business_id,
            b.plan,
@@ -425,7 +283,7 @@ const validateSyncedUser = async ({
     throw new Error(`Validacao falhou: usuario nao encontrado (${email})`);
   }
 
-  if (user.role !== expectedRole) {
+  if (user.role !== account.role) {
     throw new Error(`Validacao falhou: role invalida para ${email} (${user.role})`);
   }
 
@@ -437,14 +295,8 @@ const validateSyncedUser = async ({
     throw new Error(`Validacao falhou: email_verified false (${email})`);
   }
 
-  if (user.auth_provider !== 'supabase') {
-    throw new Error(`Validacao falhou: auth_provider invalido para ${email} (${user.auth_provider})`);
-  }
-
-  if (user.supabase_user_id !== expectedSupabaseUserId) {
-    throw new Error(
-      `Validacao falhou: supabase_user_id divergente para ${email} (${user.supabase_user_id})`
-    );
+  if (!(await conferirSenha(account.password, user.password_hash as string | null))) {
+    throw new Error(`Validacao falhou: a senha gravada nao confere para ${email}`);
   }
 
   if (user.business_id !== expectedBusinessId) {
@@ -453,10 +305,6 @@ const validateSyncedUser = async ({
 
   if (!user.business_active) {
     throw new Error(`Validacao falhou: business inativa para ${email}`);
-  }
-
-  if (!user.password_hash || String(user.password_hash).trim().length < 60) {
-    throw new Error(`Validacao falhou: password_hash invalido para ${email}`);
   }
 
   if (shouldBePremium) {
@@ -486,17 +334,11 @@ const run = async (): Promise<void> => {
 
   console.log(`Iniciando seed de usuarios do sistema (scope=${scope})...`);
 
-  const supabaseAdminClient = resolveSupabaseAdminClient();
-
   try {
+    recusarEmProducao();
+
     for (const account of accountsToRun) {
       console.log(`Processando conta: ${account.email}`);
-
-      const supabaseIdentity = await ensureSupabaseIdentity(supabaseAdminClient, {
-        email: account.email,
-        password: account.password,
-        role: account.role,
-      });
 
       const business = await ensureBusiness(account.business);
 
@@ -509,13 +351,10 @@ const run = async (): Promise<void> => {
       const internalUser = await ensureInternalUser({
         account,
         businessId: business.id,
-        supabaseUserId: supabaseIdentity.userId,
       });
 
       await validateSyncedUser({
-        email: account.email,
-        expectedRole: account.role,
-        expectedSupabaseUserId: supabaseIdentity.userId,
+        account,
         expectedBusinessId: business.id,
         shouldBePremium: true,
       });

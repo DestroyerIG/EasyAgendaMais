@@ -41,9 +41,9 @@ beforeEach(() => {
     nome: 'Barbearia',
     email: 'dono@negocio.com',
     usuarios: [
-      { id: 'a', email: 'dono@negocio.com', supabaseUserId: 'sb-a' },
-      { id: 'b', email: 'pro@negocio.com', supabaseUserId: 'sb-b' },
-      { id: 'c', email: 'antigo@negocio.com', supabaseUserId: null },
+      { id: 'a', email: 'dono@negocio.com' },
+      { id: 'b', email: 'pro@negocio.com' },
+      { id: 'c', email: 'antigo@negocio.com' },
     ],
   });
   adminRepo.excluirNegocioDefinitivo.mockResolvedValue(true);
@@ -56,7 +56,7 @@ describe('DELETE /admin/tenants/:id/definitivo', () => {
     const res = await request.delete(url).send(corpo);
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ tenantId: ID, identidadesNaoApagadas: 0 });
+    expect(res.body.data).toEqual({ tenantId: ID });
     expect(asaas.cancelSubscription).toHaveBeenCalledWith('sub_1');
     expect(adminRepo.excluirNegocioDefinitivo).toHaveBeenCalledWith(ID, [
       'dono@negocio.com', 'pro@negocio.com', 'antigo@negocio.com',

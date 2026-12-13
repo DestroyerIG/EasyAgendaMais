@@ -24,7 +24,6 @@
     "seed:test-users": "tsx src/scripts/seedSystemUsers.ts",
     "seed:auth-admin": "tsx src/scripts/seedSystemUsers.ts --only=platform-admin",
     "seed:system-users": "tsx src/scripts/seedSystemUsers.ts",
-    "migrate:legacy-auth": "tsx src/scripts/migrate-legacy-users-to-supabase.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage"
@@ -36,7 +35,6 @@
     "@opentelemetry/auto-instrumentations-node": "^0.74.0",
     "@opentelemetry/sdk-node": "^0.216.0",
     "@prisma/client": "^5.22.0",
-    "@supabase/supabase-js": "^2.102.1",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

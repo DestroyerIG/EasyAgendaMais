@@ -1,16 +1,16 @@
 # Deploy — EasyAgenda+
 
-Guia de produção. Stack: Node.js 20 + Express + Prisma + PostgreSQL (Supabase) + Vercel (frontend) + Render (backend). Atualizado em 11/11/2026. Produção: frontend em https://www.easyagendamais.com.br e API em `api.easyagendamais.com.br`.
+Guia de produção. Stack: Node.js 20 + Express + Prisma + PostgreSQL 17, tudo numa VPS com EasyPanel (backend, site e banco). O login (senha e Google) e as fotos são do próprio backend. Produção: site em https://www.easyagendamais.com.br e API em `api.easyagendamais.com.br`. A migração de Vercel + Render + Supabase para a VPS, com o passo a passo da virada, está em `docs/deploy-easypanel.md`.
 
-> **Regra de ouro:** a migração do banco vai **antes** do deploy do código que depende dela, e só com autorização do dono. Rode `npm run db:migrate:status` antes e depois.
+> **Regra de ouro:** a migração do banco vai **antes** do deploy do código que depende dela, e só com autorização do dono. Rode `npx prisma migrate status` antes e depois.
 
 ---
 
 ## Pré-requisitos
 
 - Node.js 20+
-- PostgreSQL 14+ (recomendado: Supabase)
-- Supabase Auth configurado
+- PostgreSQL 17 (serviço `db` no EasyPanel)
+- Volume para as fotos, montado em `/data/uploads` no backend e incluído no backup
 
 ---
 
@@ -19,18 +19,23 @@ Guia de produção. Stack: Node.js 20 + Express + Prisma + PostgreSQL (Supabase)
 ### Obrigatórias
 
 ```env
-DATABASE_URL=postgresql://user:password@host:5432/easyagenda?sslmode=require
-DIRECT_URL=postgresql://user:password@host:5432/easyagenda?sslmode=require
+DATABASE_URL=postgresql://<usuário>:<senha>@<host-interno-do-db>:5432/easyagenda
+DIRECT_URL=<o mesmo do DATABASE_URL>
 JWT_SECRET=chave_forte_32_chars_minimo
 NODE_ENV=production
 PORT=5000
-FRONTEND_URL=https://seu-frontend.vercel.app
-APP_URL=https://seu-frontend.vercel.app
-SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_ANON_KEY=<anon-key>
-SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-AUTH_SUPABASE_REDIRECT_TO=https://seu-frontend.vercel.app/auth/confirm
+FRONTEND_URL=https://www.easyagendamais.com.br
+APP_URL=https://www.easyagendamais.com.br
+BACKEND_URL=https://api.easyagendamais.com.br
+BFF_SHARED_SECRET=<32+ caracteres, o mesmo do site>
+UPLOAD_DIR=/data/uploads
+RESEND_API_KEY=<chave do Resend>
+RESEND_FROM=EasyAgenda+ <no-reply@easyagendamais.com.br>
 ```
+
+`BACKEND_URL` monta os links das fotos e é exigida em produção. O e-mail (Resend) manda a confirmação do cadastro e o "esqueci a senha": sem ele, ninguém novo consegue entrar. Login com Google: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, com `https://www.easyagendamais.com.br/api/auth/google/callback` cadastrada no Google Cloud (`docs/google-configuracao.md`).
+
+`BUSINESS_TIMEZONE` define o fuso usado pelo cron de lembretes. O servidor roda em UTC, mas os agendamentos gravam o relógio local do negócio; sem essa variável o alvo dos lembretes pode sair errado. Padrão: `America/Sao_Paulo`.
 
 ### Asaas (assinatura do sistema, cartão e Pix)
 
@@ -49,9 +54,9 @@ Opcionais. Sem as variáveis, "Recebimentos" não aparece e o sinal segue pela c
 ```env
 MERCADOPAGO_CLIENT_ID=<id-da-aplicacao>
 MERCADOPAGO_CLIENT_SECRET=<chave-secreta>
-MERCADOPAGO_REDIRECT_URI=https://sua-api.render.com/api/v1/recebimentos/mercadopago/callback
+MERCADOPAGO_REDIRECT_URI=https://api.easyagendamais.com.br/api/v1/recebimentos/mercadopago/callback
 RECEBIMENTOS_TOKEN_KEY=<32 bytes em base64>
-BACKEND_URL=https://sua-api.render.com
+BACKEND_URL=https://api.easyagendamais.com.br
 ```
 
 `RECEBIMENTOS_TOKEN_KEY` cifra os acessos dos negócios e não pode ser trocada depois. `BACKEND_URL` (sem barra final) é obrigatória para a InfinitePay, que avisa os pagamentos nele. Passo a passo em `docs/mercado-pago-configuracao.md` e `docs/infinitepay-configuracao.md`.
@@ -61,7 +66,7 @@ BACKEND_URL=https://sua-api.render.com
 ```env
 EVOLUTION_API_URL=https://sua-evolution.com
 EVOLUTION_API_KEY=<api-key>
-BACKEND_WEBHOOK_BASE_URL=https://sua-api.render.com/api/v1/whatsapp/webhook
+BACKEND_WEBHOOK_BASE_URL=https://api.easyagendamais.com.br/api/v1/whatsapp/webhook
 ```
 
 ### Push (notificações no navegador)
@@ -79,17 +84,17 @@ Gere uma vez com `npx web-push generate-vapid-keys` e não troque depois: trocar
 ```env
 GOOGLE_CLIENT_ID=<id-do-cliente>
 GOOGLE_CLIENT_SECRET=<chave-secreta>
-GOOGLE_AGENDA_REDIRECT_URI=https://sua-api.render.com/api/v1/google-agenda/callback
+GOOGLE_AGENDA_REDIRECT_URI=https://api.easyagendamais.com.br/api/v1/google-agenda/callback
 GOOGLE_TOKEN_KEY=<32 bytes em base64>
 ```
 
 `GOOGLE_TOKEN_KEY` cifra o acesso guardado. Não troque depois, porque trocar invalida as conexões. Passo a passo completo em `docs/google-configuracao.md`.
 
-### E-mail (convite da profissional)
+### E-mail (login, convite da profissional)
 
-Opcional: sem e-mail configurado, a dona copia o link do convite.
+Obrigatório: a confirmação do cadastro e o "esqueci a senha" saem por aqui. Sem e-mail, só o convite da profissional tem alternativa (a dona copia o link).
 
-No Render, use o Resend pela API (as portas SMTP de saída são bloqueadas):
+Use o Resend pela API (é ele que manda os e-mails do login):
 
 ```env
 RESEND_API_KEY=re_...
@@ -121,108 +126,58 @@ OTEL_ENABLED=false
 
 ---
 
-## Variáveis de Ambiente — Frontend (Vercel)
+## Variáveis de Ambiente — Frontend
+
+As `NEXT_PUBLIC_*` e o `BACKEND_ORIGIN` entram no bundle **durante o build**: mudar qualquer uma exige rebuild.
 
 ```env
-BACKEND_API_URL=https://sua-api.render.com/api/v1
-NEXT_PUBLIC_API_URL=https://sua-api.render.com/api/v1
-NEXT_PUBLIC_APP_URL=https://seu-frontend.vercel.app
-NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
-BACKEND_ORIGIN=https://sua-api.render.com
+BACKEND_API_URL=http://<host-interno-do-backend>:5000/api/v1
+NEXT_PUBLIC_API_URL=https://api.easyagendamais.com.br/api/v1
+NEXT_PUBLIC_APP_URL=https://www.easyagendamais.com.br
+BACKEND_ORIGIN=https://api.easyagendamais.com.br
+FRONTEND_URL=https://www.easyagendamais.com.br
+BFF_SHARED_SECRET=<o mesmo do backend>
 NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1
 NEXT_PUBLIC_SUPPORT_WHATSAPP=5583999999999
 NEXT_PUBLIC_WHATSAPP_CONTACT_URL=https://wa.me/55...
 ```
 
-`NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1` mostra "Continuar com Google" no login e no cadastro. `NEXT_PUBLIC_SUPPORT_WHATSAPP` (só dígitos, com DDI) mostra os botões do financeiro em Plano e cobrança.
-
-`DIRECT_URL` (backend) é a conexão que o Prisma Migrate usa (`directUrl` no `schema.prisma`): no Supabase, a conexão direta ou a do Session pooler (porta 5432), não a do Transaction pooler (porta 6543). `BACKEND_ORIGIN` (frontend) é a origem do backend liberada no `connect-src` do CSP em `next.config.js`; é opcional e, sem ela, vale `https://easybarber-backend.onrender.com`.
+`NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1` mostra "Continuar com Google" no login e no cadastro. `NEXT_PUBLIC_SUPPORT_WHATSAPP` (só dígitos, com DDI) mostra os botões do financeiro em Plano e cobrança. `NEXT_PUBLIC_APP_URL` é para onde o Google devolve quem entrou. `BACKEND_ORIGIN` é a origem do backend liberada no CSP (`connect-src` e `img-src`, para as fotos) em `next.config.js`.
 
 ---
 
-## Render (Backend)
+## EasyPanel (VPS)
 
-### Build & Start Commands
+Projeto `easyagenda`, três serviços:
 
-```
-Build Command:  npm install && npx prisma generate && npm run build
-Start Command:  npx prisma migrate deploy && npm start
-```
+| Serviço | Fonte | Porta | Observação |
+|---|---|---|---|
+| `db` | Postgres 17 (template) | 5432 | Sem porta pública |
+| `backend` | GitHub, Dockerfile em `backend/` | 5000 | **1 réplica** (o cron roda a cada minuto). Volume em `/data/uploads` |
+| `frontend` | GitHub, Dockerfile em `frontend/` | 3000 | Rebuild a cada mudança de `NEXT_PUBLIC_*` |
 
-### Ordem de execução no deploy
-
-```bash
-npm install                    # instala dependências
-npx prisma generate            # gera Prisma Client
-npm run build                  # tsc → dist/
-npx prisma migrate deploy      # aplica migrations pendentes (seguro, idempotente)
-npm start                      # node dist/server.js
-```
+A imagem do backend só sobe o servidor (`node dist/server.js`); ela traz o CLI do Prisma, o `psql` e o `pg_dump` para rodar pelo console do serviço.
 
 ### Migrações em produção
 
-O Start Command roda `prisma migrate deploy`, mas a regra do projeto é aplicar a migração **antes**, a partir da máquina local, com autorização do dono:
+Pelo console do serviço `backend`, **antes** do deploy do código que depende dela e com autorização do dono:
 
 ```bash
-cd backend
-npm run db:migrate:status      # confere o que está pendente
-npm run db:migrate:deploy      # aplica
-npm run db:migrate:status      # confere de novo
-```
-
-Use `DIRECT_URL` no pooler de sessão do Supabase (porta 5432). Se a conexão direta falhar, troque `:6543` por `:5432` no `DATABASE_URL` e tire a query string.
-
-### Banco novo (primeira vez)
-
-```bash
-# Na máquina local com DATABASE_URL apontando para produção:
-npm run db:sync                # detecta estado e aplica baseline ou migrate deploy
-```
-
-### Banco existente (migração de pg bruto para Prisma)
-
-```bash
-# Na máquina local:
-npm run db:sync                # detecta banco legado → aplica baseline sem executar SQL
+npx prisma migrate status      # confere o que está pendente
+npx prisma migrate deploy      # aplica
+npx prisma migrate status      # confere de novo
 ```
 
 ### Migrations futuras
 
 ```bash
-# Local (gera migration file):
+# Local (gera o arquivo da migração):
 npm run db:migrate -- --name descricao_da_mudanca
-
-# Produção (aplica automaticamente via Start Command acima):
-npx prisma migrate deploy
 ```
 
----
+### Backup
 
-## Vercel (Frontend)
-
-- Framework: Next.js
-- Build Command: `npm run build` (padrão)
-- Output Directory: `.next` (padrão)
-- Variáveis de ambiente: configurar no painel Vercel → Settings → Environment Variables
-
-Nenhuma mudança de configuração necessária pelo Prisma — o Prisma roda apenas no backend (Render).
-
----
-
-## Supabase
-
-- O Supabase fornece o **Auth** (senha e Google), o **Postgres** (via `DATABASE_URL` e `DIRECT_URL`) e o **Storage** (fotos das clientes em bucket privado, logo e galeria).
-- **Authentication › URL Configuration › Redirect URLs:** `https://<site>/auth/confirm`, `https://<site>/auth/callback` e `https://<site>/auth/redefinir-senha`.
-- **Authentication › Providers › Google:** ligado, com o ID e a chave do Google Cloud (`docs/google-configuracao.md`).
-
-### Connection String Supabase
-
-```
-postgresql://postgres.[project-ref]:[password]@aws-0-sa-east-1.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true
-```
-
-O Prisma requer `?pgbouncer=true&connection_limit=1` quando usa pgBouncer em modo transaction.
+Não há backup automático: `pg_dump` diário do `db` **e** cópia do volume `/data/uploads`, enviados para fora da VPS, com pelo menos 14 dias de retenção. Teste uma restauração por mês.
 
 ---
 
@@ -231,23 +186,23 @@ O Prisma requer `?pgbouncer=true&connection_limit=1` quando usa pgBouncer em mod
 ### Asaas
 
 ```
-POST https://sua-api.render.com/api/v1/billing/webhooks/asaas
+POST https://api.easyagendamais.com.br/api/v1/billing/webhooks/asaas
 ```
 Token: `ASAAS_WEBHOOK_TOKEN`
 
 ### Mercado Pago e InfinitePay (recebimentos)
 
 ```
-POST https://sua-api.render.com/api/v1/recebimentos/webhook/mercadopago
-POST https://sua-api.render.com/api/v1/recebimentos/webhook/infinitepay/:cobrancaId
-GET  https://sua-api.render.com/api/v1/recebimentos/mercadopago/callback   (retorno da autorização)
+POST https://api.easyagendamais.com.br/api/v1/recebimentos/webhook/mercadopago
+POST https://api.easyagendamais.com.br/api/v1/recebimentos/webhook/infinitepay/:cobrancaId
+GET  https://api.easyagendamais.com.br/api/v1/recebimentos/mercadopago/callback   (retorno da autorização)
 ```
 O webhook do Mercado Pago é configurado na aplicação dele; o da InfinitePay é montado sozinho em cada cobrança a partir de `BACKEND_URL`. O aviso só diz onde olhar: a prova do pagamento é a consulta ao gateway com o token do negócio, e uma rotina a cada minuto cobre os avisos perdidos.
 
 ### Evolution API (WhatsApp)
 
 ```
-POST https://sua-api.render.com/api/v1/whatsapp/webhook
+POST https://api.easyagendamais.com.br/api/v1/whatsapp/webhook
 ```
 
 Eventos recomendados: `MESSAGES_UPSERT`, `MESSAGES_UPDATE`, `CONNECTION_UPDATE` e `QRCODE_UPDATED`.
@@ -255,7 +210,7 @@ Eventos recomendados: `MESSAGES_UPSERT`, `MESSAGES_UPDATE`, `CONNECTION_UPDATE` 
 ### Google Agenda (OAuth)
 
 ```
-GET https://sua-api.render.com/api/v1/google-agenda/callback
+GET https://api.easyagendamais.com.br/api/v1/google-agenda/callback
 ```
 
 Cadastre essa URL nos URIs de redirecionamento do cliente OAuth no Google Cloud, igual a `GOOGLE_AGENDA_REDIRECT_URI`.
@@ -286,10 +241,10 @@ Evite `MESSAGES_SET` — payload pesado, bloqueado automaticamente.
 ## Smoke Test Pós-Deploy
 
 ```bash
-curl https://sua-api.render.com/health
+curl https://api.easyagendamais.com.br/health
 # Espera: {"status":"ok","db":"connected"}
 
-curl https://sua-api.render.com/api/v1/auth/me
+curl https://api.easyagendamais.com.br/api/v1/auth/me
 # Espera: 401 (sem token)
 ```
 
@@ -314,7 +269,7 @@ Validação manual:
 
 ## Rollback
 
-- **Aplicação**: redeploy da versão anterior no Render
+- **Aplicação**: redeploy do commit anterior no EasyPanel (Implantações)
 - **Banco**: `prisma migrate resolve --rolled-back <migration_name>` (não executa SQL — apenas desfaz o registro, e só aceita migration que falhou; para desfazer uma migration aplicada com sucesso, ver `docs/PUBLICACAO-FUNDACAO.md`)
 - **Schema**: restaure backup antes de reverter migration destrutiva
 
@@ -324,12 +279,13 @@ Validação manual:
 
 | Risco | Solução |
 |---|---|
-| `DATABASE_URL` sem `?sslmode=require` | Adicionar ao connection string |
-| `pgBouncer` sem `?pgbouncer=true` | Prisma falha em transaction mode |
-| `prisma generate` não rodou no build | Adicionar ao Build Command |
 | `prisma migrate deploy` em banco inconsistente | Rodar `db:sync` primeiro |
-| CORS sem `FRONTEND_URL` | Configurar env var no Render |
-| Supabase redirect diferente de `AUTH_SUPABASE_REDIRECT_TO` | Sincronizar URLs |
+| CORS sem `FRONTEND_URL` | Configurar a variável no backend |
+| Fotos somem depois de um deploy | Volume não montado em `/data/uploads` |
+| Links das fotos quebrados | `BACKEND_URL` ausente ou errada |
+| Cadastro novo sem e-mail de confirmação | `RESEND_API_KEY`/`RESEND_FROM` ausentes ou domínio sem SPF/DKIM |
+| Volta do Google cai em outro endereço | `NEXT_PUBLIC_APP_URL` errada no build do site |
+| Limites por IP tratando todos como um só | `BFF_SHARED_SECRET` diferente entre site e backend |
 | Webhook do Asaas recusado | Conferir `ASAAS_WEBHOOK_TOKEN` |
 | InfinitePay não confirma pagamentos | `BACKEND_URL` ausente ou errada no backend |
 | Troca da `RECEBIMENTOS_TOKEN_KEY` | Os negócios precisam reconectar os gateways: não troque |
