@@ -17,6 +17,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const upstream = await requestBackendAuth('register', {
+    cliente: request,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

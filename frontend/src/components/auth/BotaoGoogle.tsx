@@ -1,8 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { getSupabaseClient } from '@/lib/supabase/client';
-import { useToast } from '@/components/Toast';
 
 // Login com Google (fase 7). Some quando o provedor não está configurado (NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO).
 export const loginGoogleAtivo = () => process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO === '1';
@@ -19,20 +17,13 @@ function LogoGoogle() {
 }
 
 export function BotaoGoogle({ plano }: { plano?: string | null }) {
-  const { showToast } = useToast();
   const [indo, setIndo] = useState(false);
   if (!loginGoogleAtivo()) return null;
 
-  const entrar = async () => {
+  // O BFF do site guarda o fluxo (PKCE, state, nonce) num cookie e manda para o Google.
+  const entrar = () => {
     setIndo(true);
-    try {
-      const volta = `${window.location.origin}/auth/callback${plano ? `?plan=${encodeURIComponent(plano)}` : ''}`;
-      const { error } = await getSupabaseClient().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: volta } });
-      if (error) throw error;
-    } catch {
-      setIndo(false);
-      showToast('Não foi possível abrir o Google. Tente de novo.', 'error');
-    }
+    window.location.assign(`/api/auth/google${plano ? `?plano=${encodeURIComponent(plano)}` : ''}`);
   };
 
   return (

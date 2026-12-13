@@ -8,19 +8,17 @@ import { useToast } from '@/components/Toast';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { SAAS_PLANS, isPlanId, type PlanId } from '@/lib/plans';
-import { getSupabaseClient } from '@/lib/supabase/client';
 import { getApiErrorMessage } from '@/utils/handleApiError';
 import { trackCadastroConcluido } from '@/lib/metaPixel';
 import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/cpfCnpj';
-import { destinoAposConfirmar } from './AuthConfirmView';
-import { CHAVE_OAUTH_COMPLETAR, encerrarSessaoDoGoogle } from './OAuthCallbackView';
+import { destinoAposConfirmar } from './destinoAposConfirmar';
 
-// Conta nova pelo Google (fase 7): os dados do cadastro, sem e-mail (vem do Google) e sem senha.
+// Conta nova pelo Google: os dados do negócio, sem e-mail (vem do Google) e sem senha.
 export function CompletarCadastroView() {
   const router = useRouter();
   const { showToast } = useToast();
   const { refreshMe } = useAuth();
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [pronto, setPronto] = useState(false);
   const [email, setEmail] = useState('');
   const [form, setForm] = useState({ businessName: '', ownerName: '', whatsapp: '', cpfCnpj: '' });
   const [plano, setPlano] = useState<PlanId>('basico');
@@ -28,36 +26,31 @@ export function CompletarCadastroView() {
   const [enviando, setEnviando] = useState(false);
   const iniciou = useRef(false);
 
-  // Lê a sessão do Google uma vez só; o router não é dependência de verdade aqui.
+  // A identidade do Google fica num cookie httpOnly do BFF; aqui só lemos e-mail, nome e plano.
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
     (async () => {
-      const { data } = await getSupabaseClient().auth.getSession();
-      const token = data.session?.access_token ?? null;
-      if (!token) {
-        router.replace('/cadastro');
-        return;
-      }
-      setAccessToken(token);
       try {
-        const salvo = JSON.parse(sessionStorage.getItem(CHAVE_OAUTH_COMPLETAR) || '{}') as { email?: string; nome?: string };
-        setEmail(salvo.email ?? data.session?.user?.email ?? '');
-        if (salvo.nome) setForm((f) => ({ ...f, ownerName: salvo.nome as string }));
-      } catch {
-        setEmail(data.session?.user?.email ?? '');
+        const { data } = await api.get('/auth/google/cadastro');
+        const dados = data as { email?: string; nome?: string; plano?: string | null };
+        setEmail(dados.email ?? '');
+        if (dados.nome) setForm((f) => ({ ...f, ownerName: dados.nome as string }));
+        if (dados.plano && isPlanId(dados.plano)) setPlano(dados.plano);
+        setPronto(true);
+      } catch (erro) {
+        showToast(getApiErrorMessage(erro, 'O tempo para completar o cadastro acabou. Entre com o Google de novo.'), 'error');
+        router.replace('/cadastro');
       }
-      const daUrl = new URLSearchParams(window.location.search).get('plan');
-      if (daUrl && isPlanId(daUrl)) setPlano(daUrl);
     })();
-  }, [router]);
+  }, [router, showToast]);
 
   const mudar = (campo: keyof typeof form, valor: string) =>
     setForm((f) => ({ ...f, [campo]: campo === 'cpfCnpj' ? formatCpfCnpj(valor) : valor }));
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!accessToken) return;
+    if (!pronto) return;
     const cpfCnpj = normalizeCpfCnpjDigits(form.cpfCnpj);
     if (!cpfCnpj || !isValidCpfCnpj(cpfCnpj)) {
       setErroDoc('CPF/CNPJ inválido. Verifique os dados informados.');
@@ -66,13 +59,11 @@ export function CompletarCadastroView() {
     setErroDoc(null);
     setEnviando(true);
     try {
-      const { data } = await api.post('/auth/oauth/completar', {
-        accessToken, businessName: form.businessName, ownerName: form.ownerName,
+      const { data } = await api.post('/auth/google/completar', {
+        businessName: form.businessName, ownerName: form.ownerName,
         whatsapp: form.whatsapp, cpfCnpj, desiredPlan: plano,
       });
-      sessionStorage.removeItem(CHAVE_OAUTH_COMPLETAR);
       trackCadastroConcluido('google');
-      await encerrarSessaoDoGoogle();
       await refreshMe();
       router.replace(destinoAposConfirmar(data));
     } catch (erro) {
@@ -116,7 +107,7 @@ export function CompletarCadastroView() {
               {SAAS_PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
-          <Button type="submit" fullWidth size="lg" loading={enviando} disabled={!accessToken}>
+          <Button type="submit" fullWidth size="lg" loading={enviando} disabled={!pronto}>
             Criar conta
           </Button>
         </form>

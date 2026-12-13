@@ -23,6 +23,7 @@ import logger from './utils/logger.js';
 
 import { errorHandler } from './middleware/errorHandler.js';
 import { criarApiLimiterSkip } from './middleware/apiLimiterSkip.js';
+import { ipDoCliente } from './modules/authProprio/limites.js';
 
 import { requestIdMiddleware } from './modules/core/middleware/requestId.js';
 
@@ -68,6 +69,7 @@ import clientRoutes from './modules/clients/clients.routes.js';
 import crmRoutes from './modules/crm/crm.routes.js';
 import buscaRoutes from './modules/busca/busca.routes.js';
 import clientPhotoRoutes from './modules/clientPhotos/clientPhotos.routes.js';
+import arquivosRoutes from './modules/arquivos/arquivos.routes.js';
 import tagRoutes from './modules/tags/tags.routes.js';
 import waitlistRoutes from './modules/waitlist/waitlist.routes.js';
 
@@ -389,7 +391,8 @@ const apiLimiter = rateLimit({
       return `tenant:${user.businessId}`;
     }
 
-    return ipKeyGenerator(req.ip || 'unknown');
+    // Pelo BFF do site, o IP da pessoa vem no cabeçalho assinado (ver ipDoCliente).
+    return ipKeyGenerator(ipDoCliente(req));
   },
 
   skip: criarApiLimiterSkip(API_V1, webhookPaths),
@@ -403,6 +406,9 @@ const apiLimiter = rateLimit({
     },
   },
 });
+
+// Fotos (disco do servidor): antes do limitador global, porque uma vitrine carrega várias imagens.
+app.use(`${API_V1}/arquivos`, arquivosRoutes);
 
 app.use(API_V1, apiLimiter);
 

@@ -12,10 +12,6 @@ vi.mock('../modules/businessPublicPage/businessPublicPage.repository.js', () => 
   },
 }));
 
-vi.mock('../services/supabaseAuthService.js', () => ({
-  getSupabaseAdminClient: () => ({}),
-}));
-
 const settings = (over: Partial<PublicPageSettings> = {}): PublicPageSettings => ({
   slug: 'studio',
   pixKey: null,

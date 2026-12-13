@@ -42,7 +42,7 @@ const upsertManagedUser = async (
     role,
     supabaseUserId = null,
     emailVerified = true,
-    authProvider = 'supabase',
+    authProvider = 'senha',
   }: {
     businessId: string;
     email: string;
@@ -525,7 +525,7 @@ export const authRepository = {
       role,
       emailVerified = true,
       supabaseUserId = null,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       businessId: string;
       email: string;
@@ -577,6 +577,7 @@ export const authRepository = {
       cpfCnpj,
       desiredPlan,
       passwordHash,
+      authProvider = 'senha',
     }: {
       email: string;
       supabaseUserId: string | null;
@@ -586,6 +587,7 @@ export const authRepository = {
       cpfCnpj: string | null;
       desiredPlan: string;
       passwordHash: string;
+      authProvider?: string;
     }
   ): Promise<Record<string, unknown> | null> {
     const normalizedCpfCnpj = normalizeCpfCnpj(cpfCnpj);
@@ -600,7 +602,7 @@ export const authRepository = {
         VALUES (
           ${email}, ${uuidOrNull(supabaseUserId)}, ${businessName}, ${ownerName}, ${whatsapp},
           ${normalizedCpfCnpj}, ${desiredPlan},
-          ${passwordHash}, 'supabase', 'pending', NOW()
+          ${passwordHash}, ${authProvider}, 'pending', NOW()
         )
         ON CONFLICT (email) DO UPDATE SET
           supabase_user_id     = COALESCE(EXCLUDED.supabase_user_id, pending_registrations.supabase_user_id),
@@ -610,7 +612,7 @@ export const authRepository = {
           cpf_cnpj             = COALESCE(EXCLUDED.cpf_cnpj, pending_registrations.cpf_cnpj),
           desired_plan         = COALESCE(EXCLUDED.desired_plan, pending_registrations.desired_plan),
           password_hash        = EXCLUDED.password_hash,
-          auth_provider        = 'supabase',
+          auth_provider        = EXCLUDED.auth_provider,
           status               = 'pending',
           verification_sent_at = NOW(),
           confirmed_at         = NULL
@@ -945,12 +947,13 @@ export const authRepository = {
       userId,
       supabaseUserId,
       emailVerifiedAt,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       userId: string;
       supabaseUserId: string | null;
       emailVerifiedAt: string | null;
-      authProvider?: string;
+      /** null mantém o provedor atual. */
+      authProvider?: string | null;
     }
   ): Promise<Record<string, unknown> | null> {
     try {
@@ -959,7 +962,7 @@ export const authRepository = {
         SET email_verified                 = true,
             email_verified_at             = COALESCE(${timestampOrNull(emailVerifiedAt)}, NOW()),
             supabase_user_id              = COALESCE(${uuidOrNull(supabaseUserId)}, supabase_user_id),
-            auth_provider                 = ${authProvider},
+            auth_provider                 = COALESCE(${authProvider}, auth_provider),
             last_identity_sync_at         = NOW(),
             email_verification_token_hash = NULL,
             email_verification_expires_at = NULL,
@@ -1038,11 +1041,12 @@ export const authRepository = {
     {
       userId,
       supabaseUserId,
-      authProvider = 'supabase',
+      authProvider = 'senha',
     }: {
       userId: string;
       supabaseUserId: string | null;
-      authProvider?: string;
+      /** null mantém o provedor atual. */
+      authProvider?: string | null;
     }
   ): Promise<Record<string, unknown> | null> {
     try {
@@ -1080,9 +1084,10 @@ export const authRepository = {
       passwordHash: string;
       supabaseUserId?: string | null;
       emailVerified?: boolean;
+      authProvider?: string;
     }
   ): Promise<Record<string, unknown> | null> {
-    return upsertManagedUser(null, { ...payload, role: 'platform_admin', authProvider: 'supabase' });
+    return upsertManagedUser(null, { authProvider: 'senha', ...payload, role: 'platform_admin' });
   },
 
   async upsertTenantAdminUser(
@@ -1093,9 +1098,45 @@ export const authRepository = {
       passwordHash: string;
       supabaseUserId?: string | null;
       emailVerified?: boolean;
+      authProvider?: string;
     }
   ): Promise<Record<string, unknown> | null> {
-    return upsertManagedUser(null, { ...payload, role: 'tenant_admin', authProvider: 'supabase' });
+    return upsertManagedUser(null, { authProvider: 'senha', ...payload, role: 'tenant_admin' });
+  },
+
+  // -------------------------------------------------------------------------
+  // Login próprio
+  // -------------------------------------------------------------------------
+
+  /** Usuário ligado a esta conta Google (claim `sub`), ou null. */
+  async findUserByGoogleSub(googleSub: string): Promise<{ id: string; email: string; blocked: boolean } | null> {
+    return prisma.user.findUnique({
+      where: { googleSub },
+      select: { id: true, email: true, blocked: true },
+    });
+  },
+
+  /**
+   * Liga a conta Google ao usuário. Não troca uma ligação que já existe: devolve false se o
+   * usuário já está ligado a outra conta Google.
+   */
+  async vincularGoogleSub(userId: string, googleSub: string): Promise<boolean> {
+    const ligado = await prisma.user.updateMany({
+      where: { id: userId, OR: [{ googleSub: null }, { googleSub }] },
+      data: { googleSub },
+    });
+    return ligado.count === 1;
+  },
+
+  /** Grava a senha nova. Quem redefine pelo link prova que é dono do e-mail: fica confirmado. */
+  async definirSenha(userId: string, passwordHash: string): Promise<void> {
+    await prisma.$executeRaw(Prisma.sql`
+      UPDATE users
+      SET password_hash     = ${passwordHash},
+          email_verified    = true,
+          email_verified_at = COALESCE(email_verified_at, NOW())
+      WHERE id = ${userId}::uuid
+    `);
   },
 
   // -------------------------------------------------------------------------

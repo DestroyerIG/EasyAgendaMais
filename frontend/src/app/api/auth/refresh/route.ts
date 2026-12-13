@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
   }
 
   const upstream = await requestBackendAuth('refresh', {
+    cliente: request,
     method: 'POST',
     headers: {
       Cookie: buildRefreshCookieHeader(refreshToken),

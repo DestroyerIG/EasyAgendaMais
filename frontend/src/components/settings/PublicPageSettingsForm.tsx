@@ -18,10 +18,8 @@ const DEFAULT_BRAND_COLOR = '#FF7A00';
 
 type SlugStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 
-// Upload passa pelo backend (businessPublicPageApi.uploadImage), nunca direto do
-// navegador pro Supabase Storage: o cliente Supabase do navegador não tem sessão
-// autenticada própria (o login do app é por cookie/JWT nosso), então RLS sempre
-// rejeitaria o upload com "row-level security policy".
+// Upload passa pelo backend (businessPublicPageApi.uploadImage), que confere a imagem e
+// grava no disco do servidor.
 const uploadImage = (file: File): Promise<string> => businessPublicPageApi.uploadImage(file);
 
 export function PublicPageSettingsForm() {

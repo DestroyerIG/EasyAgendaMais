@@ -4,20 +4,18 @@ import { sendSuccess, sendCreated } from '../utils/response.js';
 import {
   registerSchema,
   loginSchema,
-  verifyEmailSchema,
-  verifyEmailSessionSchema,
   resendVerificationSchema,
-  oauthSessaoSchema,
-  oauthCompletarSchema,
+  confirmarEmailSchema,
+  esqueciSenhaSchema,
+  redefinirSenhaSchema,
 } from '../validators/schemas/index.js';
 
 export {
-  oauthSessaoSchema,
-  oauthCompletarSchema,
+  confirmarEmailSchema,
+  esqueciSenhaSchema,
+  redefinirSenhaSchema,
   registerSchema,
   loginSchema,
-  verifyEmailSchema,
-  verifyEmailSessionSchema,
   resendVerificationSchema,
 };
 
@@ -46,22 +44,6 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
   try {
     const data = await authService.login(res, req.body);
     sendSuccess(res, data);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const oauthSessao = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    sendSuccess(res, await authService.oauthSessao(res, req.body.accessToken as string));
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const oauthCompletar = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    sendSuccess(res, await authService.oauthCompletar(res, req.body));
   } catch (error) {
     next(error);
   }
@@ -96,36 +78,27 @@ export const me = async (req: Request, res: Response, next: NextFunction): Promi
   }
 };
 
-export const verifyEmail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const confirmarEmail = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const data = await authService.verifyEmail({
-      token: req.query['token'] as string | undefined,
-      tokenHash: req.query['tokenHash'] as string | undefined,
-      type: req.query['type'] as string | undefined,
-    });
-    sendSuccess(res, data);
+    sendSuccess(res, await authService.confirmarEmail(res, req.body.codigo as string));
   } catch (error) {
     next(error);
   }
 };
 
-export const verifyEmailSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const esqueciSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const data = await authService.verifyEmail({
-      accessToken: req.body.accessToken as string | undefined,
-    });
-    sendSuccess(res, data);
+    // Responde sem esperar o envio: o tempo da resposta não revela se a conta existe.
+    const { message } = authService.esqueciSenha(req.body.email as string);
+    sendSuccess(res, { message });
   } catch (error) {
     next(error);
   }
 };
 
-export const confirmSignup = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const redefinirSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const data = await authService.confirmSignup(res, {
-      accessToken: (req.body.accessToken as string | undefined) ?? '',
-    });
-    sendSuccess(res, data);
+    sendSuccess(res, await authService.redefinirSenha(req.body.codigo as string, req.body.senha as string));
   } catch (error) {
     next(error);
   }

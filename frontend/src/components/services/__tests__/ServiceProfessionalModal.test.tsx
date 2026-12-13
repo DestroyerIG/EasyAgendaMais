@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/Toast';
 import { ServiceProfessionalModal, type ProfessionalFormData } from '../ServiceProfessionalModal';
 
-vi.mock('@/lib/supabase/client', () => ({ getSupabaseClient: vi.fn() }));
 
 const usuario = vi.hoisted(() => ({ role: 'tenant_admin', plan: 'profissional' }));
 vi.mock('@/contexts/AuthContext', () => ({

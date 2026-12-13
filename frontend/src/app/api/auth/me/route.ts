@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
   }
 
   const upstream = await requestBackendAuth('me', {
+    cliente: request,
     method: 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,

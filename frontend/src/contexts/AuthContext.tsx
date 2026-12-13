@@ -14,7 +14,6 @@ import { contaApi, type EstadoConta } from '@/lib/conta';
 import { isPublicAuthPath } from '@/lib/publicRoutes';
 import type { PlanId } from '@/lib/plans';
 import type { User } from '@/types';
-import { resolveAuthConfirmRedirectUrl } from '@/lib/supabase/client';
 
 interface AuthContextType {
   user: User | null;
@@ -56,7 +55,7 @@ interface RegisterApiPayload {
   };
 }
 
-const resolvePostAuthRoute = (role: string | undefined, redirectTo?: string) => {
+export const resolvePostAuthRoute = (role: string | undefined, redirectTo?: string) => {
   if (role === 'platform_admin') {
     return '/admin';
   }
@@ -298,10 +297,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(true);
 
       try {
-        const response = await api.post('/auth/register', {
-          ...data,
-          emailRedirectTo: resolveAuthConfirmRedirectUrl(),
-        });
+        const response = await api.post('/auth/register', data);
         const payload = response.data as RegisterApiPayload;
 
         setUser(null);

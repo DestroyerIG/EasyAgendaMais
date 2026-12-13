@@ -16,7 +16,6 @@ import { motivoParaNaoEstenderTeste } from '../modules/admin/painel.rules.js';
 import { SalaoSobConsultaError, valorCombinadoDe } from '../config/valorPlano.js';
 import { asaasService } from '../integrations/asaas/service.js';
 import { professionalService } from './professionalService.js';
-import { supabaseAuthService } from './supabaseAuthService.js';
 import type { Request } from 'express';
 
 interface AuthUser {
@@ -630,15 +629,15 @@ export const adminService = {
 
   /**
    * Exclusão definitiva: libera o e-mail para um cadastro novo. Cancela a assinatura no Asaas
-   * (se falhar, nada é apagado, para não seguir cobrando), apaga o negócio com tudo dele e, por
-   * último, as identidades no Supabase. O operador confirma digitando o e-mail do negócio.
+   * (se falhar, nada é apagado, para não seguir cobrando), apaga o negócio com tudo dele, inclusive
+   * os logins (moram na tabela users). O operador confirma digitando o e-mail do negócio.
    */
   async excluirDefinitivo(
     authUser: AuthUser | null,
     tenantId: string,
     body: TenantActionBody & { email?: string },
     req: Request
-  ): Promise<{ tenantId: string; identidadesNaoApagadas: number }> {
+  ): Promise<{ tenantId: string }> {
     ensureConfirmed(body.confirmation);
 
     const dados = await adminRepository.dadosParaExclusao(tenantId);
@@ -675,17 +674,6 @@ export const adminService = {
     const apagado = await adminRepository.excluirNegocioDefinitivo(tenantId, emails);
     if (!apagado) throw new NotFoundError('Negócio');
 
-    let identidadesNaoApagadas = 0;
-    for (const usuario of dados.usuarios) {
-      if (!usuario.supabaseUserId) continue;
-      try {
-        await supabaseAuthService.deleteUserById(usuario.supabaseUserId);
-      } catch (error) {
-        identidadesNaoApagadas += 1;
-        logger.error({ err: error, tenantId, supabaseUserId: usuario.supabaseUserId }, 'Admin: identidade não apagada no Supabase');
-      }
-    }
-
     // O negócio já não existe: a auditoria guarda o id e o e-mail nos detalhes, sem a chave estrangeira.
     await auditLogService.logAdminAction({
       req,
@@ -699,13 +687,12 @@ export const adminService = {
         usuarios: dados.usuarios.length,
         assinaturaCancelada,
         assinaturaInexistenteNoAsaas,
-        identidadesNaoApagadas,
         reason: body.reason || null,
       },
     });
 
-    logger.info({ tenantId, identidadesNaoApagadas }, 'Admin: negócio excluído definitivamente');
-    return { tenantId, identidadesNaoApagadas };
+    logger.info({ tenantId }, 'Admin: negócio excluído definitivamente');
+    return { tenantId };
   },
 
   async cancelSubscription(

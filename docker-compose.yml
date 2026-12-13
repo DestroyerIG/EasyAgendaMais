@@ -1,16 +1,16 @@
 # Ambiente local completo: Postgres + migrações do Prisma + backend + frontend.
-# Não é o deploy de produção (Render + Vercel + Supabase, ver DEPLOY.md).
+# Não é o deploy de produção (VPS com EasyPanel, ver docs/deploy-easypanel.md).
 #
-# O login usa o Supabase Auth: preencha SUPABASE_URL, SUPABASE_ANON_KEY e
-# SUPABASE_SERVICE_ROLE_KEY num .env na raiz (ao lado deste arquivo) antes do
-# `docker compose up --build`. Nunca aponte o DATABASE_URL daqui para produção.
+# O login é do próprio backend (senha e, com GOOGLE_CLIENT_*, Google): nada de fora é preciso
+# para entrar. Segredos opcionais vão num .env na raiz (ao lado deste arquivo).
+# Nunca aponte o DATABASE_URL daqui para produção.
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Schemas, roles e funções do Supabase que as migrações referenciam.
+      # Schemas, roles e funções do Supabase que as migrações antigas ainda referenciam.
       - ./backend/prisma/local/supabase-stub.sql:/docker-entrypoint-initdb.d/01-supabase-stub.sql:ro
     environment:
       POSTGRES_DB: easyagenda
@@ -54,11 +54,10 @@ services:
       LOG_LEVEL: info
       FRONTEND_URL: http://localhost:3000
       APP_URL: http://localhost:3000
+      BACKEND_URL: http://localhost:5000
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-segredo-local-do-bff-troque-em-producao}
+      UPLOAD_DIR: /data/uploads
       BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-America/Sao_Paulo}
-      SUPABASE_URL: ${SUPABASE_URL:-}
-      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
-      AUTH_SUPABASE_REDIRECT_TO: ${AUTH_SUPABASE_REDIRECT_TO:-http://localhost:3000/auth/callback}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -75,6 +74,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_AGENDA_REDIRECT_URI: ${GOOGLE_AGENDA_REDIRECT_URI:-http://localhost:5000/api/v1/google-agenda/callback}
       GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}
+    volumes:
+      # Fotos (logo, galeria, clientes). Sem o volume, somem a cada rebuild.
+      - uploads:/data/uploads
     ports:
       - "5000:5000"
 
@@ -85,8 +87,6 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
         NEXT_PUBLIC_APP_URL: http://localhost:3000
-        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
         NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO: ${NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO:-}
         BACKEND_ORIGIN: http://localhost:5000
     restart: unless-stopped
@@ -97,8 +97,10 @@ services:
       BACKEND_API_URL: http://backend:5000/api/v1
       FRONTEND_URL: http://localhost:3000
       BACKEND_ORIGIN: http://localhost:5000
+      BFF_SHARED_SECRET: ${BFF_SHARED_SECRET:-segredo-local-do-bff-troque-em-producao}
     ports:
       - "3000:3000"
 
 volumes:
   pgdata:
+  uploads:

@@ -3,163 +3,70 @@
 import Link from 'next/link';
 import { useEffect, useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  getSupabaseClient,
-  getMissingSupabasePublicEnvVars,
-  isSupabaseClientConfigured,
-} from '@/lib/supabase/client';
+import api from '@/lib/api';
+import { getApiErrorCode, getApiErrorMessage } from '@/utils/handleApiError';
 import { Banner, Button, Card, Field, PasswordInput } from '@/components/ui';
 
 type Status = 'loading' | 'ready' | 'success' | 'error';
-const MIN_PASSWORD_LENGTH = 6;
-
-const readAuthParam = (searchParams: URLSearchParams, hashParams: URLSearchParams, key: string) => {
-  return searchParams.get(key) || hashParams.get(key);
-};
+const MIN_PASSWORD_LENGTH = 8;
+const LINK_INVALIDO = 'O link de redefinição é inválido ou expirou. Solicite um novo.';
 
 export function ResetPasswordView() {
   const router = useRouter();
 
   const [status, setStatus] = useState<Status>('loading');
   const [message, setMessage] = useState('Validando link de redefinição...');
+  const [erroForm, setErroForm] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // O código do e-mail sai da barra de endereço (histórico, prints) e fica só na memória da tela.
   useEffect(() => {
-    let active = true;
-
-    const prepareSession = async () => {
-      try {
-        if (!isSupabaseClientConfigured()) {
-          throw new Error(
-            `Configuração do Supabase ausente no frontend. Verifique ${getMissingSupabasePublicEnvVars().join(', ')}.`
-          );
-        }
-
-        const supabase = getSupabaseClient();
-        const currentUrl = new URL(window.location.href);
-        const searchParams = currentUrl.searchParams;
-
-        const hash = window.location.hash.startsWith('#')
-          ? window.location.hash.slice(1)
-          : window.location.hash;
-        const hashParams = new URLSearchParams(hash);
-
-        const accessToken = readAuthParam(searchParams, hashParams, 'access_token');
-        const refreshToken = readAuthParam(searchParams, hashParams, 'refresh_token');
-        const type = readAuthParam(searchParams, hashParams, 'type');
-        const authCode = readAuthParam(searchParams, hashParams, 'code');
-        const tokenHash = readAuthParam(searchParams, hashParams, 'token_hash');
-
-        if (type === 'recovery' && accessToken && refreshToken) {
-          const { error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-
-          if (error) {
-            throw error;
-          }
-        } else if (authCode) {
-          const { error } = await supabase.auth.exchangeCodeForSession(authCode);
-
-          if (error) {
-            throw error;
-          }
-        } else if (type === 'recovery' && tokenHash) {
-          const { error } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'recovery',
-          });
-
-          if (error) {
-            throw error;
-          }
-        } else {
-          throw new Error('Link inválido ou expirado.');
-        }
-
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-
-        if (!session) {
-          throw new Error('Sessão de recuperação não foi criada.');
-        }
-
-        const cleanUrl = new URL(window.location.origin + window.location.pathname);
-        window.history.replaceState({}, document.title, cleanUrl.toString());
-
-        if (!active) return;
-
-        setStatus('ready');
-        setMessage('Defina sua nova senha para concluir o processo.');
-      } catch (error) {
-        console.error('Erro ao preparar redefinição de senha:', error);
-
-        if (!active) return;
-
-        setStatus('error');
-        setMessage('O link de redefinição é inválido ou expirou. Solicite um novo.');
-      }
-    };
-
-    void prepareSession();
-
-    return () => {
-      active = false;
-    };
+    const lido = new URLSearchParams(window.location.search).get('codigo')?.trim() || null;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    if (!lido) {
+      setStatus('error');
+      setMessage(LINK_INVALIDO);
+      return;
+    }
+    setCodigo(lido);
+    setStatus('ready');
+    setMessage('Defina sua nova senha para concluir o processo.');
   }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!codigo) return;
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setStatus('error');
-      setMessage(`A nova senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+      setErroForm(`A nova senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
 
     if (password !== confirmPassword) {
-      setStatus('error');
-      setMessage('As senhas não coincidem.');
+      setErroForm('As senhas não coincidem.');
       return;
     }
 
+    setErroForm(null);
     setSubmitting(true);
-    setMessage('Atualizando sua senha...');
 
     try {
-      if (!isSupabaseClientConfigured()) {
-        throw new Error(
-          `Configuração do Supabase ausente no frontend. Verifique ${getMissingSupabasePublicEnvVars().join(', ')}.`
-        );
-      }
-
-      const supabase = getSupabaseClient();
-      const { error } = await supabase.auth.updateUser({
-        password,
-      });
-
-      if (error) {
-        throw error;
-      }
-
+      await api.post('/auth/redefinir-senha', { codigo, senha: password });
       setStatus('success');
       setMessage('Senha redefinida com sucesso. Redirecionando para o login...');
-      await supabase.auth.signOut();
-
       setTimeout(() => {
         router.replace('/login?reset=1');
       }, 1800);
     } catch (error) {
-      console.error('Erro ao redefinir senha:', error);
-      setStatus('error');
-      if (error instanceof Error && error.message.includes('Configuração do Supabase')) {
-        setMessage(error.message);
+      if (getApiErrorCode(error) === 'CODIGO_INVALIDO') {
+        setStatus('error');
+        setMessage(LINK_INVALIDO);
       } else {
-        setMessage('Não foi possível redefinir sua senha. Tente novamente.');
+        // Senha fraca e afins: o formulário continua na tela.
+        setErroForm(getApiErrorMessage(error, 'Não foi possível redefinir sua senha. Tente novamente.'));
       }
     } finally {
       setSubmitting(false);
@@ -201,6 +108,12 @@ export function ResetPasswordView() {
                 toggleLabel="senha"
               />
             </Field>
+
+            {erroForm ? (
+              <Banner tone="danger" variant="inline">
+                {erroForm}
+              </Banner>
+            ) : null}
 
             <Button type="submit" fullWidth loading={submitting}>
               {submitting ? 'Salvando...' : 'Salvar nova senha'}

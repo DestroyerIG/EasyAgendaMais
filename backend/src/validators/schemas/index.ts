@@ -5,12 +5,11 @@
 
 export {
 	registerSchema,
-	oauthSessaoSchema,
-	oauthCompletarSchema,
 	loginSchema,
-	verifyEmailSchema,
-	verifyEmailSessionSchema,
 	resendVerificationSchema,
+	confirmarEmailSchema,
+	esqueciSenhaSchema,
+	redefinirSenhaSchema,
 } from './authSchemas.js';
 export { createAppointmentSchema, updateAppointmentSchema, updateStatusSchema } from './appointmentSchemas.js';
 export { createClientSchema, updateClientSchema } from './clientSchemas.js';

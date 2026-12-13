@@ -1,5 +1,6 @@
 import { vi, describe, it, beforeEach, expect } from 'vitest';
 import express from 'express';
+import bcrypt from 'bcryptjs';
 
 vi.mock('../config/prisma.js', () => ({ prisma: {} }));
 
@@ -9,8 +10,6 @@ const repo = vi.hoisted(() => ({
   configuracao: vi.fn(), salvarConfiguracao: vi.fn(),
 }));
 vi.mock('../modules/equipe/equipe.repository.js', () => ({ equipeRepository: repo }));
-const supa = vi.hoisted(() => ({ createConfirmedUser: vi.fn() }));
-vi.mock('../services/supabaseAuthService.js', () => ({ supabaseAuthService: supa }));
 const auth = vi.hoisted(() => ({ abrirSessaoConfirmada: vi.fn(), senhaPlaceholder: vi.fn(() => 'hash'), isCommonPassword: vi.fn(() => false) }));
 vi.mock('../services/authService.js', () => ({ authService: auth }));
 const email = vi.hoisted(() => ({
@@ -160,22 +159,22 @@ describe('equipeService', () => {
     await expect(equipeService.verConvite(TOKEN)).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('aceitar cria o login confirmado e abre a sessão', async () => {
+  it('aceitar cria o login com a senha em bcrypt e abre a sessão', async () => {
     repo.conviteDoToken.mockResolvedValue(conviteDoToken({ expiraEm: new Date(Date.now() + dia) }));
     repo.usuarioDoEmail.mockResolvedValue(null);
-    supa.createConfirmedUser.mockResolvedValue({ userId: 'sup1' });
     repo.aceitar.mockResolvedValue(true);
     auth.abrirSessaoConfirmada.mockResolvedValue({ token: 't', refreshToken: 'r', user: { id: 'u9', role: 'professional' } });
     const r = await equipeService.aceitar({} as express.Response, TOKEN, 'Senha@123');
-    expect(supa.createConfirmedUser).toHaveBeenCalledWith('ana@x.com', 'Senha@123');
-    expect(repo.aceitar).toHaveBeenCalledWith(expect.objectContaining({ conviteId: 'cv1', professionalId: 'p1', supabaseUserId: 'sup1' }));
+    expect(repo.aceitar).toHaveBeenCalledWith(expect.objectContaining({ conviteId: 'cv1', professionalId: 'p1', email: 'ana@x.com' }));
+    const { passwordHash } = repo.aceitar.mock.calls[0][0] as { passwordHash: string };
+    expect(await bcrypt.compare('Senha@123', passwordHash)).toBe(true);
+    expect(auth.abrirSessaoConfirmada).toHaveBeenCalledWith(expect.anything(), { email: 'ana@x.com' });
     expect(r).toEqual({ token: 't', refreshToken: 'r', user: { id: 'u9', role: 'professional' } });
   });
 
   it('aceite concorrente perdeu a corrida: 410 e sem sessão', async () => {
     repo.conviteDoToken.mockResolvedValue(conviteDoToken({ expiraEm: new Date(Date.now() + dia) }));
     repo.usuarioDoEmail.mockResolvedValue(null);
-    supa.createConfirmedUser.mockResolvedValue({ userId: 'sup1' });
     repo.aceitar.mockResolvedValue(false);
     await expect(equipeService.aceitar({} as express.Response, TOKEN, 'Senha@123')).rejects.toMatchObject({ statusCode: 410 });
     expect(auth.abrirSessaoConfirmada).not.toHaveBeenCalled();
@@ -206,9 +205,9 @@ describe('rotas da equipe', () => {
     expect(repo.salvarConfiguracao).toHaveBeenCalledWith('b1', true);
   });
 
-  it('aceitar: senha fraca é 400 sem tocar no Supabase', async () => {
+  it('aceitar: senha fraca é 400 sem criar o login', async () => {
     const r = await request.post(`/api/v1/convites/${TOKEN}/aceitar`).send({ senha: '123' });
     expect(r.status).toBe(400);
-    expect(supa.createConfirmedUser).not.toHaveBeenCalled();
+    expect(repo.aceitar).not.toHaveBeenCalled();
   });
 });

@@ -28,18 +28,12 @@ describe('AcoesSuperAdmin: excluir definitivamente', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('exclui e volta para a lista', async () => {
-    del.mockResolvedValue({ data: { tenantId: 't1', identidadesNaoApagadas: 0 } });
+    del.mockResolvedValue({ data: { tenantId: 't1' } });
     await excluir();
     expect(del).toHaveBeenCalledWith('/admin/tenants/t1/definitivo', {
       data: expect.objectContaining({ confirmation: 'CONFIRM', email: 'dona@x.com' }),
     });
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('está livre'), 'success');
     expect(push).toHaveBeenCalledWith('/admin/negocios');
-  });
-
-  it('avisa quando algum login ficou no Supabase', async () => {
-    del.mockResolvedValue({ data: { tenantId: 't1', identidadesNaoApagadas: 1 } });
-    await excluir();
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('1 login(s) não saíram'), 'success');
   });
 });

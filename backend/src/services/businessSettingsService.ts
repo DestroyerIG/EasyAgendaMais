@@ -1,7 +1,6 @@
 import { businessSettingsRepository } from '../repositories/businessSettingsRepository.js';
-import bcrypt from 'bcryptjs';
 import { authRepository } from '../repositories/authRepository.js';
-import { supabaseAuthService } from './supabaseAuthService.js';
+import { conferirSenha, hashSenha } from '../modules/authProprio/senha.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { isValidCpfCnpj, normalizeDocumentDigits } from '../utils/cpfCnpj.js';
 import { normalizeWhatsAppInstanceName } from './whatsapp/whatsappInstanceService.js';
@@ -360,17 +359,8 @@ export const businessSettingsService = {
     }
 
     const client = await (authRepository as unknown as { getClient: () => Promise<unknown> }).getClient();
-    let supabaseEmailUpdated = false;
 
     try {
-      if (emailChanged && currentUser.supabaseUserId) {
-        currentStage.value = 'update_supabase_email';
-        await (supabaseAuthService as unknown as {
-          updateUserEmailById: (id: string, email: string) => Promise<void>;
-        }).updateUserEmailById(currentUser.supabaseUserId as string, normalizedPayload.email);
-        supabaseEmailUpdated = true;
-      }
-
       currentStage.value = 'begin_transaction';
       if (client && typeof (client as Record<string, unknown>).query === 'function') {
         await (client as { query: (sql: string) => Promise<unknown> }).query('BEGIN');
@@ -406,7 +396,6 @@ export const businessSettingsService = {
           authUser: summarizeUserForLog({ businessId, userId, role }),
           updatedProfile: summarizeAccountPayloadForLog(updatedProfile as Record<string, unknown>),
           emailChanged,
-          supabaseEmailUpdated,
         },
         'Dados cadastrais atualizados com sucesso'
       );
@@ -431,34 +420,6 @@ export const businessSettingsService = {
           },
           'Falha ao executar rollback da atualizacao cadastral'
         );
-      }
-
-      if (supabaseEmailUpdated && currentUser.supabaseUserId) {
-        try {
-          await (supabaseAuthService as unknown as {
-            updateUserEmailById: (id: string, email: string) => Promise<void>;
-          }).updateUserEmailById(currentUser.supabaseUserId as string, currentEmailNormalized);
-          logger.warn(
-            {
-              operation: 'updateAccountProfile',
-              stage: 'compensate_supabase_email',
-              authUser: summarizeUserForLog({ businessId, userId, role }),
-              restoredEmail: maskEmailForLog(currentEmailNormalized),
-            },
-            'E-mail do Supabase restaurado apos falha no banco local'
-          );
-        } catch (revertError) {
-          logger.error(
-            {
-              err: revertError,
-              operation: 'updateAccountProfile',
-              stage: 'compensate_supabase_email',
-              authUser: summarizeUserForLog({ businessId, userId, role }),
-              attemptedRestoreEmail: maskEmailForLog(currentEmailNormalized),
-            },
-            'Falha ao restaurar e-mail no Supabase apos erro local'
-          );
-        }
       }
 
       if (isEmailUniqueViolation(error)) {
@@ -508,39 +469,25 @@ export const businessSettingsService = {
       throw new NotFoundError('Conta');
     }
 
-    const authProvider = String(user.authProvider || '').trim().toLowerCase();
     const currentPassword = String(data.currentPassword || '');
     const newPassword = String(data.newPassword || '');
+    const hashAtual = (user.passwordHash as string | null) || null;
 
-    if (authProvider === 'supabase' || user.supabaseUserId) {
-      await (supabaseAuthService as unknown as {
-        signInWithPassword: (email: string, password: string) => Promise<void>;
-      }).signInWithPassword(user.email as string, currentPassword);
-    } else {
-      const isCurrentPasswordValid = await bcrypt.compare(currentPassword, (user.passwordHash as string) || '');
-
-      if (!isCurrentPasswordValid) {
-        throw new ValidationError('Senha atual incorreta', ['Confirme a senha atual para continuar.']);
-      }
+    // Conta só do Google não tem senha: a atual nunca confere (ela cria uma em "Esqueci minha senha").
+    if (!await conferirSenha(currentPassword, hashAtual)) {
+      throw new ValidationError('Senha atual incorreta', ['Confirme a senha atual para continuar.']);
     }
 
-    const currentMatchesNew = await bcrypt.compare(newPassword, (user.passwordHash as string) || '');
-    if (currentMatchesNew) {
+    if (await conferirSenha(newPassword, hashAtual)) {
       throw new ValidationError('Nova senha inválida', ['A nova senha deve ser diferente da senha atual.']);
     }
 
-    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const passwordHash = await hashSenha(newPassword);
     const client = await (authRepository as unknown as { getClient: () => Promise<unknown> }).getClient();
 
     try {
       if (client && typeof (client as Record<string, unknown>).query === 'function') {
         await (client as { query: (sql: string) => Promise<unknown> }).query('BEGIN');
-      }
-
-      if (user.supabaseUserId) {
-        await (supabaseAuthService as unknown as {
-          updateUserPasswordById: (id: string, password: string) => Promise<void>;
-        }).updateUserPasswordById(user.supabaseUserId as string, newPassword);
       }
 
       const updatedPassword = await businessSettingsRepository.updateUserPassword(

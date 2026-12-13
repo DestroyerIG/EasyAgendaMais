@@ -30,8 +30,9 @@ RUN npm prune --omit=dev && npm cache clean --force
 # Estágio 2: Produção
 FROM node:20-alpine AS runner
 
-# Prisma Client requer openssl no Alpine
-RUN apk add --no-cache openssl
+# Prisma Client requer openssl no Alpine. O cliente do Postgres (pg_dump, psql) roda a
+# migração do Supabase para a VPS pelo console do contêiner (prisma/migracao/).
+RUN apk add --no-cache openssl postgresql17-client
 
 WORKDIR /app
 
@@ -47,6 +48,13 @@ COPY --from=builder /app/dist ./dist
 # Configuração de segurança (usuário não-root)
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 appuser
+
+# Fotos (UPLOAD_DIR). A pasta já nasce do appuser: um volume novo montado aqui herda o dono,
+# e o backend consegue gravar sem rodar como root. O volume é montado no EasyPanel (Mounts),
+# nunca anônimo: um volume anônimo pode ser trocado num novo deploy e levar as fotos junto.
+ENV UPLOAD_DIR=/data/uploads
+RUN mkdir -p /data/uploads && chown -R appuser:appgroup /data/uploads
+
 USER appuser
 
 EXPOSE 5000

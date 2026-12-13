@@ -1,2 +1,2 @@
-// Compatibility wrapper: system users are now always synchronized through Supabase Auth.
+// Mesmo seed de seed:system-users (admin da plataforma e tenant de teste, com senha própria).
 import './seedSystemUsers.js';
