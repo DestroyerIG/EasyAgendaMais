@@ -64,7 +64,7 @@ Saem: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
 Tudo roda no **console do serviço `backend`** no EasyPanel: a imagem tem `pg_dump`, `psql`, o CLI do Prisma e o script das fotos. As conexões vão por variáveis de ambiente do serviço (nunca digitadas no comando, para não ficarem no histórico):
 
-- `ORIGEM_DB_URL`: Supabase cloud pelo **Session pooler** (Project Settings → Database → Connection string → Session pooler, porta 5432). A conexão direta do Supabase é só IPv6.
+- `ORIGEM_DB_URL`: Supabase cloud pelo **Session pooler** (Connect → Session pooler): `postgresql://postgres.<projeto>:<senha>@aws-1-us-east-1.pooler.supabase.com:5432/postgres`, **sem nada depois de `/postgres`**. No ensaio, dois formatos falharam: a conexão direta (`db.<projeto>.supabase.co`) é só IPv6 e dá ENETUNREACH no contêiner; o Transaction pooler (porta 6543, `?pgbouncer=true`) não serve para `pg_dump` e o `psql` recusa o parâmetro.
 - `DESTINO_DB_URL`: o mesmo valor do `DATABASE_URL`.
 - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`: do projeto no cloud, para baixar as fotos.
 
@@ -95,6 +95,8 @@ O que conferir em cada passo:
 - **5:** a simulação mostra quantas linhas mudam; depois de aplicar, nenhum aviso `AINDA no Supabase`.
 
 ## 4. Ensaio (repita até sair limpo)
+
+> **Ensaio de 2026-12-12** (projeto `easyagenda`, domínios `*.5zcoxx.easypanel.host`): todos os passos saíram limpos depois de duas correções no código, a do stub (`$`) e a migração `20261212130000_pending_registrations_colunas` (a tabela de produção não tinha `status`, e o cadastro novo quebraria). Resultado: contagens iguais; 4 usuários com senha, 3 só Google, 3 sem nenhum dos dois (contas já apagadas no Supabase, que hoje também não entram); 9 fotos; 5 links trocados.
 
 Com o banco copiado, usando domínios de teste (por exemplo `novo.easyagendamais.com.br` e `api-novo.easyagendamais.com.br`, ou os do sslip.io), e com `BACKEND_URL`, `FRONTEND_URL` e `NEXT_PUBLIC_APP_URL` apontando para eles.
 
