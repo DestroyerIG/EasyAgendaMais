@@ -121,8 +121,8 @@ Com o banco copiado, usando domínios de teste (por exemplo `novo.easyagendamais
 1. Avise os clientes antes: todo mundo precisa entrar de novo uma vez, e pode haver alguns minutos fora do ar.
 2. **Congele as escritas:** suspenda o backend no Render.
 3. Passos 1 a 5 da seção 3 num banco **limpo**. Contagens todas `ok`.
-4. Troque as URLs de ensaio pelas definitivas nas variáveis. Tire o `DISABLE_CRON` e recoloque `EVOLUTION_API_*`, `RESEND_API_KEY` e as chaves de pagamento. **Rebuild do frontend.**
-5. DNS: `www` e `api` → IP da VPS (TTL baixado para 300 s um dia antes). Espere o EasyPanel emitir o HTTPS.
+4. Troque as URLs de ensaio pelas definitivas nas variáveis. Tire o `DISABLE_CRON` e recoloque `EVOLUTION_API_*`, `RESEND_API_KEY` e as chaves de pagamento. **Rebuild do frontend.** O EasyPanel só refaz o build quando o commit muda: mudar só as variáveis e clicar em Implantar reaproveita a imagem antiga (o deploy leva 1 a 2 segundos). Para as `NEXT_PUBLIC_*` novas entrarem, mande um commit novo para a branch do serviço.
+5. DNS: `www` e `api` → IP da VPS (TTL baixado para 300 s um dia antes). Espere o EasyPanel emitir o HTTPS. Se os domínios foram cadastrados no EasyPanel antes de o DNS apontar para a VPS, o primeiro pedido ao Let's Encrypt falhou e o Traefik não tenta de novo sozinho (fica o certificado provisório "Easypanel"): remova e cadastre o domínio de novo, e o certificado sai em menos de um minuto.
 6. Lista da seção 4 de novo, agora nos domínios reais.
 7. Confira os painéis externos: como o domínio é o mesmo, os webhooks continuam valendo, mas veja se o Asaas e o Mercado Pago entregaram os avisos (o Asaas reenvia a fila pausada).
 8. Tire os domínios da Vercel e do Render. **Pause** o projeto do Supabase cloud (não apague).
