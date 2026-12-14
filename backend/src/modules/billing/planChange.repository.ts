@@ -82,6 +82,8 @@ export const planChangeRepository = {
         active: true,
         planoAgendado: { not: null },
         planoAgendadoEm: { lte: agora },
+        // Em cortesia o downgrade espera: vale depois que a cortesia acabar.
+        cortesiaId: null,
       },
       select: { id: true, plan: true, planoAgendado: true },
     });

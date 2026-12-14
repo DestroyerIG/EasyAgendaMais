@@ -297,7 +297,8 @@ export const subscriptionRepository = {
 
     const result = await prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       UPDATE businesses
-      SET plan = COALESCE(${plano}::text, plan),
+      -- Em cortesia o plano é o da cortesia: a cobrança do Asaas não o troca.
+      SET plan = CASE WHEN cortesia_id IS NULL THEN COALESCE(${plano}::text, plan) ELSE plan END,
           -- Downgrade agendado que acabou de valer (pela cobrança ou pela rotina) sai da fila.
           plano_agendado = CASE WHEN plano_agendado = COALESCE(${plano}::text, plan) THEN NULL ELSE plano_agendado END,
           plano_agendado_em = CASE WHEN plano_agendado = COALESCE(${plano}::text, plan) THEN NULL ELSE plano_agendado_em END,
@@ -366,6 +367,19 @@ export const subscriptionRepository = {
     return result[0] || null;
   },
 
+  /** Teste grátis vencido vira 'incomplete' (fora quem está em cortesia). */
+  async expirarTestesGratuitos(): Promise<number> {
+    return prisma.$executeRaw(Prisma.sql`
+      UPDATE businesses
+      SET subscription_status = 'incomplete'
+      WHERE subscription_status = 'trialing'
+        AND subscription_current_period_end < NOW()
+        -- Teste com cartão: quem segue é o Asaas (cobra no fim); só expira se ela cancelou.
+        AND (provider_subscription_id IS NULL OR subscription_cancel_at_period_end)
+        AND cortesia_id IS NULL
+    `);
+  },
+
   async expireOneTimeSubscriptions(_client: unknown = null): Promise<{ expiredCount: number; businessIds: string[] }> {
     const result = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       UPDATE businesses
@@ -381,6 +395,7 @@ export const subscriptionRepository = {
         AND subscription_status IN ('active', 'trialing', 'pending')
         AND COALESCE(current_period_end, subscription_current_period_end) IS NOT NULL
         AND COALESCE(current_period_end, subscription_current_period_end) <= NOW()
+        AND cortesia_id IS NULL
       RETURNING id
     `);
 

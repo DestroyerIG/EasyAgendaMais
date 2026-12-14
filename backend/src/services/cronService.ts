@@ -8,6 +8,7 @@ import { subscriptionRepository } from '../repositories/subscriptionRepository.j
 import { sendWhatsAppMessage } from './whatsapp/index.js';
 import { inboxCron } from '../modules/whatsappInbox/inbox.cron.js';
 import { planChangeService } from '../modules/billing/planChange.service.js';
+import { cortesiasService } from '../modules/cortesias/cortesias.service.js';
 import { filaEnvios } from '../modules/whatsappFila/fila.service.js';
 import { notificationsService } from '../modules/notifications/notifications.service.js';
 import { inboxRecorder } from '../modules/whatsappInbox/inbox.recorder.js';
@@ -336,19 +337,22 @@ export const startReminderCron = (): void => {
 
   cron.schedule('0 3 * * *', async () => {
     try {
-      const expired = await prisma.$executeRaw`
-        UPDATE businesses
-        SET subscription_status = 'incomplete'
-        WHERE subscription_status = 'trialing'
-          AND subscription_current_period_end < NOW()
-          -- Teste com cartão: quem segue é o Asaas (cobra no fim); só expira se ela cancelou.
-          AND (provider_subscription_id IS NULL OR subscription_cancel_at_period_end)
-      `;
+      const expired = await subscriptionRepository.expirarTestesGratuitos();
       if (expired > 0) {
         logger.info({ expiredCount: expired }, 'Trials gratuitos expirados');
       }
     } catch (error) {
       logger.error({ err: error }, 'Erro ao expirar trials gratuitos');
+    }
+  });
+
+  // Cortesias com prazo que terminaram voltam ao fluxo normal (plano anterior e cobrança).
+  cron.schedule('10 3 * * *', async () => {
+    try {
+      const vencidas = await cortesiasService.vencerExpiradas();
+      if (vencidas > 0) logger.info({ vencidas }, 'Cortesias vencidas');
+    } catch (error) {
+      logger.error({ err: error }, 'Erro ao vencer cortesias');
     }
   });
 

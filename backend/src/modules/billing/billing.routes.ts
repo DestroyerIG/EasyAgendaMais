@@ -4,6 +4,7 @@ import { authMiddleware } from '../../middleware/auth.js';
 import { requireRole, requireTenantRoles } from '../../middleware/rbac.js';
 import { requireFeature } from '../../middleware/subscriptionGuard.js';
 import { validate } from '../../middleware/validate.js';
+import { semCortesia } from '../cortesias/semCortesia.middleware.js';
 import { AppError, UnauthorizedError } from '../../utils/errors.js';
 import logger from '../../utils/logger.js';
 import {
@@ -116,6 +117,7 @@ router.post(
   authMiddleware,
   requireTenantRoles,
   requireFeature('billing'),
+  semCortesia,
   validate({ body: CreateCheckoutSessionSchema }),
   createCheckoutSession
 );
@@ -133,6 +135,7 @@ router.post(
   authMiddleware,
   requireTenantRoles,
   requireFeature('billing'),
+  semCortesia,
   validate({ body: BillingActionBodySchema }),
   cancelBillingSubscription
 );
@@ -142,6 +145,7 @@ router.post(
   authMiddleware,
   requireTenantRoles,
   requireFeature('billing'),
+  semCortesia,
   validate({ body: BillingActionBodySchema }),
   reactivateBillingSubscription
 );
@@ -166,8 +170,8 @@ const acao = [authMiddleware, requireRole(['tenant_admin']), requireFeature('bil
 
 router.get('/invoices', ...leitura, validate({ query: InvoicesQuerySchema }), getInvoices);
 router.get('/payment-method', ...leitura, getPaymentMethod);
-router.post('/change-plan/preview', ...acao, validate({ body: ChangePlanBodySchema }), previewPlanChange);
-router.post('/change-plan', ...acao, validate({ body: ChangePlanBodySchema }), changePlan);
+router.post('/change-plan/preview', ...acao, semCortesia, validate({ body: ChangePlanBodySchema }), previewPlanChange);
+router.post('/change-plan', ...acao, semCortesia, validate({ body: ChangePlanBodySchema }), changePlan);
 router.delete('/change-plan', ...acao, cancelPlanChange);
 
 export default router;
