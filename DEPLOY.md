@@ -139,7 +139,10 @@ BFF_SHARED_SECRET=<o mesmo do backend>
 NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1
 NEXT_PUBLIC_SUPPORT_WHATSAPP=5583999999999
 NEXT_PUBLIC_WHATSAPP_CONTACT_URL=https://wa.me/55...
+NEXT_PUBLIC_META_PIXEL_ID=2166081767603206
 ```
+
+`NEXT_PUBLIC_META_PIXEL_ID` é o pixel da Meta (conjunto de dados "EasyAgenda+ Site"). Ausente ou vazia, o build de produção usa esse mesmo ID; `off` desliga o pixel. Para conferir depois do deploy, procure o número do ID no JS do layout (`/_next/static/chunks/app/layout-*.js`): se ele não aparecer, o pixel saiu desligado. Ele só dispara nas páginas públicas e no cadastro, depois do aceite no aviso de cookies.
 
 `NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1` mostra "Continuar com Google" no login e no cadastro. `NEXT_PUBLIC_SUPPORT_WHATSAPP` (só dígitos, com DDI) mostra os botões do financeiro em Plano e cobrança. `NEXT_PUBLIC_APP_URL` é para onde o Google devolve quem entrou. `BACKEND_ORIGIN` é a origem do backend liberada no CSP (`connect-src` e `img-src`, para as fotos) em `next.config.js`.
 
@@ -293,6 +296,7 @@ Validação manual:
 | Links das fotos quebrados | `BACKEND_URL` ausente ou errada |
 | Cadastro novo sem e-mail de confirmação | `RESEND_API_KEY`/`RESEND_FROM` ausentes ou domínio sem SPF/DKIM |
 | Volta do Google cai em outro endereço | `NEXT_PUBLIC_APP_URL` errada no build do site |
+| Pixel da Meta sem eventos | ID ausente no JS do layout: conferir `NEXT_PUBLIC_META_PIXEL_ID` (não pode ser `off`) e fazer rebuild do site |
 | Limites por IP tratando todos como um só | `BFF_SHARED_SECRET` diferente entre site e backend |
 | Webhook do Asaas recusado | Conferir `ASAAS_WEBHOOK_TOKEN` |
 | InfinitePay não confirma pagamentos | `BACKEND_URL` ausente ou errada no backend |
