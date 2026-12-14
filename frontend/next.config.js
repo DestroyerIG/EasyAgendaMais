@@ -3,13 +3,17 @@ const path = require('path');
 const PRODUCTION_BACKEND_ORIGIN =
   process.env.BACKEND_ORIGIN || 'https://easybarber-backend.onrender.com';
 
-// Pixel da Meta (conjunto de dados "EasyAgenda+ Site"). Em produção vale este ID, a menos
-// que NEXT_PUBLIC_META_PIXEL_ID esteja definida (vazia = pixel desligado). Fora de produção
-// fica desligado, para o desenvolvimento local não mandar eventos ao pixel real.
-const META_PIXEL_ID = (
-  process.env.NEXT_PUBLIC_META_PIXEL_ID ??
-  (process.env.NODE_ENV === 'production' ? '2166081767603206' : '')
-).trim();
+// Pixel da Meta (conjunto de dados "EasyAgenda+ Site"). Em produção vale este ID quando
+// NEXT_PUBLIC_META_PIXEL_ID está ausente ou VAZIA: o Dockerfile repassa o build arg como ENV,
+// e sem o arg a variável chega vazia (foi assim que o pixel ficou desligado na migração para
+// o EasyPanel). Outro ID troca o pixel; "off" desliga. Fora de produção fica desligado, para
+// o desenvolvimento local não mandar eventos ao pixel real.
+const META_PIXEL_PADRAO = '2166081767603206';
+const pixelDaVariavel = (process.env.NEXT_PUBLIC_META_PIXEL_ID || '').trim();
+const META_PIXEL_ID =
+  pixelDaVariavel.toLowerCase() === 'off'
+    ? ''
+    : pixelDaVariavel || (process.env.NODE_ENV === 'production' ? META_PIXEL_PADRAO : '');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
