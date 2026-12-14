@@ -119,6 +119,7 @@ model Business {
   googleAgendaConexoes GoogleAgendaConexao[]
   depoimentos          Depoimento[]
   depoimentoPedido     DepoimentoPedido?
+  embaixadores         Embaixador[]
   conexaoRecebimento   ConexaoRecebimento?
   cobrancasSinal       CobrancaSinal[]
   @@map("businesses")
@@ -1355,4 +1356,37 @@ model CobrancaSinal {
   @@index([situacao, venceEm])
   @@index([businessId, situacao, venceEm])
   @@map("cobrancas_sinal")
+}
+
+// ─── Embaixadores ─────────────────────────────────────────────────────────────
+// Candidaturas ao programa de embaixadores. Índice único parcial do apelido
+// (status <> 'recusado') e CHECKs ficam só na migração SQL.
+model Embaixador {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId      String?   @map("business_id") @db.Uuid
+  nome            String    @db.VarChar(120)
+  whatsapp        String    @db.VarChar(20)
+  email           String    @db.VarChar(255)
+  cidade          String    @db.VarChar(80)
+  uf              String    @db.Char(2)
+  perfil          String    @db.VarChar(20)
+  segmento        String    @db.VarChar(30)
+  redeSocial      String?   @map("rede_social") @db.VarChar(120)
+  seguidores      Int?
+  planoDivulgacao String    @map("plano_divulgacao") @db.Text
+  jaUsa           Boolean   @default(false) @map("ja_usa")
+  apelido         String    @db.VarChar(30)
+  aceitouTermosEm DateTime  @map("aceitou_termos_em") @db.Timestamptz(6)
+  status          String    @default("pendente") @db.VarChar(20)
+  motivoRecusa    String?   @map("motivo_recusa") @db.Text
+  decididoEm      DateTime? @map("decidido_em") @db.Timestamptz(6)
+  decididoPor     String?   @map("decidido_por") @db.Uuid
+  criadoEm        DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm    DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz(6)
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([status, criadoEm(sort: Desc)])
+  @@index([businessId])
+  @@map("embaixadores")
 }
