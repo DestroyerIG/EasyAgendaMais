@@ -25,6 +25,15 @@ describe('Política de Privacidade', () => {
     expect(screen.getByRole('link', { name: 'Política de Cookies' })).toHaveAttribute('href', '/cookies');
   });
 
+  it('explica os dados das candidaturas ao programa de embaixadores', () => {
+    const { container } = render(<PrivacidadePage />);
+    const texto = container.textContent ?? '';
+    expect(texto).toContain('Programa de embaixadores');
+    expect(texto).toMatch(/WhatsApp/);
+    expect(texto).toMatch(/exclusão/i);
+    expect(texto).toMatch(/finalidade/i);
+  });
+
   it('fica no tema claro', () => {
     const { container } = render(<PrivacidadePage />);
     expect(container.querySelector('.dark')).toBeNull();

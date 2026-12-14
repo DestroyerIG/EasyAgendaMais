@@ -8,7 +8,7 @@ export const metadata = {
   description: 'Como o EasyAgenda+ coleta, usa e protege os seus dados pessoais, em conformidade com a LGPD.',
 };
 
-const LAST_UPDATE = '16 de novembro de 2026';
+const LAST_UPDATE = '14 de dezembro de 2026';
 
 const sections = [
   {
@@ -78,13 +78,21 @@ const sections = [
     ],
   },
   {
-    title: '10. Alterações desta política',
+    title: '10. Programa de embaixadores',
+    paragraphs: [
+      'Quem se candidata ao Programa de embaixadores informa nome, WhatsApp, e-mail, cidade, perfil profissional, segmento, rede social, número aproximado de seguidores, como pretende divulgar o EasyAgenda+ e o apelido desejado. Se a candidatura for feita pelo painel, ela também fica ligada ao negócio da conta.',
+      'A finalidade é analisar a candidatura, entrar em contato pelo WhatsApp ou e-mail sobre o resultado e, para quem for aprovado, administrar a participação no programa. A base legal é o procedimento preliminar de um contrato pedido por você (art. 7º, V, da LGPD). Esses dados não são vendidos nem usados para publicidade de terceiros.',
+      'Os dados ficam guardados enquanto a candidatura estiver em análise e durante a participação no programa. Candidaturas recusadas ou encerradas são mantidas para evitar reenvios repetidos e para registro das decisões, e você pode pedir a exclusão a qualquer momento pelo contato indicado abaixo.',
+    ],
+  },
+  {
+    title: '11. Alterações desta política',
     paragraphs: [
       'Esta Política de Privacidade pode ser atualizada periodicamente. A versão vigente estará sempre disponível nesta página, com a data da última atualização.',
     ],
   },
   {
-    title: '11. Contato',
+    title: '12. Contato',
     paragraphs: [
       'Para dúvidas, solicitações ou exercício de direitos relativos aos seus dados pessoais, entre em contato pelo e-mail contato@easyconnectcg.com.br.',
     ],

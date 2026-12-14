@@ -141,7 +141,7 @@ export default function EmbaixadoresPage() {
             <ul className="mt-8 flex flex-col gap-3">
               {regras.map((r) => (
                 <li key={r} className="flex items-start gap-2 text-sm text-muted">
-                  <Icon name="gavel" size={18} className="mt-0.5 shrink-0 text-muted" />
+                  <Icon name="verified_user" size={18} className="mt-0.5 shrink-0 text-muted" />
                   {r}
                 </li>
               ))}

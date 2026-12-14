@@ -84,11 +84,19 @@ export const embaixadoresService = {
         'APELIDO_INVALIDO',
       );
     }
-    if (await repo.temPendente(input.email, input.whatsapp)) {
+    const existente = await repo.ativaDe(input.email, input.whatsapp);
+    if (existente === 'pendente') {
       throw new AppError(
         'Já existe uma candidatura em análise com esse e-mail ou WhatsApp.',
         409,
         'CANDIDATURA_PENDENTE',
+      );
+    }
+    if (existente) {
+      throw new AppError(
+        'Esse e-mail ou WhatsApp já participa do programa de embaixadores. Fale com o suporte se precisar de ajuda.',
+        409,
+        'JA_PARTICIPA',
       );
     }
     if (await repo.apelidoReservado(apelido)) throw apelidoEmUso();
@@ -122,8 +130,8 @@ export const embaixadoresService = {
     return { apelido, disponivel: !(await repo.apelidoReservado(apelido)) };
   },
 
-  minha(businessId: string): Promise<MinhaCandidatura | null> {
-    return repo.daEmpresa(businessId);
+  minha(businessId: string, email: string): Promise<MinhaCandidatura | null> {
+    return repo.daEmpresa(businessId, email.trim().toLowerCase());
   },
 
   async listar(aba: Aba): Promise<EmbaixadorAdmin[]> {

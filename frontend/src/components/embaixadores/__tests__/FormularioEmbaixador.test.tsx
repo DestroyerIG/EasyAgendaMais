@@ -46,6 +46,13 @@ describe('FormularioEmbaixador', () => {
     expect(api.candidatar).not.toHaveBeenCalled();
   });
 
+  it('as regras do programa abrem em nova aba', () => {
+    render(<FormularioEmbaixador modo="dono" />);
+    const link = screen.getByRole('link', { name: /regras do programa/i });
+    expect(link).toHaveAttribute('href', '/embaixadores#regras');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
   it('avisa quando o apelido está em uso', async () => {
     api.apelidoDisponivel.mockResolvedValue({ apelido: 'ana', disponivel: false });
     render(<FormularioEmbaixador modo="publico" />);

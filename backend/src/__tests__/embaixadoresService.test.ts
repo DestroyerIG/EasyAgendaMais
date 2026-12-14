@@ -63,15 +63,26 @@ describe('candidatar', () => {
   });
 
   it('pendente com o mesmo e-mail ou WhatsApp vira 409', async () => {
-    respostas.push(["status = 'pendente'", [{ id: ID }]]);
+    respostas.push(['AND (email', [{ status: 'pendente' }]]);
     await expect(embaixadoresService.candidatar(base, null)).rejects.toMatchObject({
       statusCode: 409,
       code: 'CANDIDATURA_PENDENTE',
     });
   });
 
+  it('quem já participa (aprovado, pausado, encerrado) não se candidata de novo', async () => {
+    for (const status of ['aprovado', 'pausado', 'encerrado']) {
+      respostas = [['AND (email', [{ status }]]];
+      await expect(embaixadoresService.candidatar(base, null)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'JA_PARTICIPA',
+      });
+    }
+    expect(prismaMock.$executeRaw).not.toHaveBeenCalled();
+  });
+
   it('apelido já reservado vira 409', async () => {
-    respostas.push(["status <> 'recusado'", [{ id: ID }]]);
+    respostas.push(['WHERE apelido', [{ id: ID }]]);
     await expect(embaixadoresService.candidatar(base, null)).rejects.toMatchObject({ code: 'APELIDO_EM_USO' });
   });
 
@@ -92,6 +103,15 @@ describe('apelidoDisponivel', () => {
   });
   it('apelido inválido não está disponível', async () => {
     expect(await embaixadoresService.apelidoDisponivel('a')).toEqual({ apelido: 'a', disponivel: false });
+  });
+});
+
+describe('minha', () => {
+  it('acha a candidatura pelo negócio ou pelo e-mail da dona', async () => {
+    respostas.push(['OR lower(email)', [{ status: 'aprovado', apelido: 'bia' }]]);
+    expect(await embaixadoresService.minha('biz-1', 'Bia@Ex.com')).toEqual({ status: 'aprovado', apelido: 'bia' });
+    const chamada = prismaMock.$queryRaw.mock.calls[0] as unknown[];
+    expect(chamada.slice(1)).toEqual(['biz-1', 'bia@ex.com']);
   });
 });
 

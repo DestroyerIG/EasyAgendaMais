@@ -217,7 +217,9 @@ export function FormularioEmbaixador({ modo, valoresIniciais, onEnviado }: Formu
       <label htmlFor="emb-termos" className="flex items-start gap-2 text-sm text-ink">
         <input id="emb-termos" type="checkbox" checked={termos} onChange={(e) => setTermos(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand" />
         <span>
-          Li e aceito as regras do programa de embaixadores e a{' '}
+          Li e aceito as{' '}
+          <Link href="/embaixadores#regras" target="_blank" className="text-brand-text hover:underline">regras do programa</Link>{' '}
+          de embaixadores e a{' '}
           <Link href="/privacidade" target="_blank" className="text-brand-text hover:underline">Política de Privacidade</Link>.
         </span>
       </label>

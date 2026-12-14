@@ -42,12 +42,13 @@ export interface AdminLinha {
 }
 
 export const embaixadoresRepository = {
-  async temPendente(email: string, whatsapp: string): Promise<boolean> {
-    const r = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM embaixadores
-      WHERE status = 'pendente' AND (email = ${email} OR whatsapp = ${whatsapp})
-      LIMIT 1`;
-    return r.length > 0;
+  /** Candidatura não recusada da mesma pessoa (e-mail ou WhatsApp): pendente ou já participante. */
+  async ativaDe(email: string, whatsapp: string): Promise<StatusEmbaixador | null> {
+    const r = await prisma.$queryRaw<{ status: StatusEmbaixador }[]>`
+      SELECT status FROM embaixadores
+      WHERE status <> 'recusado' AND (email = ${email} OR whatsapp = ${whatsapp})
+      ORDER BY criado_em DESC LIMIT 1`;
+    return r[0]?.status ?? null;
   },
 
   async apelidoReservado(apelido: string): Promise<boolean> {
@@ -74,9 +75,11 @@ export const embaixadoresRepository = {
     return r[0]?.id ?? null;
   },
 
-  async daEmpresa(businessId: string): Promise<{ status: StatusEmbaixador; apelido: string } | null> {
+  /** Do negócio, ou com o e-mail da dona (quem se candidatou pela página pública antes). */
+  async daEmpresa(businessId: string, email: string): Promise<{ status: StatusEmbaixador; apelido: string } | null> {
     const r = await prisma.$queryRaw<{ status: StatusEmbaixador; apelido: string }[]>`
-      SELECT status, apelido FROM embaixadores WHERE business_id = ${businessId}::uuid
+      SELECT status, apelido FROM embaixadores
+      WHERE business_id = ${businessId}::uuid OR lower(email) = ${email}
       ORDER BY criado_em DESC LIMIT 1`;
     return r[0] ?? null;
   },
