@@ -47,6 +47,9 @@ model Business {
   planoAgendado                String?   @map("plano_agendado") @db.VarChar(50)
   planoAgendadoEm              DateTime? @map("plano_agendado_em")
 
+  // Cortesia ativa (programa de embaixadores): acesso grátis por cima da assinatura.
+  cortesiaId                   String?   @unique @map("cortesia_id") @db.Uuid
+
   // Metadata
   metadata                     Json      @default("{}")
   instagramHandle              String?   @map("instagram_handle") @db.VarChar(255)
@@ -120,6 +123,8 @@ model Business {
   depoimentos          Depoimento[]
   depoimentoPedido     DepoimentoPedido?
   embaixadores         Embaixador[]
+  cortesias            Cortesia[]    @relation("CortesiasDoNegocio")
+  cortesiaAtiva        Cortesia?     @relation("CortesiaAtiva", fields: [cortesiaId], references: [id], onDelete: SetNull)
   conexaoRecebimento   ConexaoRecebimento?
   cobrancasSinal       CobrancaSinal[]
   @@map("businesses")
@@ -1384,9 +1389,42 @@ model Embaixador {
   criadoEm        DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm    DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz(6)
 
-  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  business  Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  cortesias Cortesia[]
 
   @@index([status, criadoEm(sort: Desc)])
   @@index([businessId])
   @@map("embaixadores")
+}
+
+// ─── Cortesias ────────────────────────────────────────────────────────────────
+// Cortesia de plano com prazo (programa de embaixadores, etapa 2). Índice único parcial
+// (uma ativa por negócio) e CHECKs ficam só na migração SQL.
+model Cortesia {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId               String    @map("business_id") @db.Uuid
+  embaixadorId             String?   @map("embaixador_id") @db.Uuid
+  plano                    String    @db.VarChar(50)
+  inicio                   DateTime  @db.Timestamptz(6)
+  fim                      DateTime? @db.Timestamptz(6)
+  motivo                   String    @db.Text
+  planoAnterior            String    @map("plano_anterior") @db.VarChar(50)
+  statusAssinaturaAnterior String    @map("status_assinatura_anterior") @db.VarChar(50)
+  cobrancaAdiada           Boolean   @default(false) @map("cobranca_adiada")
+  assinaturaCancelada      Boolean   @default(false) @map("assinatura_cancelada")
+  situacao                 String    @default("ativa") @db.VarChar(20)
+  concedidaEm              DateTime  @default(now()) @map("concedida_em") @db.Timestamptz(6)
+  concedidaPor             String?   @map("concedida_por") @db.Uuid
+  encerradaEm              DateTime? @map("encerrada_em") @db.Timestamptz(6)
+  encerradaPor             String?   @map("encerrada_por") @db.Uuid
+  criadoEm                 DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm             DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz(6)
+
+  business      Business    @relation("CortesiasDoNegocio", fields: [businessId], references: [id], onDelete: Cascade)
+  embaixador    Embaixador? @relation(fields: [embaixadorId], references: [id], onDelete: SetNull)
+  negocioAtivo  Business?   @relation("CortesiaAtiva")
+
+  @@index([businessId, inicio(sort: Desc)])
+  @@index([situacao, fim])
+  @@map("cortesias")
 }
