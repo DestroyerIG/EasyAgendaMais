@@ -1,0 +1,172 @@
+import { AppError, ValidationError } from '../../utils/errors.js';
+import logger from '../../utils/logger.js';
+import { auditLogService } from '../../services/auditLogService.js';
+import { embaixadoresRepository as repo } from './embaixadores.repository.js';
+import type { AdminLinha } from './embaixadores.repository.js';
+import {
+  apelidoValido,
+  linkWhatsapp,
+  normalizarApelido,
+  proximoStatus,
+  textoAvisoWhatsapp,
+} from './embaixadores.rules.js';
+import type {
+  Aba,
+  AcaoAdmin,
+  CandidaturaInput,
+  EmbaixadorAdmin,
+  MinhaCandidatura,
+  StatusEmbaixador,
+} from './embaixadores.types.js';
+
+export const MOTIVO_MIN = 5;
+
+type RequisicaoAuditavel = Parameters<typeof auditLogService.logAdminAction>[0]['req'];
+export interface UsuarioAdmin {
+  userId: string;
+  businessId?: string | null;
+}
+
+const apelidoEmUso = () => new AppError('Esse apelido já está em uso. Escolha outro.', 409, 'APELIDO_EM_USO');
+
+/** Prisma embrulha o erro do Postgres em $executeRaw (P2010 + meta.code). */
+function violouUnico(e: unknown): boolean {
+  const err = e as { code?: string; meta?: { code?: string } } | null;
+  return err?.code === '23505' || err?.meta?.code === '23505';
+}
+
+const STATUS_DA_ABA: Record<Aba, StatusEmbaixador[]> = {
+  pendentes: ['pendente'],
+  aprovados: ['aprovado', 'pausado', 'encerrado'],
+  recusados: ['recusado'],
+};
+
+function aviso(l: AdminLinha): string | null {
+  if (l.status !== 'aprovado' && l.status !== 'recusado') return null;
+  return linkWhatsapp(l.whatsapp, textoAvisoWhatsapp({ nome: l.nome, status: l.status, motivo: l.motivo_recusa }));
+}
+
+const paraAdmin = (l: AdminLinha): EmbaixadorAdmin => ({
+  id: l.id,
+  negocio: l.negocio,
+  negocioId: l.business_id,
+  nome: l.nome,
+  whatsapp: l.whatsapp,
+  email: l.email,
+  cidade: l.cidade,
+  uf: l.uf,
+  perfil: l.perfil,
+  segmento: l.segmento,
+  redeSocial: l.rede_social,
+  seguidores: l.seguidores === null ? null : Number(l.seguidores),
+  planoDivulgacao: l.plano_divulgacao,
+  jaUsa: l.ja_usa,
+  apelido: l.apelido,
+  status: l.status,
+  motivoRecusa: l.motivo_recusa,
+  decididoEm: l.decidido_em ? l.decidido_em.toISOString() : null,
+  criadoEm: l.criado_em.toISOString(),
+  avisoWhatsapp: aviso(l),
+});
+
+export const embaixadoresService = {
+  async candidatar(
+    input: CandidaturaInput,
+    businessId: string | null,
+  ): Promise<{ id: string | null } | { ignorado: true }> {
+    if (input.site && input.site.trim() !== '') return { ignorado: true };
+
+    const apelido = normalizarApelido(input.apelido);
+    if (!apelidoValido(apelido)) {
+      throw new AppError(
+        'Apelido inválido: use de 3 a 30 letras, números ou hífens.',
+        400,
+        'APELIDO_INVALIDO',
+      );
+    }
+    if (await repo.temPendente(input.email, input.whatsapp)) {
+      throw new AppError(
+        'Já existe uma candidatura em análise com esse e-mail ou WhatsApp.',
+        409,
+        'CANDIDATURA_PENDENTE',
+      );
+    }
+    if (await repo.apelidoReservado(apelido)) throw apelidoEmUso();
+
+    try {
+      await repo.inserir({
+        businessId,
+        nome: input.nome,
+        whatsapp: input.whatsapp,
+        email: input.email,
+        cidade: input.cidade,
+        uf: input.uf,
+        perfil: input.perfil,
+        segmento: input.segmento,
+        redeSocial: input.redeSocial ?? null,
+        seguidores: input.seguidores ?? null,
+        planoDivulgacao: input.planoDivulgacao,
+        jaUsa: input.jaUsa,
+        apelido,
+      });
+    } catch (e) {
+      if (violouUnico(e)) throw apelidoEmUso();
+      throw e;
+    }
+    return { id: await repo.idInserido(input.email, apelido) };
+  },
+
+  async apelidoDisponivel(bruto: string): Promise<{ apelido: string; disponivel: boolean }> {
+    const apelido = normalizarApelido(bruto);
+    if (!apelidoValido(apelido)) return { apelido, disponivel: false };
+    return { apelido, disponivel: !(await repo.apelidoReservado(apelido)) };
+  },
+
+  minha(businessId: string): Promise<MinhaCandidatura | null> {
+    return repo.daEmpresa(businessId);
+  },
+
+  async listar(aba: Aba): Promise<EmbaixadorAdmin[]> {
+    return (await repo.listar(STATUS_DA_ABA[aba])).map(paraAdmin);
+  },
+
+  async decidir(
+    id: string,
+    acao: AcaoAdmin,
+    admin: UsuarioAdmin,
+    motivo?: string,
+    req: RequisicaoAuditavel = null,
+  ): Promise<void> {
+    const atual = await repo.statusDe(id);
+    if (!atual) throw new AppError('Candidatura não encontrada', 404, 'NOT_FOUND');
+
+    const para = proximoStatus(atual.status, acao);
+    if (!para) {
+      throw new AppError(`Não é possível ${acao} uma candidatura com status ${atual.status}.`, 409, 'TRANSICAO_INVALIDA');
+    }
+    const motivoLimpo = motivo?.trim() ?? '';
+    if (acao === 'recusar' && motivoLimpo.length < MOTIVO_MIN) {
+      throw new ValidationError(`Informe o motivo da recusa (mínimo de ${MOTIVO_MIN} caracteres).`);
+    }
+
+    const mudou = await repo.mudarStatus(id, atual.status, para, admin.userId, acao === 'recusar' ? motivoLimpo : null);
+    if (!mudou) {
+      throw new AppError('A candidatura mudou enquanto você decidia. Recarregue a lista.', 409, 'TRANSICAO_INVALIDA');
+    }
+
+    try {
+      await auditLogService.logAdminAction({
+        req,
+        actionType: `EMBAIXADOR_${acao.toUpperCase()}`,
+        actorUserId: admin.userId,
+        actorBusinessId: admin.businessId ?? null,
+        targetBusinessId: atual.business_id,
+        resourceType: 'embaixador',
+        resourceId: id,
+        details: acao === 'recusar' ? { motivo: motivoLimpo } : null,
+      });
+    } catch (err) {
+      logger.error({ err, acao, resourceId: id }, 'Falha ao registrar auditoria de embaixador');
+    }
+  },
+};

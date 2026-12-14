@@ -1,0 +1,117 @@
+import { prisma } from '../../config/prisma.js';
+import type { StatusEmbaixador } from './embaixadores.types.js';
+
+// SQL cru, no molde de depoimentos. atualizado_em não tem gatilho: todo UPDATE grava.
+
+export interface NovaCandidatura {
+  businessId: string | null;
+  nome: string;
+  whatsapp: string;
+  email: string;
+  cidade: string;
+  uf: string;
+  perfil: string;
+  segmento: string;
+  redeSocial: string | null;
+  seguidores: number | null;
+  planoDivulgacao: string;
+  jaUsa: boolean;
+  apelido: string;
+}
+
+export interface AdminLinha {
+  id: string;
+  business_id: string | null;
+  negocio: string | null;
+  nome: string;
+  whatsapp: string;
+  email: string;
+  cidade: string;
+  uf: string;
+  perfil: string;
+  segmento: string;
+  rede_social: string | null;
+  seguidores: number | bigint | null;
+  plano_divulgacao: string;
+  ja_usa: boolean;
+  apelido: string;
+  status: StatusEmbaixador;
+  motivo_recusa: string | null;
+  decidido_em: Date | null;
+  criado_em: Date;
+}
+
+export const embaixadoresRepository = {
+  async temPendente(email: string, whatsapp: string): Promise<boolean> {
+    const r = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM embaixadores
+      WHERE status = 'pendente' AND (email = ${email} OR whatsapp = ${whatsapp})
+      LIMIT 1`;
+    return r.length > 0;
+  },
+
+  async apelidoReservado(apelido: string): Promise<boolean> {
+    const r = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM embaixadores WHERE apelido = ${apelido} AND status <> 'recusado' LIMIT 1`;
+    return r.length > 0;
+  },
+
+  async inserir(c: NovaCandidatura): Promise<void> {
+    await prisma.$executeRaw`
+      INSERT INTO embaixadores
+        (business_id, nome, whatsapp, email, cidade, uf, perfil, segmento, rede_social, seguidores,
+         plano_divulgacao, ja_usa, apelido, aceitou_termos_em)
+      VALUES
+        (${c.businessId}::uuid, ${c.nome}, ${c.whatsapp}, ${c.email}, ${c.cidade}, ${c.uf}, ${c.perfil},
+         ${c.segmento}, ${c.redeSocial}, ${c.seguidores}::int, ${c.planoDivulgacao}, ${c.jaUsa},
+         ${c.apelido}, now())`;
+  },
+
+  async idInserido(email: string, apelido: string): Promise<string | null> {
+    const r = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM embaixadores WHERE email = ${email} AND apelido = ${apelido}
+      ORDER BY criado_em DESC LIMIT 1`;
+    return r[0]?.id ?? null;
+  },
+
+  async daEmpresa(businessId: string): Promise<{ status: StatusEmbaixador; apelido: string } | null> {
+    const r = await prisma.$queryRaw<{ status: StatusEmbaixador; apelido: string }[]>`
+      SELECT status, apelido FROM embaixadores WHERE business_id = ${businessId}::uuid
+      ORDER BY criado_em DESC LIMIT 1`;
+    return r[0] ?? null;
+  },
+
+  async statusDe(id: string): Promise<{ status: StatusEmbaixador; business_id: string | null } | null> {
+    const r = await prisma.$queryRaw<{ status: StatusEmbaixador; business_id: string | null }[]>`
+      SELECT status, business_id FROM embaixadores WHERE id = ${id}::uuid`;
+    return r[0] ?? null;
+  },
+
+  /** Só muda se o status ainda for o lido: duas decisões ao mesmo tempo não se sobrepõem. */
+  async mudarStatus(
+    id: string,
+    de: StatusEmbaixador,
+    para: StatusEmbaixador,
+    adminId: string,
+    motivo: string | null,
+  ): Promise<boolean> {
+    const n = await prisma.$executeRaw`
+      UPDATE embaixadores
+      SET status = ${para}, decidido_em = now(), decidido_por = ${adminId}::uuid,
+          motivo_recusa = ${motivo}, atualizado_em = now()
+      WHERE id = ${id}::uuid AND status = ${de}`;
+    return n > 0;
+  },
+
+  listar(status: StatusEmbaixador[]): Promise<AdminLinha[]> {
+    return prisma.$queryRaw<AdminLinha[]>`
+      SELECT e.id, e.business_id, b.name AS negocio, e.nome, e.whatsapp, e.email, e.cidade, e.uf,
+             e.perfil, e.segmento, e.rede_social, e.seguidores, e.plano_divulgacao, e.ja_usa, e.apelido,
+             e.status, e.motivo_recusa, e.decidido_em, e.criado_em
+      FROM embaixadores e
+      LEFT JOIN businesses b ON b.id = e.business_id
+      WHERE e.status = ANY(${status})
+      ORDER BY e.criado_em DESC
+      LIMIT 500`;
+  },
+};
