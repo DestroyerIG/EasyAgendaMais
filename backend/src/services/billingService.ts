@@ -14,6 +14,7 @@ import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
 import { asaasMapper, type AsaasWebhookPayment } from '../integrations/asaas/mapper.js';
 import { couponService } from './couponService.js';
+import { fimDaCortesia } from '../modules/cortesias/cortesias.rules.js';
 import { billingProviderFactory } from './billing/billingProviderFactory.js';
 import { asaasBillingProvider as asaasProvider } from './billing/providers/asaasBillingProvider.js';
 import {
@@ -992,6 +993,35 @@ export const billingService = {
     seguinte.setMonth(seguinte.getMonth() + 1);
     await asaasService.atualizarAssinatura(String(context.provider_subscription_id), {
       nextDueDate: ymd(seguinte),
+      updatePendingPayments: false,
+    });
+    return true;
+  },
+
+  /**
+   * Cortesia (programa de embaixadores): leva a cobrança da assinatura recorrente do Asaas, cartão ou Pix,
+   * para `novaData`. Com cobrança em aberto, ela vence em `novaData` e a seguinte um mês depois; sem,
+   * a próxima cobrança é gerada em `novaData`. Devolve false quando não há assinatura a mover.
+   */
+  async moverCobrancaRecorrente(businessId: string, novaData: Date): Promise<boolean> {
+    const context = (await subscriptionRepository.getBusinessBillingContext(businessId)) as BusinessBillingContext | null;
+    if (
+      !context ||
+      context.provider !== 'asaas' ||
+      !context.provider_subscription_id ||
+      context.subscription_cancel_at_period_end ||
+      normalizeInternalSubscriptionStatus(context.subscription_status) === 'canceled'
+    ) {
+      return false;
+    }
+    const ymd = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    const pendente = await subscriptionRepository.cobrancaPendente(businessId);
+    if (pendente) {
+      await asaasService.atualizarCobranca(pendente, { dueDate: ymd(novaData) });
+    }
+    const proxima = pendente ? (fimDaCortesia(novaData, 1) as Date) : novaData;
+    await asaasService.atualizarAssinatura(String(context.provider_subscription_id), {
+      nextDueDate: ymd(proxima),
       updatePendingPayments: false,
     });
     return true;
