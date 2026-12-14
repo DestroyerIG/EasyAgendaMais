@@ -83,6 +83,7 @@ const ROTULO_STATUS: Record<StatusAdmin, string> = {
   teste_encerrado: 'Teste encerrado',
   bloqueado_admin: 'Bloqueado pelo admin',
   cancelado: 'Cancelado',
+  cortesia: 'Cortesia',
 };
 const ROTULO_PLANO: Record<string, string> = { basico: 'Solo', profissional: 'Equipe', premium: 'Salão' };
 const ROTULO_SEGMENTO: Record<string, string> = {

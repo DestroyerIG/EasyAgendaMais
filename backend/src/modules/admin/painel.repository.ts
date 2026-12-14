@@ -89,6 +89,7 @@ function paraLinha(r: LinhaCrua): LinhaNegocio {
     ultimoAgendamentoEm: data(r.ultimo_agendamento_em),
     primeiroPagamentoEm: data(r.primeiro_pagamento_em),
     pagouMesAnterior: bool(r.pagou_mes_anterior),
+    emCortesia: bool(r.em_cortesia),
     valorPago: r.ultimo_valor_pago === null || r.ultimo_valor_pago === undefined ? null : Number(r.ultimo_valor_pago),
   };
 }
@@ -119,6 +120,7 @@ async function consultar(id?: string): Promise<LinhaNegocio[]> {
              )
            END AS fim_do_periodo,
            b.provider, b.payment_method, b.metadata,
+           (b.cortesia_id IS NOT NULL) AS em_cortesia,
            (b.payment_method = 'card' AND b.provider_subscription_id IS NOT NULL
              AND NOT COALESCE(b.subscription_cancel_at_period_end, false)) AS cartao_cadastrado,
            b.created_at AT TIME ZONE 'UTC' AS created_at,

@@ -35,7 +35,11 @@ export const subscriptionRepository = {
              created_at,
              inadimplente_desde,
              (last_payment_date IS NOT NULL
-               OR EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.business_id = businesses.id AND bp.paid_at IS NOT NULL)) AS ja_pagou
+               OR EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.business_id = businesses.id AND bp.paid_at IS NOT NULL)) AS ja_pagou,
+             cortesia_id,
+             (SELECT c.situacao FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_situacao,
+             (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim,
+             (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano
       FROM businesses
       WHERE id = ${businessId}::uuid AND active = true
     `);

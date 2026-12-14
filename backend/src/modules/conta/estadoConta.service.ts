@@ -2,6 +2,10 @@ import { subscriptionRepository } from '../../repositories/subscriptionRepositor
 import { normalizeInternalSubscriptionStatus } from '../../services/billing/statusMapper.js';
 import type { BusinessBillingContext } from '../../types/domain.js';
 import { calcularEstadoConta, type EstadoConta } from './estadoConta.rules.js';
+import { cortesiaVigente } from '../cortesias/cortesias.rules.js';
+import type { SituacaoCortesia } from '../cortesias/cortesias.types.js';
+
+const MS_DIA = 86_400_000;
 
 const CACHE_MS = 60_000;
 
@@ -13,6 +17,16 @@ const paraData = (valor: unknown): Date | null => {
 
 export function estadoDoContexto(ctx: BusinessBillingContext | null, agora: Date = new Date()): EstadoConta {
   if (!ctx) return { tipo: 'bloqueada', motivo: 'teste' };
+
+  const cortesiaFim = paraData(ctx.cortesia_fim);
+  const emCortesia = cortesiaVigente(
+    ctx.cortesia_situacao ? { situacao: ctx.cortesia_situacao as SituacaoCortesia, fim: cortesiaFim } : null,
+    agora,
+  );
+  if (emCortesia) {
+    const diasRestantes = cortesiaFim ? Math.ceil((cortesiaFim.getTime() - agora.getTime()) / MS_DIA) : null;
+    return { tipo: 'ativa', cortesia: { fim: cortesiaFim, diasRestantes } };
+  }
 
   return calcularEstadoConta({
     status: normalizeInternalSubscriptionStatus(ctx.subscription_status),

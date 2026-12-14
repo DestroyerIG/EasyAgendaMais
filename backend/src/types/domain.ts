@@ -166,6 +166,11 @@ export interface BusinessBillingContext {
   last_payment_date: string | null;
   inadimplente_desde?: Date | null;
   ja_pagou?: boolean;
+  /** Cortesia apontada por businesses.cortesia_id (programa de embaixadores). */
+  cortesia_id?: string | null;
+  cortesia_situacao?: string | null;
+  cortesia_fim?: Date | null;
+  cortesia_plano?: string | null;
   [key: string]: unknown;
 }
 

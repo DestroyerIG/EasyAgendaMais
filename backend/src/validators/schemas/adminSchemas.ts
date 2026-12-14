@@ -23,7 +23,7 @@ export const adminMetricsQuerySchema = z.object({
 export const adminTenantFiltrosSchema = z.object({
   busca: z.string().trim().max(120).optional(),
   segmento: z.enum(SEGMENTOS_VALIDOS as [string, ...string[]]).optional(),
-  status: z.enum(['ativo', 'teste', 'carencia', 'bloqueado_cobranca', 'teste_encerrado', 'bloqueado_admin', 'cancelado']).optional(),
+  status: z.enum(['ativo', 'teste', 'carencia', 'bloqueado_cobranca', 'teste_encerrado', 'bloqueado_admin', 'cancelado', 'cortesia']).optional(),
   plano: z.enum(['basico', 'profissional', 'premium']).optional(),
 });
 

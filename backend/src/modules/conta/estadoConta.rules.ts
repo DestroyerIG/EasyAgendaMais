@@ -5,7 +5,7 @@ const MS_DIA = 86_400_000;
 export type MotivoBloqueio = 'cobranca' | 'teste' | 'cancelada';
 
 export type EstadoConta =
-  | { tipo: 'ativa' }
+  | { tipo: 'ativa'; cortesia?: { fim: Date | null; diasRestantes: number | null } }
   | { tipo: 'carencia'; desde: Date; ate: Date; diasRestantes: number }
   | { tipo: 'bloqueada'; motivo: MotivoBloqueio };
 
@@ -17,9 +17,12 @@ export interface EntradaEstado {
   agora: Date;
   /** Cartão cadastrado no Asaas (assinatura ativa): a 1ª cobrança recusada no fim do teste dá carência. */
   cartaoCadastrado?: boolean;
+  /** Cortesia vigente (programa de embaixadores): acesso garantido, acima das regras de cobrança. */
+  emCortesia?: boolean;
 }
 
 export function calcularEstadoConta(e: EntradaEstado): EstadoConta {
+  if (e.emCortesia) return { tipo: 'ativa' };
   if (e.status === 'active' || e.status === 'trialing') return { tipo: 'ativa' };
   if (e.status === 'canceled') return { tipo: 'bloqueada', motivo: 'cancelada' };
 

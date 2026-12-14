@@ -12,6 +12,12 @@ const serializar = (e: EstadoConta) => {
     return { tipo: e.tipo, desde: e.desde.toISOString(), ate: e.ate.toISOString(), diasRestantes: e.diasRestantes };
   }
   if (e.tipo === 'bloqueada') return { tipo: e.tipo, motivo: e.motivo };
+  if (e.cortesia) {
+    return {
+      tipo: e.tipo,
+      cortesia: { fim: e.cortesia.fim ? e.cortesia.fim.toISOString() : null, diasRestantes: e.cortesia.diasRestantes },
+    };
+  }
   return { tipo: e.tipo };
 };
 

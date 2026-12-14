@@ -21,10 +21,13 @@ export interface LinhaNegocio {
   primeiroPagamentoEm: Date | null; pagouMesAnterior: boolean;
   /** Valor do último pagamento confirmado de mensalidade (já com desconto de cupom). Null se nunca pagou. */
   valorPago?: number | null;
+  /** Cortesia ativa (businesses.cortesia_id): acesso grátis, fora do MRR. */
+  emCortesia?: boolean;
 }
 
 export type StatusAdmin =
-  | 'ativo' | 'teste' | 'carencia' | 'bloqueado_cobranca' | 'teste_encerrado' | 'bloqueado_admin' | 'cancelado';
+  | 'ativo' | 'teste' | 'carencia' | 'bloqueado_cobranca' | 'teste_encerrado' | 'bloqueado_admin' | 'cancelado'
+  | 'cortesia';
 export type TipoAlerta = 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
 
 function partesLocais(d: Date): { ano: number; mes: number; dia: number } {
@@ -61,6 +64,7 @@ export function segmentoDe(segmento: string | null): string {
 
 export function statusAdmin(l: LinhaNegocio, agora: Date): StatusAdmin {
   if (!l.ativo) return 'bloqueado_admin';
+  if (l.emCortesia) return 'cortesia';
   const status = normalizeInternalSubscriptionStatus(l.statusAssinatura);
   const estado = calcularEstadoConta({
     status, inadimplenteDesde: l.inadimplenteDesde, jaPagou: l.jaPagou,
