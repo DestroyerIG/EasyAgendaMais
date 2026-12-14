@@ -28,7 +28,7 @@ const spaceGrotesk = localFont({
 
 export const metadata = {
   // Base das URLs absolutas e canônica de cada página: evita que o mesmo conteúdo
-  // aberto por outro endereço (ex.: o *.vercel.app) seja tratado como cópia.
+  // aberto por outro endereço (ex.: o IP da VPS ou um domínio de teste) seja tratado como cópia.
   metadataBase: new URL(siteUrl()),
   alternates: { canonical: './' },
   title: 'EasyAgenda+ - Gestão para Negócios de Beleza',

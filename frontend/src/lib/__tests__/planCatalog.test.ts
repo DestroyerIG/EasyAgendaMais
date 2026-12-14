@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGO_PLANOS, linkFalarSobreSalao, planoDoCatalogo, precoParaNegocio, rotuloEquipe } from '@/lib/planCatalog';
 
 // O catálogo do backend é lido como texto e transpilado aqui: um import direto faria o type-check do
-// next build seguir para o backend, que não tem node_modules no build do frontend (CI e Vercel).
+// next build seguir para o backend, que não tem node_modules no build do frontend (CI e EasyPanel).
 function catalogoDoBackend(): unknown {
   const fonte = readFileSync(resolve(__dirname, '../../../../backend/src/config/planCatalog.ts'), 'utf-8');
   const { outputText } = ts.transpileModule(fonte, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });

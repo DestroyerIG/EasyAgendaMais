@@ -118,7 +118,6 @@ LOG_LEVEL=info
 API_JSON_BODY_LIMIT=1mb
 WHATSAPP_WEBHOOK_BODY_LIMIT=6mb
 BUSINESS_TIMEZONE=America/Sao_Paulo
-VERCEL_PROJECT_PREFIX=barberpro-saas-2-0
 OTEL_ENABLED=false
 ```
 
@@ -140,7 +139,10 @@ BFF_SHARED_SECRET=<o mesmo do backend>
 NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1
 NEXT_PUBLIC_SUPPORT_WHATSAPP=5583999999999
 NEXT_PUBLIC_WHATSAPP_CONTACT_URL=https://wa.me/55...
+NEXT_PUBLIC_META_PIXEL_ID=2166081767603206
 ```
+
+`NEXT_PUBLIC_META_PIXEL_ID` é o pixel da Meta (conjunto de dados "EasyAgenda+ Site"). Ausente ou vazia, o build de produção usa esse mesmo ID; `off` desliga o pixel. Para conferir depois do deploy, procure o número do ID no JS do layout (`/_next/static/chunks/app/layout-*.js`): se ele não aparecer, o pixel saiu desligado. Ele só dispara nas páginas públicas e no cadastro, depois do aceite no aviso de cookies.
 
 `NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1` mostra "Continuar com Google" no login e no cadastro. `NEXT_PUBLIC_SUPPORT_WHATSAPP` (só dígitos, com DDI) mostra os botões do financeiro em Plano e cobrança. `NEXT_PUBLIC_APP_URL` é para onde o Google devolve quem entrou. `BACKEND_ORIGIN` é a origem do backend liberada no CSP (`connect-src` e `img-src`, para as fotos) em `next.config.js`.
 
@@ -157,6 +159,12 @@ Projeto `easyagenda`, três serviços:
 | `frontend` | GitHub, Dockerfile em `frontend/` | 3000 | Rebuild a cada mudança de `NEXT_PUBLIC_*` |
 
 A imagem do backend só sobe o servidor (`node dist/server.js`); ela traz o CLI do Prisma, o `psql` e o `pg_dump` para rodar pelo console do serviço.
+
+O proxy reverso é o **Traefik do próprio EasyPanel**: HTTPS (Let's Encrypt), redirecionamento para HTTPS e compressão. Não ponha um nginx no host (disputaria as portas 80/443 com o Traefik). Um proxy a mais na frente das apps muda a contagem de saltos: o `trust proxy` do backend e o `x-real-ip` lido pelo BFF teriam de ser ajustados, senão os limites de tentativa passam a valer para todos os usuários juntos.
+
+### Deploy automático
+
+A cada push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) roda os testes e o build e chama os webhooks de deploy do EasyPanel (secrets `EASYPANEL_DEPLOY_BACKEND` e `EASYPANEL_DEPLOY_FRONTEND`). Depois espera até `https://api.easyagendamais.com.br/health` e `https://www.easyagendamais.com.br/api/saude` responderem com um processo que subiu **depois** do início do deploy (pelo `uptime`). Se o build falhar no EasyPanel, o contêiner antigo segue no ar e o job falha em 20 min, em vez de passar. O deploy não roda migrações (veja abaixo).
 
 ### Migrações em produção
 
@@ -242,7 +250,10 @@ Evite `MESSAGES_SET` — payload pesado, bloqueado automaticamente.
 
 ```bash
 curl https://api.easyagendamais.com.br/health
-# Espera: {"status":"ok","db":"connected"}
+# Espera: {"status":"ok","db":"connected","uptime":...}
+
+curl https://www.easyagendamais.com.br/api/saude
+# Espera: {"status":"ok","uptime":...}
 
 curl https://api.easyagendamais.com.br/api/v1/auth/me
 # Espera: 401 (sem token)
@@ -285,6 +296,7 @@ Validação manual:
 | Links das fotos quebrados | `BACKEND_URL` ausente ou errada |
 | Cadastro novo sem e-mail de confirmação | `RESEND_API_KEY`/`RESEND_FROM` ausentes ou domínio sem SPF/DKIM |
 | Volta do Google cai em outro endereço | `NEXT_PUBLIC_APP_URL` errada no build do site |
+| Pixel da Meta sem eventos | ID ausente no JS do layout: conferir `NEXT_PUBLIC_META_PIXEL_ID` (não pode ser `off`) e fazer rebuild do site |
 | Limites por IP tratando todos como um só | `BFF_SHARED_SECRET` diferente entre site e backend |
 | Webhook do Asaas recusado | Conferir `ASAAS_WEBHOOK_TOKEN` |
 | InfinitePay não confirma pagamentos | `BACKEND_URL` ausente ou errada no backend |

@@ -1,4 +1,4 @@
-const DEFAULT_PRODUCTION_APP_URL = 'https://barberpro-saas-2-0.vercel.app';
+const DEFAULT_PRODUCTION_APP_URL = 'https://www.easyagendamais.com.br';
 
 const normalizeEnvValue = (value: string | undefined) => {
   const normalized = String(value || '').trim();
@@ -34,9 +34,7 @@ export const resolveAppUrl = () => {
   }
 
   if (typeof window === 'undefined') {
-    const serverConfiguredUrl =
-      ensureAbsoluteUrl(process.env.FRONTEND_URL)
-      || (process.env.NODE_ENV === 'production' ? '' : ensureAbsoluteUrl(process.env.VERCEL_URL));
+    const serverConfiguredUrl = ensureAbsoluteUrl(process.env.FRONTEND_URL);
 
     if (serverConfiguredUrl) {
       return serverConfiguredUrl;

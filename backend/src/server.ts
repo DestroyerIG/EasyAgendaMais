@@ -206,32 +206,6 @@ const allowedOrigins = [
   ...comEsemWww(process.env.FRONTEND_URL),
 ];
 
-const vercelProjectPrefix =
-  process.env.VERCEL_PROJECT_PREFIX ||
-  'barberpro-saas-2-0';
-
-const isAllowedVercelPreview = (
-  origin: string
-): boolean => {
-  try {
-    const hostname = new URL(origin).hostname;
-
-    if (!hostname.endsWith('.vercel.app')) {
-      return false;
-    }
-
-    return (
-      hostname ===
-        `${vercelProjectPrefix}.vercel.app` ||
-      hostname.startsWith(
-        `${vercelProjectPrefix}-`
-      )
-    );
-  } catch {
-    return false;
-  }
-};
-
 const corsOptions: CorsOptions = {
   origin: (
     origin: string | undefined,
@@ -245,10 +219,6 @@ const corsOptions: CorsOptions = {
     }
 
     if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    if (isAllowedVercelPreview(origin)) {
       return callback(null, true);
     }
 
