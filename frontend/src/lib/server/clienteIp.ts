@@ -6,7 +6,7 @@ export const CABECALHO_IP = 'x-cliente-ip';
 export const CABECALHO_SEGREDO = 'x-bff-segredo';
 
 /**
- * O proxy da frente (Traefik no EasyPanel, a borda da Vercel) grava x-real-ip com o endereço da
+ * O proxy da frente (o Traefik do EasyPanel) grava x-real-ip com o endereço da
  * conexão e acrescenta esse endereço no fim do x-forwarded-for. O começo do x-forwarded-for pode
  * ter vindo do próprio navegador, então só vale o último item.
  */

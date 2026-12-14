@@ -57,14 +57,31 @@ jobs:
     runs-on: ubuntu-latest
     concurrency: deploy-producao
     steps:
+      - name: Marcar o início do deploy
+        run: echo "INICIO_DEPLOY=$(date +%s)" >> "$GITHUB_ENV"
       - name: Deploy backend
         run: curl -fsS -X POST "${{ secrets.EASYPANEL_DEPLOY_BACKEND }}"
       - name: Deploy frontend
         run: curl -fsS -X POST "${{ secrets.EASYPANEL_DEPLOY_FRONTEND }}"
-      - name: Esperar a API voltar
+      # O EasyPanel só troca o contêiner quando o build novo termina; até lá o antigo segue
+      # respondendo. Por isso não basta a saúde dar ok: o processo que responde tem de ter
+      # subido depois do início do deploy (agora - uptime >= INICIO_DEPLOY). Se o build falhar,
+      # o contêiner antigo continua no ar e este passo falha por tempo, em vez de passar.
+      - name: Esperar a API e o site novos no ar
         run: |
-          for i in $(seq 1 30); do
-            curl -fsS https://api.easyagendamais.com.br/health && exit 0
+          novo_no_ar() {
+            corpo=$(curl -fsS --max-time 10 "$1") || return 1
+            [ "$(echo "$corpo" | jq -r '.status')" = "ok" ] || return 1
+            subiu=$(echo "$corpo" | jq -r "($(date +%s) - .uptime) | floor")
+            [ "$subiu" -ge "$INICIO_DEPLOY" ]
+          }
+          api=0; site=0
+          for i in $(seq 1 120); do
+            [ $api = 1 ] || { novo_no_ar https://api.easyagendamais.com.br/health && api=1 && echo "API nova no ar"; }
+            [ $site = 1 ] || { novo_no_ar https://www.easyagendamais.com.br/api/saude && site=1 && echo "Site novo no ar"; }
+            [ $api = 1 ] && [ $site = 1 ] && exit 0
             sleep 10
           done
+          [ $api = 1 ] || echo "::error::A API não trocou de contêiner em 20 min (veja o build do backend no EasyPanel)"
+          [ $site = 1 ] || echo "::error::O site não trocou de contêiner em 20 min (veja o build do frontend no EasyPanel)"
           exit 1

@@ -50,11 +50,15 @@ const KNOWN_EVENT_SUFFIXES = [
 
 /**
  * Hostnames we know belong to the frontend. The webhook MUST hit the backend
- * Render service, never the Vercel frontend (which has no /api/v1/whatsapp/
- * routes and returns 404). We fail loud on misconfiguration instead of
+ * (api.easyagendamais.com.br), never the site (which has no /api/v1/whatsapp/
+ * routes and returns 404). The old Vercel hosts stay blocked too. We fail loud on misconfiguration instead of
  * silently registering an unreachable URL on the Evolution server.
  */
-const FRONTEND_HOST_BLOCKLIST = [/\.vercel\.app$/i, /barberpro-saas/i];
+const FRONTEND_HOST_BLOCKLIST = [
+  /^(www\.)?easyagendamais\.com\.br$/i,
+  /\.vercel\.app$/i,
+  /barberpro-saas/i,
+];
 
 /**
  * Returns the canonical webhook BASE url to register on Evolution v2.
@@ -97,8 +101,8 @@ export const normalizeWebhookBaseUrl = (raw: string | null | undefined): string 
   if (FRONTEND_HOST_BLOCKLIST.some((pattern) => pattern.test(host))) {
     throw new Error(
       `Webhook base URL aponta para o frontend (${host}). ` +
-        'Use a URL do backend (ex.: https://easybarber-backend.onrender.com/api/v1/whatsapp/webhook). ' +
-        'Configure BACKEND_WEBHOOK_BASE_URL no serviço backend (Render), não no Vercel.',
+        'Use a URL do backend (ex.: https://api.easyagendamais.com.br/api/v1/whatsapp/webhook). ' +
+        'Configure BACKEND_WEBHOOK_BASE_URL no serviço backend do EasyPanel, não no frontend.',
     );
   }
 

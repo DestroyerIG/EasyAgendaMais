@@ -1,5 +1,5 @@
-# Imagem usada pelo docker-compose.yml (ambiente local). O Render não usa este
-# arquivo: lá o build é o nativo do Node (ver DEPLOY.md).
+# Imagem do backend: a do serviço `backend` no EasyPanel (produção) e a do docker-compose.yml
+# (ambiente local). Ver DEPLOY.md.
 
 # Estágio 1: Build
 FROM node:20-alpine AS builder

@@ -13,7 +13,7 @@
 
 > **SaaS multi-tenant para negócios de beleza e bem-estar (barbearias, estúdios de unhas e cílios, salões e clínicas de estética): agenda, comanda e caixa, CRM, WhatsApp com robô e automações, recebimentos automáticos (Mercado Pago e InfinitePay), clube e pacotes, comissões, app da profissional e Google Agenda.**
 
-Em produção em https://www.easyagendamais.com.br (API em `api.easyagendamais.com.br`).
+Em produção em https://www.easyagendamais.com.br (API em `api.easyagendamais.com.br`), numa VPS com EasyPanel. Deploy automático pelo GitHub Actions a cada merge na `main` ([`DEPLOY.md`](./DEPLOY.md)).
 
 ---
 
@@ -22,7 +22,7 @@ Em produção em https://www.easyagendamais.com.br (API em `api.easyagendamais.c
 O guia completo, tela por tela, está em [`docs/FUNCIONALIDADES.md`](./docs/FUNCIONALIDADES.md). Em resumo:
 
 **Conta e acesso**
-- Cadastro com confirmação de e-mail, login por senha e **login com Google** (Supabase Auth).
+- Cadastro com confirmação de e-mail, login por senha e **login com Google** (login próprio do backend).
 - **Onboarding guiado em 5 etapas** (negócio, horários, serviços, página e WhatsApp) para contas novas.
 - **Segmentos e vocabulário:** barbeiro, nail designer, lash designer, cabeleireira ou esteticista em todos os textos.
 - **Teste grátis:** 7 dias sem cartão, ou 14 dias com o cartão cadastrado (cobrado só no fim do teste). Assinatura por cartão ou Pix, sempre pelo Asaas.
@@ -59,14 +59,14 @@ O guia completo, tela por tela, está em [`docs/FUNCIONALIDADES.md`](./docs/FUNC
 |---|---|
 | Node.js 20+ e TypeScript (strict, ESM) | Runtime e linguagem |
 | Express 4 | HTTP |
-| Prisma 5 e PostgreSQL (Supabase) | ORM, migrações e banco |
-| Supabase Auth | Identidade, confirmação de e-mail e login com Google |
+| Prisma 5 e PostgreSQL 17 | ORM, migrações e banco |
+| Login próprio (bcrypt, JWT e OAuth do Google) | Identidade, confirmação de e-mail e login com Google |
 | Zod | Validação |
 | Pino | Log estruturado |
 | node-cron | Rotinas (fila do WhatsApp, lembretes, clube, Google Agenda) |
 | Asaas | Assinatura do sistema, por cartão (Checkout Asaas) e Pix |
 | Mercado Pago e InfinitePay | Recebimentos do sinal e do saldo do negócio (a conta é do próprio negócio) |
-| Resend ou SMTP | E-mail do convite da profissional |
+| Resend ou SMTP | E-mails de login (confirmação, esqueci a senha) e convite da profissional |
 | Evolution API v2 | WhatsApp |
 | web-push | Notificações push (VAPID) |
 | Google Calendar API | Google Agenda (OAuth próprio do backend) |
@@ -89,8 +89,7 @@ O guia completo, tela por tela, está em [`docs/FUNCIONALIDADES.md`](./docs/FUNC
 ## Arquitetura
 
 ```
-Navegador → Next.js (páginas + BFF em app/api/*) → Backend Express /api/v1 → PostgreSQL
-                                                         ├→ Supabase Auth
+Navegador → Traefik (EasyPanel, HTTPS) → Next.js (páginas + BFF em app/api/*) → Backend Express /api/v1 → PostgreSQL
                                                          ├→ Asaas (assinatura do sistema)
                                                          ├→ Mercado Pago / InfinitePay (recebimentos do negócio)
                                                          ├→ Evolution API (WhatsApp)
@@ -141,16 +140,17 @@ Os modelos completos estão em `backend/.env.example` e `frontend/.env.example`.
 |---|---|---|
 | Backend | `DATABASE_URL`, `DIRECT_URL` | Banco (aplicação e Prisma Migrate) |
 | Backend | `JWT_SECRET`, `FRONTEND_URL`, `APP_URL` | Sessão, CORS e links |
-| Backend | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SUPABASE_REDIRECT_TO` | Supabase Auth |
+| Backend | `BFF_SHARED_SECRET` | Segredo compartilhado com o site (IP de quem usa, para os limites de tentativa) |
+| Backend | `UPLOAD_DIR`, `BACKEND_URL` | Fotos no disco do servidor e links delas |
 | Backend | `ASAAS_*` | Assinatura do sistema (cartão e Pix) |
 | Backend | `MERCADOPAGO_*`, `RECEBIMENTOS_TOKEN_KEY`, `BACKEND_URL` | Recebimentos (Mercado Pago e InfinitePay) |
-| Backend | `RESEND_API_KEY`, `RESEND_FROM` (ou `SMTP_*`) | E-mail do convite da profissional |
+| Backend | `RESEND_API_KEY`, `RESEND_FROM` (ou `SMTP_*`) | E-mails de login e convite da profissional |
 | Backend | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `BACKEND_WEBHOOK_BASE_URL` | WhatsApp |
 | Backend | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Push |
 | Backend | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_AGENDA_REDIRECT_URI`, `GOOGLE_TOKEN_KEY` | Google Agenda |
 | Backend | `BUSINESS_TIMEZONE` | Fuso das rotinas (padrão `America/Sao_Paulo`) |
 | Frontend | `BACKEND_API_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL` | Backend e URL do site |
-| Frontend | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Auth |
+| Frontend | `BACKEND_ORIGIN`, `BFF_SHARED_SECRET` | Origem da API no CSP e segredo compartilhado com o backend |
 | Frontend | `NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO` | `1` mostra "Continuar com Google" |
 | Frontend | `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_WHATSAPP_CONTACT_URL` | Contato do financeiro e da landing |
 

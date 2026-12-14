@@ -4,7 +4,7 @@ import {
   normalizeWebhookBaseUrl,
 } from '../modules/whatsapp/whatsapp.service.js';
 
-const BACKEND = 'https://easybarber-backend.onrender.com/api/v1/whatsapp/webhook';
+const BACKEND = 'https://api.easyagendamais.com.br/api/v1/whatsapp/webhook';
 
 describe('normalizeWebhookBaseUrl', () => {
   it('returns canonical backend base unchanged', () => {
@@ -45,6 +45,15 @@ describe('normalizeWebhookBaseUrl', () => {
       ),
     ).toThrow(/frontend/i);
   });
+
+  it.each(['www.easyagendamais.com.br', 'easyagendamais.com.br'])(
+    'rejects the site host %s (the webhook goes to the api subdomain)',
+    (host) => {
+      expect(() => normalizeWebhookBaseUrl(`https://${host}/api/v1/whatsapp/webhook`)).toThrow(
+        /frontend/i,
+      );
+    },
+  );
 
   it('rejects any *.vercel.app host', () => {
     expect(() =>

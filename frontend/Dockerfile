@@ -1,4 +1,5 @@
-# Imagem usada pelo docker-compose.yml (ambiente local). A Vercel não usa este arquivo.
+# Imagem do site: a do serviço `frontend` no EasyPanel (produção) e a do docker-compose.yml
+# (ambiente local). As NEXT_PUBLIC_* e o BACKEND_ORIGIN entram como build args. Ver DEPLOY.md.
 FROM node:20-alpine AS base
 
 # O next.config.js usa a pasta pai como outputFileTracingRoot. Com o app em

@@ -118,7 +118,6 @@ LOG_LEVEL=info
 API_JSON_BODY_LIMIT=1mb
 WHATSAPP_WEBHOOK_BODY_LIMIT=6mb
 BUSINESS_TIMEZONE=America/Sao_Paulo
-VERCEL_PROJECT_PREFIX=barberpro-saas-2-0
 OTEL_ENABLED=false
 ```
 
@@ -157,6 +156,12 @@ Projeto `easyagenda`, três serviços:
 | `frontend` | GitHub, Dockerfile em `frontend/` | 3000 | Rebuild a cada mudança de `NEXT_PUBLIC_*` |
 
 A imagem do backend só sobe o servidor (`node dist/server.js`); ela traz o CLI do Prisma, o `psql` e o `pg_dump` para rodar pelo console do serviço.
+
+O proxy reverso é o **Traefik do próprio EasyPanel**: HTTPS (Let's Encrypt), redirecionamento para HTTPS e compressão. Não ponha um nginx no host (disputaria as portas 80/443 com o Traefik). Um proxy a mais na frente das apps muda a contagem de saltos: o `trust proxy` do backend e o `x-real-ip` lido pelo BFF teriam de ser ajustados, senão os limites de tentativa passam a valer para todos os usuários juntos.
+
+### Deploy automático
+
+A cada push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) roda os testes e o build e chama os webhooks de deploy do EasyPanel (secrets `EASYPANEL_DEPLOY_BACKEND` e `EASYPANEL_DEPLOY_FRONTEND`). Depois espera até `https://api.easyagendamais.com.br/health` e `https://www.easyagendamais.com.br/api/saude` responderem com um processo que subiu **depois** do início do deploy (pelo `uptime`). Se o build falhar no EasyPanel, o contêiner antigo segue no ar e o job falha em 20 min, em vez de passar. O deploy não roda migrações (veja abaixo).
 
 ### Migrações em produção
 
@@ -242,7 +247,10 @@ Evite `MESSAGES_SET` — payload pesado, bloqueado automaticamente.
 
 ```bash
 curl https://api.easyagendamais.com.br/health
-# Espera: {"status":"ok","db":"connected"}
+# Espera: {"status":"ok","db":"connected","uptime":...}
+
+curl https://www.easyagendamais.com.br/api/saude
+# Espera: {"status":"ok","uptime":...}
 
 curl https://api.easyagendamais.com.br/api/v1/auth/me
 # Espera: 401 (sem token)

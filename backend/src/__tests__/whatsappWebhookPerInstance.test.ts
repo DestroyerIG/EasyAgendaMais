@@ -20,7 +20,7 @@ const { evolutionApi, WEBHOOK_EVENTS } = await import('../modules/whatsapp/evolu
 const { whatsappService } = await import('../modules/whatsapp/whatsapp.service.js');
 
 const EVOLUTION = 'http://evolution.local';
-const BACKEND = 'https://easybarber-backend.onrender.com/api/v1/whatsapp/webhook';
+const BACKEND = 'https://api.easyagendamais.com.br/api/v1/whatsapp/webhook';
 const MINIMAL_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'CONNECTION_UPDATE', 'QRCODE_UPDATED'];
 
 type FetchCall = [string, RequestInit | undefined];

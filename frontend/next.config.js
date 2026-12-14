@@ -1,7 +1,7 @@
 const path = require('path');
 
 const PRODUCTION_BACKEND_ORIGIN =
-  process.env.BACKEND_ORIGIN || 'https://easybarber-backend.onrender.com';
+  process.env.BACKEND_ORIGIN || 'https://api.easyagendamais.com.br';
 
 // Pixel da Meta (conjunto de dados "EasyAgenda+ Site"). Em produção vale este ID, a menos
 // que NEXT_PUBLIC_META_PIXEL_ID esteja definida (vazia = pixel desligado). Fora de produção
