@@ -384,6 +384,17 @@ Mercado Pago e InfinitePay. Detalhes em `docs/FUNCIONALIDADES.md` › Recebiment
 | POST | `/adiar`, `/dispensar` | Dona | Adia ou dispensa o pedido |
 | POST | `/retirar` | Dona | Retira o depoimento publicado |
 
+## Embaixadores (`/embaixadores`)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/candidaturas` | Público (5 a cada 15 min por IP) | Candidatura ao programa; campo `site` é honeypot |
+| GET | `/apelido/:apelido` | Público (30 a cada 15 min por IP) | Apelido normalizado e se está livre |
+| GET | `/minha` | Dona | Status e apelido da candidatura do negócio (ou `null`) |
+| POST | `/minha-candidatura` | Dona | Candidatura vinculada ao negócio |
+
+SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409).
+
 ## Google Agenda (`/google-agenda`)
 
 | Método | Rota | Papel | Descrição |

@@ -53,6 +53,8 @@ import recebimentosRoutes from './modules/recebimentos/recebimentos.routes.js';
 import avaliacoesRoutes from './modules/avaliacoes/avaliacoes.routes.js';
 import depoimentosRoutes from './modules/depoimentos/depoimentos.routes.js';
 import depoimentosAdminRoutes from './modules/depoimentos/depoimentos.admin.routes.js';
+import embaixadoresRoutes from './modules/embaixadores/embaixadores.routes.js';
+import embaixadoresAdminRoutes from './modules/embaixadores/embaixadores.admin.routes.js';
 import { authMiddleware } from './middleware/auth.js';
 import { requireAdmin } from './middleware/rbac.js';
 import contaRoutes from './modules/conta/conta.routes.js';
@@ -449,6 +451,8 @@ app.use(`${API_V1}/recebimentos`, recebimentosRoutes);
 app.use(`${API_V1}/avaliacoes`, avaliacoesRoutes);
 app.use(`${API_V1}/depoimentos`, depoimentosRoutes);
 app.use(`${API_V1}/admin/depoimentos`, authMiddleware, requireAdmin, depoimentosAdminRoutes);
+app.use(`${API_V1}/embaixadores`, embaixadoresRoutes);
+app.use(`${API_V1}/admin/embaixadores`, authMiddleware, requireAdmin, embaixadoresAdminRoutes);
 app.use(`${API_V1}/conta`, contaRoutes);
 
 app.use(`${API_V1}/clients`, crmRoutes);
