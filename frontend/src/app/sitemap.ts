@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       atualizadoEm: artigo.atualizadoEm ?? artigo.publicadoEm,
     })),
     { caminho: '/cadastro', prioridade: 0.7 },
+    { caminho: '/embaixadores', prioridade: 0.5 },
     { caminho: '/login', prioridade: 0.5 },
     { caminho: '/privacidade', prioridade: 0.3 },
     { caminho: '/termos', prioridade: 0.3 },

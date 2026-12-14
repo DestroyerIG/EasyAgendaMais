@@ -25,6 +25,7 @@ const resourceLinks = [
   { label: 'Fechamento de Caixa', href: '#recursos' },
   { label: 'Planos e Preços', href: '#planos' },
   { label: 'Blog', href: '/blog' },
+  { label: 'Seja embaixador', href: '/embaixadores' },
 ];
 
 export function PublicFooter() {

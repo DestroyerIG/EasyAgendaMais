@@ -21,3 +21,9 @@ describe('isPublicAuthPath: retorno do link de pagamento', () => {
     expect(isPublicAuthPath('/pagamento')).toBe(false);
   });
 });
+
+describe('isPublicAuthPath — /embaixadores', () => {
+  it('trata a página do programa de embaixadores como pública', () => {
+    expect(isPublicAuthPath('/embaixadores')).toBe(true);
+  });
+});

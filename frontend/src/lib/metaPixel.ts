@@ -23,6 +23,7 @@ const ROTAS_COM_PIXEL = [
   '/salao-de-beleza',
   '/estetica',
   '/cilios-e-sobrancelhas',
+  '/embaixadores',
   '/blog',
   '/termos',
   '/privacidade',

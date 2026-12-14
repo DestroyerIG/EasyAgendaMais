@@ -77,6 +77,8 @@ export const THEMED_PATHS: readonly string[] = [
   'src/app/salao-de-beleza/page.tsx',
   'src/app/estetica/page.tsx',
   'src/app/cilios-e-sobrancelhas/page.tsx',
+  'src/app/embaixadores',
+  'src/components/embaixadores',
   'src/components/marketing/PublicNavbar.tsx',
   'src/components/marketing/PublicFooter.tsx',
   'src/components/marketing/landing',

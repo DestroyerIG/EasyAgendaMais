@@ -1,0 +1,166 @@
+import type { Metadata } from 'next';
+import { PublicNavbar } from '@/components/marketing/PublicNavbar';
+import { PublicFooter } from '@/components/marketing/PublicFooter';
+import { SectionHeading } from '@/components/marketing/landing/SectionHeading';
+import { ForcedLight } from '@/components/theme/ForcedLight';
+import { FormularioEmbaixador } from '@/components/embaixadores/FormularioEmbaixador';
+import { Icon } from '@/components/ui';
+
+export const metadata: Metadata = {
+  title: 'Seja Embaixador - EasyAgenda+',
+  description:
+    'Programa de embaixadores do EasyAgenda+: divulgue a agenda online para o setor de beleza e use o plano de cortesia.',
+  alternates: { canonical: '/embaixadores' },
+};
+
+const PAGANTES = 3;
+
+const beneficios = [
+  {
+    icone: 'workspace_premium',
+    titulo: 'Plano de cortesia',
+    texto: 'Use o EasyAgenda+ sem pagar a mensalidade enquanto for embaixador ativo.',
+  },
+  {
+    icone: 'autorenew',
+    titulo: 'Renovação por resultado',
+    texto: `A cortesia é renovada a cada período em que você trouxer ${PAGANTES} pagantes para o EasyAgenda+.`,
+  },
+  {
+    icone: 'campaign',
+    titulo: 'Material de divulgação',
+    texto: 'Artes para stories, textos prontos para o WhatsApp e vídeos curtos para você compartilhar.',
+  },
+];
+
+const passos = [
+  { titulo: 'Candidatura', texto: 'Preencha o formulário abaixo contando como pretende divulgar.' },
+  { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde pelo WhatsApp.' },
+  { titulo: 'Divulgação', texto: 'Aprovado, você recebe a cortesia e o material para começar a indicar.' },
+  { titulo: 'Renovação', texto: `Trouxe ${PAGANTES} pagantes no período? Sua cortesia é renovada.` },
+];
+
+const publico = [
+  'Donos de barbearias, salões, esmalterias e clínicas de estética',
+  'Profissionais de cabelo, unhas, cílios, sobrancelhas e estética',
+  'Influenciadores e criadores de conteúdo do setor de beleza',
+  'Educadores e escolas de cursos para profissionais da beleza',
+];
+
+const regras = [
+  `A cortesia vale por um período definido na aprovação e só é renovada se você trouxer ${PAGANTES} novos negócios pagantes nesse período.`,
+  'Conta como indicação o negócio que assina e paga a primeira mensalidade. Cadastros sem pagamento não contam.',
+  'Indicar o próprio negócio, ou contas da mesma pessoa, não conta como indicação.',
+  'A divulgação precisa ser honesta: nada de spam, promessas que o sistema não cumpre ou uso da marca como se fosse a empresa.',
+  'O EasyAgenda+ pode pausar ou encerrar a participação de quem descumprir estas regras.',
+];
+
+export default function EmbaixadoresPage() {
+  return (
+    <ForcedLight>
+      <div className="min-h-screen bg-bg">
+        <PublicNavbar />
+        <main>
+          <section className="mx-auto flex max-w-4xl flex-col items-center gap-5 px-4 pb-12 pt-16 text-center sm:px-6 lg:pt-24">
+            <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-text">
+              Programa de embaixadores
+            </span>
+            <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-5xl">
+              Seja embaixador do EasyAgenda+
+            </h1>
+            <p className="max-w-2xl text-base text-muted sm:text-lg">
+              Você conhece o setor de beleza e tem quem confie na sua indicação. Mostre a agenda online para outros
+              negócios e use o EasyAgenda+ de cortesia.
+            </p>
+            <a
+              href="#candidatura"
+              className="rounded-xl bg-brand px-6 py-3 text-sm font-bold text-on-brand shadow-sm hover:opacity-90"
+            >
+              Quero me candidatar
+            </a>
+          </section>
+
+          <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+            <SectionHeading
+              eyebrow="O que você ganha"
+              title="Benefícios de quem é embaixador"
+              subtitle="Uma parceria simples: você divulga, nós cuidamos do resto."
+            />
+            <div className="mt-10 grid gap-5 md:grid-cols-3">
+              {beneficios.map((b) => (
+                <div key={b.titulo} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6">
+                  <Icon name={b.icone} size={28} className="text-brand" />
+                  <h3 className="text-lg font-bold text-ink">{b.titulo}</h3>
+                  <p className="text-sm text-muted">{b.texto}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+            <SectionHeading
+              eyebrow="Como funciona"
+              title="Como funciona"
+              subtitle="Do formulário à renovação da cortesia, em quatro passos."
+            />
+            <ol className="mt-10 grid gap-5 md:grid-cols-4">
+              {passos.map((p, i) => (
+                <li key={p.titulo} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand">
+                    {i + 1}
+                  </span>
+                  <h3 className="font-bold text-ink">{p.titulo}</h3>
+                  <p className="text-sm text-muted">{p.texto}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+            <SectionHeading
+              eyebrow="Para quem é"
+              title="Para todo o setor de beleza"
+              subtitle="Não precisa ter milhares de seguidores: precisa ter quem confie em você."
+            />
+            <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+              {publico.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-sm text-ink">
+                  <Icon name="check_circle" size={20} className="shrink-0 text-success" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section id="regras" className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+            <SectionHeading
+              eyebrow="Regras do programa"
+              title="Regras do programa"
+              subtitle="Ao se candidatar, você concorda com estas regras."
+            />
+            <ul className="mt-8 flex flex-col gap-3">
+              {regras.map((r) => (
+                <li key={r} className="flex items-start gap-2 text-sm text-muted">
+                  <Icon name="gavel" size={18} className="mt-0.5 shrink-0 text-muted" />
+                  {r}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section id="candidatura" className="mx-auto max-w-3xl scroll-mt-24 px-4 pb-20 pt-12 sm:px-6">
+            <SectionHeading
+              eyebrow="Candidatura"
+              title="Faça sua candidatura"
+              subtitle="Leva uns 2 minutos. Você recebe a resposta pelo WhatsApp."
+            />
+            <div className="mt-8 rounded-2xl border border-line bg-surface p-6 sm:p-8">
+              <FormularioEmbaixador modo="publico" />
+            </div>
+          </section>
+        </main>
+        <PublicFooter />
+      </div>
+    </ForcedLight>
+  );
+}
