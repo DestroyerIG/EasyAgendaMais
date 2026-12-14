@@ -55,7 +55,7 @@ BFF_SHARED_SECRET=<o mesmo do backend>
 NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1
 NEXT_PUBLIC_SUPPORT_WHATSAPP=...
 NEXT_PUBLIC_WHATSAPP_CONTACT_URL=...
-NEXT_PUBLIC_META_PIXEL_ID=2166081767603206          # vazia também usa este ID; "off" desliga
+NEXT_PUBLIC_META_PIXEL_ID=...                       # o mesmo da Vercel, se o pixel estiver ligado
 ```
 
 Saem: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
