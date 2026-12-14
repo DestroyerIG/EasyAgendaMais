@@ -3,6 +3,8 @@ import express from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 // @ts-ignore
 import { requireAdmin } from '../middleware/rbac.js';
+import { ConcederSchema, EncerrarSchema, RenovarSchema } from '../modules/cortesias/cortesias.types.js';
+import { concederCortesia, encerrarCortesia, renovarCortesia } from '../modules/cortesias/cortesias.admin.controller.js';
 // @ts-ignore
 import { validate } from '../middleware/validate.js';
 // @ts-ignore
@@ -73,6 +75,9 @@ router.get('/tenants/:id/auditoria', validate({ params: adminActionParamsSchema,
 router.get('/tenants/:id/auditoria.csv', validate({ params: adminActionParamsSchema, query: adminTenantAuditQuerySchema }), exportAdminTenantAudit);
 router.patch('/tenants/:id/block', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), blockTenant);
 router.patch('/tenants/:id/unblock', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), unblockTenant);
+router.post('/tenants/:id/cortesia', validate({ params: adminActionParamsSchema, body: ConcederSchema }), concederCortesia);
+router.post('/tenants/:id/cortesia/renovar', validate({ params: adminActionParamsSchema, body: RenovarSchema }), renovarCortesia);
+router.post('/tenants/:id/cortesia/encerrar', validate({ params: adminActionParamsSchema, body: EncerrarSchema }), encerrarCortesia);
 router.patch('/tenants/:id/trial', validate({ params: adminActionParamsSchema, body: adminExtendTrialBodySchema }), estenderTeste);
 router.delete('/tenants/:id', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), softDeleteTenant);
 router.delete('/tenants/:id/definitivo', validate({ params: adminActionParamsSchema, body: adminHardDeleteBodySchema }), excluirDefinitivo);

@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
-const repo = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn(), cobrancaPendente: vi.fn() }));
+const repo = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn(), cobrancaPendente: vi.fn(), getSubscriptionStatus: vi.fn() }));
 const asaas = vi.hoisted(() => ({ atualizarCobranca: vi.fn(), atualizarAssinatura: vi.fn() }));
 
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: repo }));
@@ -48,5 +48,21 @@ describe('moverCobrancaRecorrente', () => {
       expect(await billingService.moverCobrancaRecorrente('b1', new Date())).toBe(false);
     }
     expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /billing/status em cortesia', () => {
+  it('traz o plano e o fim da cortesia', async () => {
+    repo.getSubscriptionStatus.mockResolvedValue({
+      plan: 'profissional', subscription_status: 'active', provider: 'asaas', metadata: {},
+      cortesia_id: 'c1', cortesia_plano: 'profissional', cortesia_fim: new Date('2027-04-10T12:00:00Z'),
+    });
+    const s = await billingService.getStatus('b1');
+    expect(s.cortesia).toEqual({ plano: 'profissional', fim: '2027-04-10T12:00:00.000Z' });
+  });
+
+  it('sem cortesia vem null', async () => {
+    repo.getSubscriptionStatus.mockResolvedValue({ plan: 'basico', subscription_status: 'active', provider: 'asaas', metadata: {} });
+    expect((await billingService.getStatus('b1')).cortesia).toBeNull();
   });
 });

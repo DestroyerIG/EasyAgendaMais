@@ -395,6 +395,21 @@ Mercado Pago e InfinitePay. Detalhes em `docs/FUNCIONALIDADES.md` › Recebiment
 
 SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409).
 
+## Cortesias (SuperAdmin, `/admin/tenants/:id/cortesia`)
+
+Plano grátis com prazo (programa de embaixadores). Corpo sempre com `confirmation: "CONFIRM"` e `reason` (5–500).
+
+| Método | Rota | Corpo | Observação |
+|---|---|---|---|
+| POST | `/admin/tenants/:id/cortesia` | `plano` (`basico`/`profissional`/`premium`), `prazoMeses` (`1`/`3`/`6`/`12`/`null` = sem prazo) | 201. Começa no fim do período já pago. Cobrança recorrente do Asaas (cartão ou Pix) vai para o fim; sem prazo cancela a assinatura. 409 `CORTESIA_ATIVA`, `NEGOCIO_BLOQUEADO` |
+| POST | `/admin/tenants/:id/cortesia/renovar` | `prazoMeses` | Novo período emenda no atual (o anterior fica `renovada`). 409 `SEM_CORTESIA` |
+| POST | `/admin/tenants/:id/cortesia/encerrar` | — | Cobrança adiada volta para hoje; volta o plano anterior. 409 `SEM_CORTESIA` |
+
+- `GET /admin/tenants/:id` traz `cortesia: { atual, historico }`; filtro `status=cortesia` na lista.
+- `GET /billing/status` traz `cortesia: { plano, fim } | null`; `GET /conta/estado` traz `cortesia: { fim, diasRestantes }` quando em cortesia.
+- Durante a cortesia, `POST /billing/checkout/session`, `/cancel`, `/reactivate`, `/change-plan` e `/change-plan/preview` respondem 409 `EM_CORTESIA`.
+- Rotina diária às 03:10 vence as cortesias com prazo terminado.
+
 ## Google Agenda (`/google-agenda`)
 
 | Método | Rota | Papel | Descrição |

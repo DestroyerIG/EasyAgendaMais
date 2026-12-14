@@ -966,6 +966,10 @@ export const billingService = {
       // Salão sob consulta: o valor que vale para este negócio no Salão (combinado, ou o legado de quem
       // já está no Salão); null = sob consulta.
       valorSalao: valorMensal({ plan: data.plan, metadata: data.metadata }, 'premium'),
+      // Programa de embaixadores: em cortesia, a tela de planos mostra o plano e até quando vale.
+      cortesia: data.cortesia_id && data.cortesia_plano
+        ? { plano: String(data.cortesia_plano), fim: data.cortesia_fim ? new Date(data.cortesia_fim as string).toISOString() : null }
+        : null,
     };
   },
 

@@ -12,9 +12,11 @@ const repo = vi.hoisted(() => ({
   auditoria: vi.fn(),
 }));
 const billing = vi.hoisted(() => ({ faturas: vi.fn() }));
+const cortesias = vi.hoisted(() => ({ doNegocio: vi.fn().mockResolvedValue({ atual: null, historico: [] }) }));
 
 vi.mock('../config/prisma.js', () => ({ prisma: {} }));
 vi.mock('../modules/admin/painel.repository.js', () => ({ painelRepository: repo }));
+vi.mock('../modules/cortesias/cortesias.service.js', () => ({ cortesiasService: cortesias }));
 vi.mock('../modules/billing/billingInfo.service.js', () => ({ billingInfoService: billing }));
 vi.mock('../middleware/auth.js', () => ({
   authMiddleware: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -95,6 +97,14 @@ describe('GET /admin/tenants/:id', () => {
     expect(d.faturas).toEqual([{ id: 'f1' }]);
     expect(d.proximaCobranca.valor).toBeGreaterThan(0);
     expect(billing.faturas).toHaveBeenCalledWith(ID, null);
+  });
+
+  it('traz a cortesia atual e o histórico', async () => {
+    const atual = { id: 'c1', plano: 'profissional', fim: '2027-04-10T12:00:00.000Z', situacao: 'ativa' };
+    cortesias.doNegocio.mockResolvedValueOnce({ atual, historico: [atual] });
+    const res = await request.get(`/api/v1/admin/tenants/${ID}`);
+    expect(res.body.data.cortesia).toEqual({ atual, historico: [atual] });
+    expect(cortesias.doNegocio).toHaveBeenCalledWith(ID);
   });
 
   it('faturas que falham não derrubam o detalhe: vem faturas null', async () => {

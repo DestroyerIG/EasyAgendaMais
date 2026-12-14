@@ -359,7 +359,10 @@ export const subscriptionRepository = {
              last_payment_date,
              canceled_at,
              metadata,
-             created_at
+             created_at,
+             cortesia_id,
+             (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano,
+             (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim
       FROM businesses
       WHERE id = ${businessId}::uuid AND active = true
     `);
