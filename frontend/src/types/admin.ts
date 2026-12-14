@@ -288,3 +288,29 @@ export interface ListaDepoimentosAdmin {
   /** Quantos depoimentos publicados existem agora (a landing precisa de um mínimo). */
   publicados: number;
 }
+
+export type AbaEmbaixadores = 'pendentes' | 'aprovados' | 'recusados';
+
+/** Espelha EmbaixadorAdmin de backend/src/modules/embaixadores/embaixadores.types.ts. */
+export interface EmbaixadorAdmin {
+  id: string;
+  negocio: string | null;
+  negocioId: string | null;
+  nome: string;
+  whatsapp: string;
+  email: string;
+  cidade: string;
+  uf: string;
+  perfil: string;
+  segmento: string;
+  redeSocial: string | null;
+  seguidores: number | null;
+  planoDivulgacao: string;
+  jaUsa: boolean;
+  apelido: string;
+  status: 'pendente' | 'aprovado' | 'recusado' | 'pausado' | 'encerrado';
+  motivoRecusa: string | null;
+  decididoEm: string | null;
+  criadoEm: string;
+  avisoWhatsapp: string | null;
+}

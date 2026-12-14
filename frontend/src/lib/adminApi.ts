@@ -2,6 +2,8 @@ import api from '@/lib/api';
 import { abrirErroEmBlob } from '@/lib/conta';
 import type {
   AbaDepoimentos,
+  AbaEmbaixadores,
+  EmbaixadorAdmin,
   AdminActionPayload,
   AdminAuditLog,
   AdminCoupon,
@@ -246,5 +248,19 @@ export const adminApi = {
 
   async corrigirDepoimento(id: string, texto: string): Promise<void> {
     await api.post(`/admin/depoimentos/${id}/corrigir`, { texto });
+  },
+
+  async listarEmbaixadores(aba: AbaEmbaixadores): Promise<EmbaixadorAdmin[]> {
+    // O interceptor de api.ts já desembrulhou o envelope: data é o array.
+    const response = await api.get<EmbaixadorAdmin[]>('/admin/embaixadores', { params: { aba } });
+    return response.data ?? [];
+  },
+
+  async decidirEmbaixador(
+    id: string,
+    acao: 'aprovar' | 'recusar' | 'pausar' | 'encerrar' | 'reativar',
+    motivo?: string,
+  ): Promise<void> {
+    await api.post(`/admin/embaixadores/${id}/${acao}`, motivo ? { motivo } : {});
   },
 };
