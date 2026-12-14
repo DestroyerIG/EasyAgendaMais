@@ -20,6 +20,7 @@ import { billingApi, type CheckoutPaymentMethod } from '@/lib/billing';
 import { isPlanId } from '@/lib/plans';
 import { getApiErrorCode } from '@/utils/handleApiError';
 import { PedidoDepoimento } from '@/components/depoimentos/PedidoDepoimento';
+import { CardEmbaixador } from '@/components/embaixadores/CardEmbaixador';
 import { buscarHoje, type HojeDto } from '@/lib/hoje';
 
 const PIX_STORAGE_KEY = 'easyagenda:pixCheckout';
@@ -191,6 +192,7 @@ export default function DashboardPage() {
           />
           <PrimeirosPassos ativo={user?.role === 'tenant_admin'} />
           {user?.role === 'tenant_admin' && <ConviteCartao dispensavel />}
+          {user?.role === 'tenant_admin' && <CardEmbaixador nome={hoje.saudacao.ownerName} email={user.email} />}
           <DashboardCards hoje={hoje} />
           {/* Ordem mobile (hoje-mobile.html, 1 coluna): Pendências, Próximas 2 horas,
               Gráfico — pelos order-1/2/3 abaixo, que no mobile valem para os 3 itens
