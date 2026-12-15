@@ -6,6 +6,7 @@ import type {
   AbaDepoimentos,
   AbaEmbaixadores,
   EmbaixadorAdmin,
+  IndicadoAdmin,
   AdminActionPayload,
   AdminAuditLog,
   AdminCoupon,
@@ -276,7 +277,13 @@ export const adminApi = {
     id: string,
     acao: 'aprovar' | 'recusar' | 'pausar' | 'encerrar' | 'reativar',
     motivo?: string,
-  ): Promise<void> {
-    await api.post(`/admin/embaixadores/${id}/${acao}`, motivo ? { motivo } : {});
+  ): Promise<{ emailEnviado: boolean | null }> {
+    const response = await api.post(`/admin/embaixadores/${id}/${acao}`, motivo ? { motivo } : {});
+    return { emailEnviado: response.data?.emailEnviado ?? null };
+  },
+
+  async indicadosDoEmbaixador(id: string): Promise<IndicadoAdmin[]> {
+    const response = await api.get<IndicadoAdmin[]>(`/admin/embaixadores/${id}/indicados`);
+    return response.data ?? [];
   },
 };

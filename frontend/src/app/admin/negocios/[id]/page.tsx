@@ -83,7 +83,7 @@ export default function AdminNegocioDetalhePage() {
       {detalhe && (
         <>
           <section aria-label="Resumo do negócio" className={cn(CAIXA, 'space-y-5 p-5 sm:p-6')}>
-            <CabecalhoNegocio negocio={detalhe.negocio} />
+            <CabecalhoNegocio negocio={detalhe.negocio} indicadoPor={detalhe.indicadoPor} />
             <CartoesNegocio detalhe={detalhe} />
             <AcoesSuperAdmin
               negocio={detalhe.negocio}

@@ -79,6 +79,7 @@ export const THEMED_PATHS: readonly string[] = [
   'src/app/cilios-e-sobrancelhas/page.tsx',
   'src/app/embaixadores',
   'src/components/embaixadores',
+  'src/components/indicacao',
   'src/components/marketing/PublicNavbar.tsx',
   'src/components/marketing/PublicFooter.tsx',
   'src/components/marketing/landing',

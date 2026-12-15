@@ -16,6 +16,8 @@ const cortesias = vi.hoisted(() => ({ doNegocio: vi.fn().mockResolvedValue({ atu
 
 vi.mock('../config/prisma.js', () => ({ prisma: {} }));
 vi.mock('../modules/admin/painel.repository.js', () => ({ painelRepository: repo }));
+const indicacoes = vi.hoisted(() => ({ doNegocio: vi.fn().mockResolvedValue(null) }));
+vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: indicacoes }));
 vi.mock('../modules/cortesias/cortesias.service.js', () => ({ cortesiasService: cortesias }));
 vi.mock('../modules/billing/billingInfo.service.js', () => ({ billingInfoService: billing }));
 vi.mock('../middleware/auth.js', () => ({
@@ -97,6 +99,14 @@ describe('GET /admin/tenants/:id', () => {
     expect(d.faturas).toEqual([{ id: 'f1' }]);
     expect(d.proximaCobranca.valor).toBeGreaterThan(0);
     expect(billing.faturas).toHaveBeenCalledWith(ID, null);
+  });
+
+  it('traz quem indicou o negócio', async () => {
+    const indicadoPor = { id: 'e1', nome: 'Bia Nails', situacao: 'valida' };
+    indicacoes.doNegocio.mockResolvedValueOnce(indicadoPor);
+    const res = await request.get(`/api/v1/admin/tenants/${ID}`);
+    expect(res.body.data.indicadoPor).toEqual(indicadoPor);
+    expect(indicacoes.doNegocio).toHaveBeenCalledWith(ID);
   });
 
   it('traz a cortesia atual e o histórico', async () => {

@@ -5,6 +5,7 @@ import {
   requestBackendAuth,
   successResponse,
 } from '@/lib/server/authBff';
+import { comIndicacao } from '@/lib/server/indicacaoBff';
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -22,7 +23,9 @@ export async function POST(request: NextRequest) {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(
+        body && typeof body === 'object' && !Array.isArray(body) ? comIndicacao(request, body as Record<string, unknown>) : body
+      ),
     });
 
     if (!upstream.response || upstream.networkError) {

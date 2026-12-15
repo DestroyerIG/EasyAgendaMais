@@ -5,6 +5,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../utils/response.js';
 import { billingService } from '../../services/billingService.js';
 import { couponService } from '../../services/couponService.js';
+import { indicacoesService } from '../indicacoes/indicacoes.service.js';
+import { PLANOS_COM_DESCONTO } from '../indicacoes/indicacoes.rules.js';
 import { AppError } from '../../utils/errors.js';
 import type { WebhookResult } from './billing.types.js';
 import { PLAN_PRICES, getPlanCatalog } from '../../config/planCatalog.js';
@@ -140,12 +142,31 @@ export const validateCoupon = async (
     const adjustedFinalAmount = finalAmount > 0 && finalAmount < 5 ? 5 : finalAmount;
     const adjustedDiscount = Number((baseAmount - adjustedFinalAmount).toFixed(2));
 
+    // Mesma regra do checkout: não somam, vale o maior.
+    const indicacao = await indicacoesService.descontoDisponivel(negocio, normalizedPlan, baseAmount);
+    const indicacaoMaior = !!indicacao && indicacao.valor >= adjustedDiscount;
+    const discount = indicacaoMaior ? indicacao.valor : adjustedDiscount;
+
     res.json({
       valid: true,
-      discount: adjustedDiscount,
-      finalAmount: adjustedFinalAmount,
+      discount,
+      finalAmount: Number((baseAmount - discount).toFixed(2)),
       originalAmount: baseAmount,
+      indicacaoMaior,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Desconto de quem veio por um embaixador, para as telas de pagamento. Null = sem desconto. */
+export const descontoIndicacao = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const negocio = (await subscriptionRepository.getBusinessBillingContext(req.user.businessId!)) as Record<string, unknown> | null;
+    const direito = await indicacoesService.direitoAoDesconto(negocio);
+    const fim = negocio?.subscription_current_period_end;
+    const emTeste = negocio?.subscription_status === 'trialing' && !!fim && new Date(fim as string | Date).getTime() > Date.now();
+    sendSuccess(res, direito ? { ...direito, planos: PLANOS_COM_DESCONTO, cartaoNaSegunda: !emTeste } : null);
   } catch (error) {
     next(error);
   }

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { EmbaixadorAdmin } from '@/types/admin';
 
-const adminApi = vi.hoisted(() => ({ listarEmbaixadores: vi.fn(), decidirEmbaixador: vi.fn() }));
+const adminApi = vi.hoisted(() => ({ listarEmbaixadores: vi.fn(), decidirEmbaixador: vi.fn(), indicadosDoEmbaixador: vi.fn() }));
 vi.mock('@/lib/adminApi', () => ({ adminApi }));
 
 const { default: EmbaixadoresPage } = await import('../page');
@@ -28,6 +28,10 @@ const item = (extra: Partial<EmbaixadorAdmin> = {}): EmbaixadorAdmin => ({
   decididoEm: null,
   criadoEm: '2026-12-14T10:00:00.000Z',
   avisoWhatsapp: null,
+  link: 'https://site.test/?ref=ana-nails',
+  cadastros: 0,
+  pagantes: 0,
+  progresso: null,
   ...extra,
 });
 
@@ -40,7 +44,7 @@ const abrirAba = (nome: string) => {
 beforeEach(() => {
   vi.clearAllMocks();
   adminApi.listarEmbaixadores.mockResolvedValue([item()]);
-  adminApi.decidirEmbaixador.mockResolvedValue(undefined);
+  adminApi.decidirEmbaixador.mockResolvedValue({ emailEnviado: null });
 });
 
 describe('/admin/embaixadores', () => {
@@ -99,6 +103,62 @@ describe('/admin/embaixadores', () => {
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Encerrar' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reativar' })).toBeNull();
+  });
+
+  const progresso = {
+    inicio: '2026-12-14T12:00:00.000Z', fim: '2027-06-14T12:00:00.000Z', pagantes: 2, meta: 3, encerrado: false, renovadaAte: null,
+  };
+  const aprovado = (extra: Partial<EmbaixadorAdmin> = {}) =>
+    item({ status: 'aprovado', negocioId: 'n1', cadastros: 5, pagantes: 2, progresso, ...extra });
+
+  it('aprovado mostra o link, os cadastros e o progresso do período', async () => {
+    adminApi.listarEmbaixadores.mockResolvedValue([aprovado()]);
+    render(<EmbaixadoresPage />);
+    expect(await screen.findByText('https://site.test/?ref=ana-nails')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar link' })).toBeInTheDocument();
+    expect(screen.getByText('5 cadastros · 2 pagantes')).toBeInTheDocument();
+    expect(screen.getByText('2 de 3 pagantes até 14/06/2027')).toBeInTheDocument();
+    expect(screen.queryByText(/Pode renovar/)).toBeNull();
+  });
+
+  it('com 3 pagantes, pode renovar; já renovada, mostra até quando', async () => {
+    adminApi.listarEmbaixadores.mockResolvedValue([
+      aprovado({ progresso: { ...progresso, pagantes: 3 } }),
+      aprovado({ id: 'e2', progresso: { ...progresso, pagantes: 4, renovadaAte: '2027-12-14T12:00:00.000Z' } }),
+    ]);
+    render(<EmbaixadoresPage />);
+    expect(await screen.findByRole('link', { name: 'Pode renovar' })).toHaveAttribute('href', '/admin/negocios/n1');
+    expect(screen.getByText('Renovada até 14/12/2027')).toBeInTheDocument();
+  });
+
+  it('pendente não mostra link nem números', async () => {
+    render(<EmbaixadoresPage />);
+    await screen.findByText('Ana Souza');
+    expect(screen.queryByRole('button', { name: 'Copiar link' })).toBeNull();
+    expect(screen.queryByText(/cadastros/)).toBeNull();
+  });
+
+  it('"Ver indicados" lista quem veio, com a situação', async () => {
+    adminApi.listarEmbaixadores.mockResolvedValue([aprovado()]);
+    const base = { criadoEm: '2026-12-16T12:00:00.000Z', origem: 'link', situacao: 'valida', motivo: null, primeiroPagamentoEm: null };
+    adminApi.indicadosDoEmbaixador.mockResolvedValue([
+      { ...base, negocioId: 'b1', negocio: 'Barbearia Zé', primeiroPagamentoEm: '2026-12-20' },
+      { ...base, negocioId: 'b2', negocio: 'Studio Lu', origem: 'codigo' },
+      { ...base, negocioId: 'b3', negocio: 'Ana 2', situacao: 'autoindicacao', motivo: 'whatsapp' },
+    ]);
+    render(<EmbaixadoresPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver indicados' }));
+    expect(await screen.findByRole('link', { name: 'Barbearia Zé' })).toHaveAttribute('href', '/admin/negocios/b1');
+    expect(screen.getByText(/Pagou em 20\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Ainda não pagou/)).toBeInTheDocument();
+    expect(screen.getByText(/Não conta: mesmo WhatsApp do embaixador/)).toBeInTheDocument();
+  });
+
+  it('avisa quando o e-mail da aprovação não saiu', async () => {
+    adminApi.decidirEmbaixador.mockResolvedValue({ emailEnviado: false });
+    render(<EmbaixadoresPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprovar' }));
+    expect(await screen.findByText(/o e-mail não saiu/)).toBeInTheDocument();
   });
 
   it('pausado pode ser reativado', async () => {

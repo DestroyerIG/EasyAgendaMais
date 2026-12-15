@@ -390,10 +390,15 @@ Mercado Pago e InfinitePay. Detalhes em `docs/FUNCIONALIDADES.md` › Recebiment
 |---|---|---|---|
 | POST | `/candidaturas` | Público (5 a cada 15 min por IP) | Candidatura ao programa; campo `site` é honeypot |
 | GET | `/apelido/:apelido` | Público (30 a cada 15 min por IP) | Apelido normalizado e se está livre |
+| GET | `/indicacao/:apelido` | Público (60 a cada 15 min por IP) | Confere o código: `{ apelido, nome }` (primeiro nome) ou `null` se não for de embaixador aprovado |
 | GET | `/minha` | Dona | Status e apelido da candidatura do negócio (ou `null`) |
 | POST | `/minha-candidatura` | Dona | Candidatura vinculada ao negócio |
 
-SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409).
+SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409). A lista traz `link`, `cadastros`, `pagantes` e `progresso` (período de cortesia de hoje); `GET /:id/indicados` lista quem veio por ele. `aprovar` envia o e-mail com link e código e responde `{ ok, emailEnviado }`.
+
+### Indicação
+
+O cadastro (`POST /auth/register` e `POST /auth/google/completar`) aceita `codigoIndicacao` e `origemIndicacao` (`link` | `codigo`), opcionais: código desconhecido é ignorado. O negócio indicado ganha 30% na primeira mensalidade (Solo e Equipe), uma vez, sem somar com cupom. No site, `/api/indicacao` guarda o `?ref` no cookie `indicacao` por 60 dias.
 
 ## Cortesias (SuperAdmin, `/admin/tenants/:id/cortesia`)
 
@@ -510,7 +515,8 @@ Campanhas (`/whatsapp/campanhas`):
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | GET | `/plans` | Público | Catálogo dos planos e matriz de recursos |
-| POST | `/validate-coupon` | Sessão | Valida cupom |
+| POST | `/validate-coupon` | Sessão | Valida cupom; `indicacaoMaior: true` quando o desconto da indicação vence |
+| GET | `/desconto-indicacao` | Sessão | Desconto da indicação ainda não usado, ou `null`; `cartaoNaSegunda` diz se no cartão ele fica para a segunda mensalidade |
 | POST | `/checkout/session` | Sessão | Checkout da assinatura (cartão no Checkout do Asaas ou Pix), com o teste de 7 ou 14 dias |
 | GET | `/status` | Sessão | Situação da assinatura |
 | POST | `/cancel` | Sessão | Cancela (acesso até o fim do período) |

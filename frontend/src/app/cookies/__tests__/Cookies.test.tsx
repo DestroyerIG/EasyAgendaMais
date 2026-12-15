@@ -23,10 +23,16 @@ describe('Política de Cookies', () => {
     expect(texto).toContain('Necessários');
     expect(texto).toContain('Marketing');
     expect(texto).toContain('pixel da Meta');
-    for (const nome of ['access_token', 'refresh_token', 'cookie_consent', 'easyagenda-theme', '_fbp', '_fbc', 'fr']) {
+    for (const nome of ['access_token', 'refresh_token', 'cookie_consent', 'easyagenda-theme', 'indicacao', '_fbp', '_fbc', 'fr']) {
       expect(texto).toContain(nome);
     }
     expect(texto).toContain('contato@easyconnectcg.com.br');
+  });
+
+  it('explica o cookie de indicação, que não depende do aceite de marketing', () => {
+    const { container } = render(<CookiesPage />);
+    expect(container.textContent).toContain('60 dias');
+    expect(container.textContent).toContain('link de um embaixador');
   });
 
   it('não promete mais do que o código garante sobre dados enviados', () => {

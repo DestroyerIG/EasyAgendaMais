@@ -6,7 +6,7 @@ import { requireRole } from '../../middleware/rbac.js';
 import { validate } from '../../middleware/validate.js';
 import { ipDoCliente } from '../authProprio/limites.js';
 import { ApelidoParamsSchema, CandidaturaSchema } from './embaixadores.types.js';
-import { apelido, candidatar, candidatarComoDono, minha } from './embaixadores.controller.js';
+import { apelido, candidatar, candidatarComoDono, indicacao, minha } from './embaixadores.controller.js';
 
 // Programa de embaixadores: candidatura pública (landing) e pelo painel da dona.
 const router = express.Router();
@@ -23,9 +23,12 @@ const limitar = (max: number, code: string) =>
   });
 const envioLimiter = limitar(5, 'RATE_LIMIT_EMBAIXADOR');
 const apelidoLimiter = limitar(30, 'RATE_LIMIT_EMBAIXADOR_APELIDO');
+const indicacaoLimiter = limitar(60, 'RATE_LIMIT_INDICACAO');
 
 router.post('/candidaturas', envioLimiter, validate({ body: CandidaturaSchema }), candidatar);
 router.get('/apelido/:apelido', apelidoLimiter, validate({ params: ApelidoParamsSchema }), apelido);
+// Confere o código de indicação do ?ref e do cadastro (devolve só o primeiro nome).
+router.get('/indicacao/:apelido', indicacaoLimiter, validate({ params: ApelidoParamsSchema }), indicacao);
 
 router.get('/minha', ...dona, minha);
 router.post('/minha-candidatura', ...dona, envioLimiter, validate({ body: CandidaturaSchema }), candidatarComoDono);

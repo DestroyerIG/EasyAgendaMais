@@ -11,6 +11,7 @@ import { SAAS_PLANS, isPlanId, type PlanId } from '@/lib/plans';
 import { getApiErrorMessage } from '@/utils/handleApiError';
 import { trackCadastroConcluido } from '@/lib/metaPixel';
 import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/cpfCnpj';
+import { CampoIndicacao } from '@/components/indicacao/CampoIndicacao';
 import { destinoAposConfirmar } from './destinoAposConfirmar';
 
 // Conta nova pelo Google: os dados do negócio, sem e-mail (vem do Google) e sem senha.
@@ -22,6 +23,7 @@ export function CompletarCadastroView() {
   const [email, setEmail] = useState('');
   const [form, setForm] = useState({ businessName: '', ownerName: '', whatsapp: '', cpfCnpj: '' });
   const [plano, setPlano] = useState<PlanId>('basico');
+  const [codigoIndicacao, setCodigoIndicacao] = useState<string | undefined>(undefined);
   const [erroDoc, setErroDoc] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const iniciou = useRef(false);
@@ -61,7 +63,7 @@ export function CompletarCadastroView() {
     try {
       const { data } = await api.post('/auth/google/completar', {
         businessName: form.businessName, ownerName: form.ownerName,
-        whatsapp: form.whatsapp, cpfCnpj, desiredPlan: plano,
+        whatsapp: form.whatsapp, cpfCnpj, desiredPlan: plano, codigoIndicacao,
       });
       trackCadastroConcluido('google');
       await refreshMe();
@@ -107,6 +109,7 @@ export function CompletarCadastroView() {
               {SAAS_PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
+          <CampoIndicacao id="completar-indicacao" value={codigoIndicacao} onChange={setCodigoIndicacao} />
           <Button type="submit" fullWidth size="lg" loading={enviando} disabled={!pronto}>
             Criar conta
           </Button>

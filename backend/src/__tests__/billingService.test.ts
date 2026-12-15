@@ -133,6 +133,7 @@ describe('billingService', () => {
       expiresAt: '2026-04-20T23:59:00.000Z',
       // Coupon support added later — no coupon applied in this scenario.
       coupon: null,
+      indicacao: null,
       discount: 0,
     });
 

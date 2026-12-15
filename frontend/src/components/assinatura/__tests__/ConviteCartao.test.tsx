@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const api = vi.hoisted(() => ({ getStatus: vi.fn(), createCheckoutSession: vi.fn() }));
+const api = vi.hoisted(() => ({ getStatus: vi.fn(), createCheckoutSession: vi.fn(), getDescontoIndicacao: vi.fn() }));
 vi.mock('@/lib/billing', () => ({ billingApi: api }));
 vi.mock('@/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
@@ -43,6 +43,15 @@ describe('convite do cartão', () => {
     await waitFor(() => expect(api.createCheckoutSession).toHaveBeenCalledWith('basico', 'card'));
     expect(assign).toHaveBeenCalledWith('https://asaas/c/1');
     vi.unstubAllGlobals();
+  });
+
+  it('mostra o desconto da indicação na primeira cobrança', async () => {
+    api.getStatus.mockResolvedValue(emTeste());
+    api.getDescontoIndicacao.mockResolvedValue({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'], cartaoNaSegunda: false });
+    render(<ConviteCartao />);
+    fireEvent.click(await screen.findByRole('radio', { name: /Solo/ }));
+    expect(await screen.findByText(/Indicação de Ana/)).toBeInTheDocument();
+    expect(screen.getByText(/34,93/)).toBeInTheDocument();
   });
 
   it('some com o cartão já cadastrado', async () => {

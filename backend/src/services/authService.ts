@@ -13,6 +13,8 @@ import { vocabularioDe } from '../config/vocabulario.js';
 import { emailService } from './emailService.js';
 import { conferirSenha, ehHashBcrypt, hashSenha } from '../modules/authProprio/senha.js';
 import { codigosService } from '../modules/authProprio/codigos.service.js';
+import { indicacoesService } from '../modules/indicacoes/indicacoes.service.js';
+import type { OrigemIndicacao } from '../modules/indicacoes/indicacoes.types.js';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -128,6 +130,8 @@ interface RegisterParams {
   password: string;
   desiredPlan?: string;
   emailRedirectTo?: string | null;
+  codigoIndicacao?: string;
+  origemIndicacao?: OrigemIndicacao;
 }
 
 interface LoginParams {
@@ -400,6 +404,8 @@ const registerFlow = async ({
   cpfCnpj,
   password,
   desiredPlan,
+  codigoIndicacao,
+  origemIndicacao,
 }: RegisterParams): Promise<RegisterResponse> => {
   const normalizedEmail = normalizeEmail(email);
   const onboardingDesiredPlan = desiredPlan || DEFAULT_PLAN;
@@ -434,6 +440,10 @@ const registerFlow = async ({
     }
     logger.error({ err: error, email: maskEmail(normalizedEmail) }, 'Erro ao gravar o cadastro pendente');
     throw new AppError('Erro ao iniciar cadastro. Tente novamente.', 500, 'REGISTER_ERROR');
+  }
+
+  if (pendingRegistration?.id) {
+    await indicacoesService.guardarNoPendente(pendingRegistration.id as string, codigoIndicacao, origemIndicacao);
   }
 
   const verificationEmailSent = await enviarConfirmacaoDeEmail({ email: normalizedEmail, businessName, ownerName });
@@ -609,6 +619,13 @@ const reconcileSupabaseConfirmedUser = async ({
         });
         businessId = (createdBusiness as Record<string, unknown>).id as string;
         summary.businessCreated = true;
+        await indicacoesService.registrarDoCadastro({
+          pendenteId: pendingReg.id as string,
+          businessId,
+          email: pendingReg.email as string,
+          whatsapp: pendingReg.whatsapp as string,
+          cpfCnpj: (pendingReg.cpf_cnpj as string) || null,
+        });
         logger.info(
           { event: 'tenant_created_new', businessId, email: normalizedEmail, supabaseUserId, reason, source: 'pending_registration' },
           'Reconciliação: novo tenant criado a partir de pending_registration'
@@ -907,6 +924,8 @@ export const authService = {
       cpfCnpj,
       password,
       desiredPlan,
+      codigoIndicacao,
+      origemIndicacao,
     }: RegisterParams
   ): Promise<RegisterResponse> {
     return registerFlow({
@@ -917,6 +936,8 @@ export const authService = {
       cpfCnpj,
       password,
       desiredPlan,
+      codigoIndicacao,
+      origemIndicacao,
     });
   },
 
@@ -1057,7 +1078,10 @@ export const authService = {
   async completarCadastroGoogle(
     res: Response,
     google: { sub: string; email: string; nome: string },
-    dados: { businessName: string; ownerName: string; whatsapp: string; cpfCnpj: string; desiredPlan: string }
+    dados: {
+      businessName: string; ownerName: string; whatsapp: string; cpfCnpj: string; desiredPlan: string;
+      codigoIndicacao?: string; origemIndicacao?: OrigemIndicacao;
+    }
   ): Promise<Record<string, unknown>> {
     // Abriu a tela em duas abas, ou criou a conta por outro caminho no meio: só entra.
     const ja = await this.entrarComGoogle(res, google);
@@ -1065,7 +1089,7 @@ export const authService = {
 
     const email = normalizeEmail(google.email);
     // O upsert por e-mail substitui um cadastro por senha que nunca foi confirmado.
-    await authRepository.upsertPendingRegistration(null, {
+    const pendente = await authRepository.upsertPendingRegistration(null, {
       email,
       supabaseUserId: null,
       businessName: dados.businessName,
@@ -1077,6 +1101,9 @@ export const authService = {
       passwordHash: generateSupabasePasswordHashPlaceholder(),
       authProvider: 'google',
     });
+    if (pendente?.id) {
+      await indicacoesService.guardarNoPendente(pendente.id as string, dados.codigoIndicacao, dados.origemIndicacao);
+    }
 
     const sessao = await concluirConfirmacao(res, {
       email,

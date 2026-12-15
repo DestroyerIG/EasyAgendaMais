@@ -9,6 +9,8 @@ const serviceMock = vi.hoisted(() => ({
   decidir: vi.fn(),
 }));
 vi.mock('../modules/embaixadores/embaixadores.service.js', () => ({ embaixadoresService: serviceMock }));
+const indicacoesMock = vi.hoisted(() => ({ conferir: vi.fn(), indicados: vi.fn() }));
+vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: indicacoesMock }));
 const usuario = vi.hoisted(() => ({ atual: { userId: 'u1', businessId: 'biz-1', role: 'tenant_admin' } }));
 vi.mock('../middleware/auth.js', () => ({
   authMiddleware: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -53,6 +55,12 @@ beforeEach(() => {
 });
 
 describe('rotas públicas', () => {
+  it('confere o código de indicação sem login', async () => {
+    indicacoesMock.conferir.mockResolvedValue({ apelido: 'ana', nome: 'Ana' });
+    const r = await request.get('/api/v1/embaixadores/indicacao/ana');
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ apelido: 'ana', nome: 'Ana' });
+  });
   it('candidatura válida → 201 sem negócio', async () => {
     const r = await request.post('/api/v1/embaixadores/candidaturas').send(corpo);
     expect(r.status).toBe(201);
@@ -103,6 +111,19 @@ describe('rotas do admin', () => {
     const r = await request.get('/api/v1/admin/embaixadores?aba=pendentes');
     expect(r.status).toBe(200);
     expect(serviceMock.listar).toHaveBeenCalledWith('pendentes');
+  });
+
+  it('lista os indicados de um embaixador', async () => {
+    indicacoesMock.indicados.mockResolvedValue([]);
+    const r = await request.get(`/api/v1/admin/embaixadores/${ID}/indicados`);
+    expect(r.status).toBe(200);
+    expect(indicacoesMock.indicados).toHaveBeenCalledWith(ID);
+  });
+
+  it('aprovar diz se o e-mail saiu', async () => {
+    serviceMock.decidir.mockResolvedValue({ emailEnviado: false });
+    const r = await request.post(`/api/v1/admin/embaixadores/${ID}/aprovar`).send({});
+    expect(r.body.data).toEqual({ ok: true, emailEnviado: false });
   });
 
   it('ação desconhecida → 400', async () => {

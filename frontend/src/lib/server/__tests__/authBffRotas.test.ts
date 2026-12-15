@@ -148,3 +148,19 @@ describe('POST /api/auth/google/completar', () => {
     expect(bff.setAuthCookies).toHaveBeenCalledWith(expect.anything(), 'a', 'r');
   });
 });
+
+describe('indicação no cadastro', () => {
+  const pedido = (corpo: unknown, cookies: string) =>
+    new NextRequest('http://site.test/api/auth/x', { method: 'POST', body: JSON.stringify(corpo), headers: { cookie: cookies } });
+  beforeEach(() => bff.requestBackendAuth.mockResolvedValue(upstream(200, { data: { token: 'a', refreshToken: 'r' } })));
+
+  it('cadastro por e-mail leva o link guardado', async () => {
+    const rotaRegister = await import('@/app/api/auth/register/route');
+    await rotaRegister.POST(pedido({ email: 'x@y.z' }, 'indicacao=ana'));
+    expect(corpoEnviado()).toEqual({ email: 'x@y.z', codigoIndicacao: 'ana', origemIndicacao: 'link' });
+  });
+  it('cadastro pelo Google leva o código digitado', async () => {
+    await rotaCompletar.POST(pedido({ businessName: 'S', codigoIndicacao: 'bia' }, 'g_cadastro=selo; indicacao=ana'));
+    expect(corpoEnviado()).toEqual({ businessName: 'S', codigoIndicacao: 'bia', origemIndicacao: 'codigo', cadastro: 'selo' });
+  });
+});

@@ -123,6 +123,7 @@ model Business {
   depoimentos          Depoimento[]
   depoimentoPedido     DepoimentoPedido?
   embaixadores         Embaixador[]
+  indicacao            Indicacao?
   cortesias            Cortesia[]    @relation("CortesiasDoNegocio")
   cortesiaAtiva        Cortesia?     @relation("CortesiaAtiva", fields: [cortesiaId], references: [id], onDelete: SetNull)
   conexaoRecebimento   ConexaoRecebimento?
@@ -1389,8 +1390,9 @@ model Embaixador {
   criadoEm        DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm    DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz(6)
 
-  business  Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  cortesias Cortesia[]
+  business   Business?   @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  cortesias  Cortesia[]
+  indicacoes Indicacao[]
 
   @@index([status, criadoEm(sort: Desc)])
   @@index([businessId])
@@ -1427,4 +1429,24 @@ model Cortesia {
   @@index([businessId, inicio(sort: Desc)])
   @@index([situacao, fim])
   @@map("cortesias")
+}
+
+// ─── Indicações ───────────────────────────────────────────────────────────────
+// Quem indicou cada negócio (programa de embaixadores, etapa 3). CHECKs ficam só na migração SQL.
+model Indicacao {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  embaixadorId       String    @map("embaixador_id") @db.Uuid
+  businessId         String    @unique @map("business_id") @db.Uuid
+  origem             String    @db.VarChar(10)
+  situacao           String    @default("valida") @db.VarChar(20)
+  motivo             String?   @db.VarChar(20)
+  descontoPercentual Int       @default(0) @map("desconto_percentual")
+  descontoUsadoEm    DateTime? @map("desconto_usado_em") @db.Timestamptz(6)
+  criadoEm           DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+
+  embaixador Embaixador @relation(fields: [embaixadorId], references: [id], onDelete: Cascade)
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([embaixadorId])
+  @@map("indicacoes")
 }

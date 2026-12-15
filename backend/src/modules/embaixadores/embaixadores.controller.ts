@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../utils/response.js';
+import { indicacoesService } from '../indicacoes/indicacoes.service.js';
 import { embaixadoresService as service } from './embaixadores.service.js';
 
 type H = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -12,6 +13,9 @@ export const candidatarComoDono: H = async (req, res, next) => {
 };
 export const apelido: H = async (req, res, next) => {
   try { sendSuccess(res, await service.apelidoDisponivel(req.params.apelido as string)); } catch (e) { next(e); }
+};
+export const indicacao: H = async (req, res, next) => {
+  try { sendSuccess(res, await indicacoesService.conferir(req.params.apelido as string)); } catch (e) { next(e); }
 };
 export const minha: H = async (req, res, next) => {
   try {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Banner, Button, buttonVariants, Icon, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
+import { IndicacoesEmbaixador } from '@/components/admin/embaixadores/IndicacoesEmbaixador';
 import { CAIXA } from '@/components/admin/formato';
 import { adminApi } from '@/lib/adminApi';
 import { cn } from '@/lib/cn';
@@ -97,6 +98,8 @@ function CardEmbaixadorAdmin({ item: e, ocupado, onAcao }: CardProps) {
         <p className="mt-1 whitespace-pre-line text-ink">{e.planoDivulgacao}</p>
       </div>
 
+      {e.status === 'aprovado' || e.status === 'pausado' || e.status === 'encerrado' ? <IndicacoesEmbaixador embaixador={e} /> : null}
+
       {e.motivoRecusa ? <p className="text-sm text-muted">Motivo da recusa: {e.motivoRecusa}</p> : null}
 
       {recusando ? (
@@ -174,6 +177,7 @@ export default function AdminEmbaixadoresPage() {
   const [carregando, setCarregando] = useState(true);
   const [ocupadoId, setOcupadoId] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   // Descarta respostas de pedidos antigos quando a aba muda antes de a anterior responder.
   const pedidoAtual = useRef(0);
@@ -193,14 +197,19 @@ export default function AdminEmbaixadoresPage() {
   useEffect(() => {
     setCarregando(true);
     setErro(null);
+    setAviso(null);
     void carregar(aba);
   }, [aba, carregar]);
 
   const executar = async (id: string, acao: AcaoEmbaixador, motivo?: string): Promise<boolean> => {
     setOcupadoId(id);
     setErro(null);
+    setAviso(null);
     try {
-      await adminApi.decidirEmbaixador(id, acao, motivo);
+      const { emailEnviado } = await adminApi.decidirEmbaixador(id, acao, motivo);
+      if (emailEnviado === false) {
+        setAviso('Embaixador aprovado, mas o e-mail não saiu. Avise pelo WhatsApp na aba Aprovados: a mensagem já leva o link.');
+      }
       return true;
     } catch (e) {
       setErro(mensagemDeErro(e));
@@ -231,6 +240,7 @@ export default function AdminEmbaixadoresPage() {
       </Tabs>
 
       {erro ? <Banner tone="danger" variant="inline">{erro}</Banner> : null}
+      {aviso ? <Banner tone="warning" variant="inline">{aviso}</Banner> : null}
 
       {carregando ? (
         <p className="text-sm text-muted">Carregando...</p>

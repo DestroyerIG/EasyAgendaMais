@@ -12,6 +12,7 @@ import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/c
 import { guardarSegmentoDoCadastro } from '@/lib/onboarding';
 import { guardarEscolhaTeste, type EscolhaTeste } from '@/lib/escolhaTeste';
 import { trackCadastroConcluido } from '@/lib/metaPixel';
+import { CampoIndicacao } from '@/components/indicacao/CampoIndicacao';
 import { BotaoGoogle } from './BotaoGoogle';
 import { TelaCarregandoPainel } from './TelaCarregandoPainel';
 
@@ -42,6 +43,7 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [verificationEmail, setVerificationEmail] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
   const [cpfCnpjValidationError, setCpfCnpjValidationError] = useState<string | null>(null);
+  const [codigoIndicacao, setCodigoIndicacao] = useState<string | undefined>(undefined);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -131,6 +133,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           whatsapp: formData.whatsapp,
           cpfCnpj: normalizedCpfCnpj,
           password: formData.password,
+          codigoIndicacao,
         });
 
         // Conversão dos anúncios: conta criada (sem dados pessoais no evento).
@@ -387,6 +390,8 @@ export function AuthForm({ mode }: AuthFormProps) {
                 </Link>
               </div>
             )}
+
+            {!isLogin && <CampoIndicacao id="register-indicacao" value={codigoIndicacao} onChange={setCodigoIndicacao} />}
 
             {!isLogin && (
               <fieldset className="space-y-2">

@@ -9,13 +9,14 @@ export const metadata = {
   description: 'Quais cookies o EasyAgenda+ usa, para que servem e como você pode escolher o que permitir.',
 };
 
-const LAST_UPDATE = '16 de novembro de 2026';
+const LAST_UPDATE = '15 de dezembro de 2026';
 
 const cookies = [
   { nome: 'access_token', categoria: 'Necessário', finalidade: 'Mantém a sua sessão autenticada.', duracao: '15 minutos' },
   { nome: 'refresh_token', categoria: 'Necessário', finalidade: 'Renova a sessão sem pedir a senha de novo.', duracao: '30 dias' },
   { nome: 'easyagenda-theme', categoria: 'Necessário', finalidade: 'Lembra a sua preferência de tema no painel.', duracao: 'Até ser apagado' },
   { nome: 'cookie_consent', categoria: 'Necessário', finalidade: 'Guarda a sua escolha sobre cookies.', duracao: '12 meses' },
+  { nome: 'indicacao', categoria: 'Indicação', finalidade: 'Guarda o apelido do embaixador cujo link você abriu, para aplicar o desconto no seu cadastro.', duracao: '60 dias' },
   { nome: '_fbp', categoria: 'Marketing', finalidade: 'Pixel da Meta: identifica o navegador para medir anúncios no Facebook e Instagram.', duracao: '90 dias' },
   { nome: '_fbc', categoria: 'Marketing', finalidade: 'Pixel da Meta: guarda o clique em um anúncio (parâmetro fbclid da URL) para medir conversões.', duracao: '90 dias' },
   { nome: 'fr', categoria: 'Marketing', finalidade: 'Pixel da Meta (domínio da Meta): entrega e mede a relevância dos anúncios.', duracao: '90 dias' },
@@ -46,6 +47,11 @@ export default function CookiesPage() {
             <p className="mt-3 leading-relaxed">
               <strong className="text-ink">Necessários (sempre ativos).</strong> Mantêm você logado, guardam o tema e a
               sua escolha sobre cookies. Sem eles o site não funciona, por isso não dependem de consentimento.
+            </p>
+            <p className="mt-3 leading-relaxed">
+              <strong className="text-ink">Indicação (só se você abrir o link de um embaixador).</strong> Guarda apenas o
+              apelido de quem indicou, para reconhecer a indicação e dar o desconto no cadastro. Não identifica você, não
+              acompanha a sua navegação e não é usado em anúncios. No cadastro, basta apagar o código para não usá-lo.
             </p>
             <p className="mt-3 leading-relaxed">
               <strong className="text-ink">Marketing (só com o seu aceite).</strong> O pixel da Meta mede e melhora os

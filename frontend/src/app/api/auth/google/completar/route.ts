@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { errorResponse, extractAuthTokens, requestBackendAuth, setAuthCookies, successResponse } from '@/lib/server/authBff';
 import { COOKIE_CADASTRO, apagarCookieGoogle, lerCookie } from '@/lib/server/googleBff';
+import { comIndicacao } from '@/lib/server/indicacaoBff';
 
 const EXPIROU = 'O tempo para completar o cadastro acabou. Entre com o Google de novo.';
 
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // A identidade vem só do cookie: o corpo não escolhe de quem é a conta.
-    body: JSON.stringify({ ...dados, cadastro }),
+    body: JSON.stringify({ ...comIndicacao(request, dados), cadastro }),
     cliente: request,
   });
   if (!upstream.response || upstream.networkError) {

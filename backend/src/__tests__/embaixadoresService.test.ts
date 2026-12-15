@@ -3,6 +3,10 @@ import { vi, describe, it, beforeEach, expect } from 'vitest';
 const prismaMock = vi.hoisted(() => ({ $queryRaw: vi.fn(), $executeRaw: vi.fn() }));
 const auditMock = vi.hoisted(() => ({ logAdminAction: vi.fn() }));
 vi.mock('../config/prisma.js', () => ({ prisma: prismaMock }));
+const emailMock = vi.hoisted(() => ({ sendAprovacaoEmbaixador: vi.fn(), getFrontendBaseUrl: () => 'https://site.test' }));
+const relatorioMock = vi.hoisted(() => ({ relatorio: vi.fn() }));
+vi.mock('../services/emailService.js', () => ({ emailService: emailMock }));
+vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: relatorioMock }));
 vi.mock('../services/auditLogService.js', () => ({ auditLogService: auditMock }));
 
 const { embaixadoresService } = await import('../modules/embaixadores/embaixadores.service.js');
@@ -31,6 +35,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   executadas.length = 0;
   respostas = [];
+  emailMock.sendAprovacaoEmbaixador.mockResolvedValue({ delivered: true, mode: 'smtp' });
+  relatorioMock.relatorio.mockResolvedValue(new Map());
   prismaMock.$queryRaw.mockImplementation(async (s: TemplateStringsArray) => {
     const texto = sql(s);
     for (const [chave, linhas] of respostas) if (texto.includes(chave)) return linhas;
@@ -145,6 +151,29 @@ describe('decidir', () => {
     );
   });
 
+  const pendente = { status: 'pendente', business_id: null, nome: 'Ana Souza', email: 'ana@x.com', apelido: 'ana' };
+
+  it('aprovar liga o negócio de mesmo e-mail e envia o e-mail com link e código', async () => {
+    respostas.push(['FROM embaixadores WHERE id', [pendente]]);
+    expect(await embaixadoresService.decidir(ID, 'aprovar', admin)).toEqual({ emailEnviado: true });
+    expect(executadas.some((e) => e.sql.includes('FROM businesses b') && e.valores.includes(ID))).toBe(true);
+    expect(emailMock.sendAprovacaoEmbaixador).toHaveBeenCalledWith({
+      to: 'ana@x.com', nome: 'Ana Souza', link: 'https://site.test/?ref=ana', codigo: 'ana',
+    });
+  });
+
+  it('falha no e-mail mantém a aprovação e avisa o admin', async () => {
+    respostas.push(['FROM embaixadores WHERE id', [pendente]]);
+    emailMock.sendAprovacaoEmbaixador.mockRejectedValue(new Error('smtp fora'));
+    expect(await embaixadoresService.decidir(ID, 'aprovar', admin)).toEqual({ emailEnviado: false });
+  });
+
+  it('outras ações não enviam e-mail', async () => {
+    respostas.push(['FROM embaixadores WHERE id', [{ ...pendente, status: 'aprovado' }]]);
+    expect(await embaixadoresService.decidir(ID, 'pausar', admin)).toEqual({ emailEnviado: null });
+    expect(emailMock.sendAprovacaoEmbaixador).not.toHaveBeenCalled();
+  });
+
   it('outra decisão no meio (UPDATE sem linha) vira 409', async () => {
     respostas.push(['FROM embaixadores WHERE id', [{ status: 'pendente', business_id: null }]]);
     prismaMock.$executeRaw.mockResolvedValueOnce(0);
@@ -164,7 +193,10 @@ describe('listar', () => {
       { ...linha, status: 'aprovado' },
       { ...linha, id: 'x', status: 'pausado' },
     ]]);
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 4, pagantes: 2, progresso: null }]]));
     const itens = await embaixadoresService.listar('aprovados');
+    expect(itens[0]).toMatchObject({ link: 'https://site.test/?ref=ana', cadastros: 4, pagantes: 2, progresso: null });
+    expect(itens[1]).toMatchObject({ cadastros: 0, pagantes: 0, progresso: null });
     expect(itens[0]?.avisoWhatsapp).toMatch(/^https:\/\/wa\.me\/5511988887777\?text=/);
     expect(itens[1]?.avisoWhatsapp).toBeNull();
     expect(itens[0]?.criadoEm).toBe('2026-12-14T10:00:00.000Z');
