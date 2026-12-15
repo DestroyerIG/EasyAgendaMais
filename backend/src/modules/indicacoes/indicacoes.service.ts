@@ -6,9 +6,10 @@ import {
   motivoAutoindicacao,
   planoTemDesconto,
   primeiroNome,
+  progressoDoPeriodo,
   valorDoDesconto,
 } from './indicacoes.rules.js';
-import type { CodigoConferido, OrigemIndicacao } from './indicacoes.types.js';
+import type { CodigoConferido, Indicado, OrigemIndicacao, ResumoIndicacoes, SituacaoIndicacao } from './indicacoes.types.js';
 
 async function embaixadorDoCodigo(codigo: string | null | undefined) {
   const apelido = normalizarApelido(codigo ?? '');
@@ -104,6 +105,38 @@ export const indicacoesService = {
 
   devolverDesconto(businessId: string): Promise<void> {
     return repo.devolverDesconto(businessId);
+  },
+
+  async relatorio(embaixadorIds: string[], agora: Date = new Date()): Promise<Map<string, ResumoIndicacoes>> {
+    if (embaixadorIds.length === 0) return new Map();
+    const [indicados, cortesias] = await Promise.all([repo.indicadosDe(embaixadorIds), repo.cortesiasDe(embaixadorIds)]);
+    return new Map(
+      embaixadorIds.map((id) => {
+        const validos = indicados.filter((i) => i.embaixador_id === id && i.situacao === 'valida');
+        const pagos = validos.flatMap((i) => (i.primeiro_pagamento_em ? [i.primeiro_pagamento_em] : []));
+        const periodos = cortesias
+          .filter((c) => c.embaixador_id === id)
+          .map((c) => ({ concedidaEm: c.concedida_em, inicio: c.inicio, fim: c.fim, encerradaEm: c.encerrada_em, situacao: c.situacao }));
+        return [id, { cadastros: validos.length, pagantes: pagos.length, progresso: progressoDoPeriodo(periodos, pagos, agora) }];
+      }),
+    );
+  },
+
+  async indicados(embaixadorId: string): Promise<Indicado[]> {
+    return (await repo.indicadosDe([embaixadorId])).map((i) => ({
+      negocioId: i.business_id,
+      negocio: i.negocio,
+      criadoEm: i.criado_em.toISOString(),
+      origem: i.origem,
+      situacao: i.situacao,
+      motivo: i.motivo,
+      primeiroPagamentoEm: i.primeiro_pagamento_em ? i.primeiro_pagamento_em.toISOString().slice(0, 10) : null,
+    }));
+  },
+
+  /** Quem indicou o negócio, para o detalhe no admin. */
+  doNegocio(businessId: string): Promise<{ id: string; nome: string; situacao: SituacaoIndicacao } | null> {
+    return repo.doNegocio(businessId);
   },
 
   /** Pix com desconto pago: o dinheiro já entrou, então falhar aqui só vai para o log. */

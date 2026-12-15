@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer/index.js';
 import { AppError } from '../utils/errors.js';
+import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from '../modules/embaixadores/embaixadores.constantes.js';
 import logger from '../utils/logger.js';
 import { maskEmail } from '../utils/mask.js';
 
@@ -291,6 +292,41 @@ export const emailService = {
         throw new AppError('Envio de e-mail não configurado.', 503, 'SMTP_NOT_CONFIGURED');
       }
       logger.info({ email: maskEmail(to), url }, 'Link de nova senha gerado (modo desenvolvimento)');
+      return { delivered: false, mode: 'log' };
+    }
+    await mailTransport.sendMail({ from: config.from, to, subject, html, text });
+    return { delivered: true, mode: 'smtp' };
+  },
+
+  /** Aprovação no programa de embaixadores, com o link e o código. Lança se o envio falhar. */
+  async sendAprovacaoEmbaixador({ to, nome, link, codigo }: { to: string; nome: string; link: string; codigo: string }): Promise<EmailDeliveryResult> {
+    const primeiro = nome.trim().split(/\s+/)[0] || nome;
+    const subject = 'Você foi aprovado no programa de embaixadores do EasyAgenda+';
+    const paragrafos = [
+      'Sua candidatura ao programa de embaixadores foi aprovada. Divulgue o seu link: quem se cadastrar em até 60 dias depois do clique conta como indicação sua.',
+      `Quem preferir pode digitar o código "${codigo}" no campo "Código de indicação" do cadastro.`,
+      `Quem entra por você ganha ${DESCONTO_INDICACAO_PERCENTUAL}% de desconto na primeira mensalidade dos planos Solo e Equipe.`,
+      `Seu plano de cortesia é renovado a cada período em que ${PAGANTES_PARA_RENOVAR} indicados pagarem a primeira mensalidade. Indicar o próprio negócio não conta.`,
+    ];
+    const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="margin: 0 0 16px; color: #111827;">Boas-vindas ao programa de embaixadores</h2>
+      <p style="margin: 0 0 12px;">Olá, ${escaparHtml(primeiro)}.</p>
+      <p style="margin: 0 0 12px;">${escaparHtml(paragrafos[0])}</p>
+      <p style="margin: 0 0 20px; word-break: break-all;"><strong><a href="${escaparHtml(link)}">${escaparHtml(link)}</a></strong></p>
+      ${paragrafos.slice(1).map((p) => `<p style="margin: 0 0 12px;">${escaparHtml(p)}</p>`).join('\n      ')}
+    </div>
+  `;
+    const text = [`Olá, ${primeiro}.`, '', paragrafos[0], link, '', ...paragrafos.slice(1)].join('\n');
+
+    if (resendConfigurado()) {
+      await enviarPeloResend({ to, subject, html, text });
+      return { delivered: true, mode: 'smtp' };
+    }
+    const config = getSmtpConfig();
+    const mailTransport = config.isConfigured ? getTransporter() : null;
+    if (!mailTransport) {
+      logger.warn({ email: maskEmail(to) }, 'E-mail não configurado: aprovação do embaixador não enviada');
       return { delivered: false, mode: 'log' };
     }
     await mailTransport.sendMail({ from: config.from, to, subject, html, text });

@@ -1,10 +1,14 @@
 import { AppError, ValidationError } from '../../utils/errors.js';
 import logger from '../../utils/logger.js';
 import { auditLogService } from '../../services/auditLogService.js';
+import { emailService } from '../../services/emailService.js';
+import { indicacoesService } from '../indicacoes/indicacoes.service.js';
+import type { ResumoIndicacoes } from '../indicacoes/indicacoes.types.js';
 import { embaixadoresRepository as repo } from './embaixadores.repository.js';
 import type { AdminLinha } from './embaixadores.repository.js';
 import {
   apelidoValido,
+  linkIndicacao,
   linkWhatsapp,
   normalizarApelido,
   proximoStatus,
@@ -41,12 +45,32 @@ const STATUS_DA_ABA: Record<Aba, StatusEmbaixador[]> = {
   recusados: ['recusado'],
 };
 
+const linkDe = (apelido: string): string => linkIndicacao(emailService.getFrontendBaseUrl(), apelido);
+
 function aviso(l: AdminLinha): string | null {
-  if (l.status !== 'aprovado' && l.status !== 'recusado') return null;
-  return linkWhatsapp(l.whatsapp, textoAvisoWhatsapp({ nome: l.nome, status: l.status, motivo: l.motivo_recusa }));
+  if (l.status === 'aprovado') {
+    return linkWhatsapp(l.whatsapp, textoAvisoWhatsapp({ nome: l.nome, status: l.status, link: linkDe(l.apelido), apelido: l.apelido }));
+  }
+  if (l.status === 'recusado') {
+    return linkWhatsapp(l.whatsapp, textoAvisoWhatsapp({ nome: l.nome, status: l.status, motivo: l.motivo_recusa }));
+  }
+  return null;
 }
 
-const paraAdmin = (l: AdminLinha): EmbaixadorAdmin => ({
+/** False se não saiu: a aprovação vale, e o admin avisa pelo WhatsApp. */
+async function avisarAprovacao(id: string, e: { nome: string; email: string; apelido: string }): Promise<boolean> {
+  try {
+    const r = await emailService.sendAprovacaoEmbaixador({ to: e.email, nome: e.nome, link: linkDe(e.apelido), codigo: e.apelido });
+    return r.delivered;
+  } catch (err) {
+    logger.error({ err, embaixadorId: id }, 'Falha ao enviar o e-mail de aprovação do embaixador');
+    return false;
+  }
+}
+
+const SEM_INDICACOES: ResumoIndicacoes = { cadastros: 0, pagantes: 0, progresso: null };
+
+const paraAdmin = (l: AdminLinha, resumo: ResumoIndicacoes = SEM_INDICACOES): EmbaixadorAdmin => ({
   id: l.id,
   negocio: l.negocio,
   negocioId: l.business_id,
@@ -67,6 +91,8 @@ const paraAdmin = (l: AdminLinha): EmbaixadorAdmin => ({
   decididoEm: l.decidido_em ? l.decidido_em.toISOString() : null,
   criadoEm: l.criado_em.toISOString(),
   avisoWhatsapp: aviso(l),
+  link: linkDe(l.apelido),
+  ...resumo,
 });
 
 export const embaixadoresService = {
@@ -135,7 +161,9 @@ export const embaixadoresService = {
   },
 
   async listar(aba: Aba): Promise<EmbaixadorAdmin[]> {
-    return (await repo.listar(STATUS_DA_ABA[aba])).map(paraAdmin);
+    const linhas = await repo.listar(STATUS_DA_ABA[aba]);
+    const resumos = await indicacoesService.relatorio(aba === 'aprovados' ? linhas.map((l) => l.id) : []);
+    return linhas.map((l) => paraAdmin(l, resumos.get(l.id)));
   },
 
   async decidir(
@@ -144,8 +172,8 @@ export const embaixadoresService = {
     admin: UsuarioAdmin,
     motivo?: string,
     req: RequisicaoAuditavel = null,
-  ): Promise<void> {
-    const atual = await repo.statusDe(id);
+  ): Promise<{ emailEnviado: boolean | null }> {
+    const atual = await repo.paraDecidir(id);
     if (!atual) throw new AppError('Candidatura não encontrada', 404, 'NOT_FOUND');
 
     const para = proximoStatus(atual.status, acao);
@@ -176,5 +204,13 @@ export const embaixadoresService = {
     } catch (err) {
       logger.error({ err, acao, resourceId: id }, 'Falha ao registrar auditoria de embaixador');
     }
+
+    if (acao !== 'aprovar') return { emailEnviado: null };
+    try {
+      await repo.ligarNegocioPeloEmail(id);
+    } catch (err) {
+      logger.error({ err, embaixadorId: id }, 'Falha ao ligar o embaixador ao negócio de mesmo e-mail');
+    }
+    return { emailEnviado: await avisarAprovacao(id, atual) };
   },
 };

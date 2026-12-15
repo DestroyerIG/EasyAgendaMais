@@ -1,4 +1,5 @@
 import { linhaCsv } from '../crm/csv.js';
+import { indicacoesService } from '../indicacoes/indicacoes.service.js';
 import { cortesiasService } from '../cortesias/cortesias.service.js';
 import { SEGMENTOS_VALIDOS } from '../../config/vocabulario.js';
 import { painelRepository, type CategoriaAuditoria } from './painel.repository.js';
@@ -173,8 +174,9 @@ export const painelService = {
     const agora = new Date();
     const [l, extras] = await Promise.all([painelRepository.linhaNegocio(id), painelRepository.extrasNegocio(id)]);
     if (!l || !extras) throw new NotFoundError('Negócio');
-    const [ltv, uso, faturas, cortesia] = await Promise.all([
+    const [ltv, uso, faturas, cortesia, indicadoPor] = await Promise.all([
       painelRepository.ltv(id), painelRepository.uso(id), faturasOuNull(id), cortesiasService.doNegocio(id),
+      indicacoesService.doNegocio(id),
     ]);
     const listado = paraListado(l, agora);
     const pagante = listado.status === 'ativo' || listado.status === 'carencia';
@@ -200,6 +202,7 @@ export const painelService = {
         : null,
       faturas,
       cortesia,
+      indicadoPor,
       uso: {
         ...uso,
         limiteProfissionais: limiteProfissionais(l.plano),

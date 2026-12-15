@@ -41,6 +41,14 @@ export interface AdminLinha {
   criado_em: Date;
 }
 
+export interface LinhaDecisao {
+  status: StatusEmbaixador;
+  business_id: string | null;
+  nome: string;
+  email: string;
+  apelido: string;
+}
+
 export const embaixadoresRepository = {
   /** Candidatura não recusada da mesma pessoa (e-mail ou WhatsApp): pendente ou já participante. */
   async ativaDe(email: string, whatsapp: string): Promise<StatusEmbaixador | null> {
@@ -84,9 +92,9 @@ export const embaixadoresRepository = {
     return r[0] ?? null;
   },
 
-  async statusDe(id: string): Promise<{ status: StatusEmbaixador; business_id: string | null } | null> {
-    const r = await prisma.$queryRaw<{ status: StatusEmbaixador; business_id: string | null }[]>`
-      SELECT status, business_id FROM embaixadores WHERE id = ${id}::uuid`;
+  async paraDecidir(id: string): Promise<LinhaDecisao | null> {
+    const r = await prisma.$queryRaw<LinhaDecisao[]>`
+      SELECT status, business_id, nome, email, apelido FROM embaixadores WHERE id = ${id}::uuid`;
     return r[0] ?? null;
   },
 
@@ -104,6 +112,14 @@ export const embaixadoresRepository = {
           motivo_recusa = ${motivo}, atualizado_em = now()
       WHERE id = ${id}::uuid AND status = ${de}`;
     return n > 0;
+  },
+
+  /** Quem se candidatou sem login mas já tem conta com o mesmo e-mail. */
+  async ligarNegocioPeloEmail(id: string): Promise<void> {
+    await prisma.$executeRaw`
+      UPDATE embaixadores e SET business_id = b.id, atualizado_em = now()
+      FROM businesses b
+      WHERE e.id = ${id}::uuid AND e.business_id IS NULL AND lower(b.email) = lower(e.email)`;
   },
 
   listar(status: StatusEmbaixador[]): Promise<AdminLinha[]> {

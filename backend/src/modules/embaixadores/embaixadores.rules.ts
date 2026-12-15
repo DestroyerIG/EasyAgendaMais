@@ -1,7 +1,8 @@
+import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from './embaixadores.constantes.js';
 import type { AcaoAdmin, StatusEmbaixador } from './embaixadores.types.js';
 
 export const APELIDO_MAX = 30;
-export const PAGANTES_PARA_RENOVAR = 3;
+export { PAGANTES_PARA_RENOVAR };
 
 const APELIDO_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 
@@ -34,17 +35,24 @@ export function proximoStatus(atual: StatusEmbaixador, acao: AcaoAdmin): StatusE
   return TRANSICOES[acao][atual] ?? null;
 }
 
-export function textoAvisoWhatsapp(e: {
-  nome: string;
-  status: 'aprovado' | 'recusado';
-  motivo?: string | null;
-}): string {
+/** Página inicial com o ?ref: o site confere o apelido e guarda a indicação por 60 dias. */
+export const linkIndicacao = (base: string, apelido: string): string =>
+  `${base.replace(/\/+$/, '')}/?ref=${encodeURIComponent(apelido)}`;
+
+export function textoAvisoWhatsapp(
+  e: { nome: string } & (
+    | { status: 'aprovado'; link: string; apelido: string }
+    | { status: 'recusado'; motivo?: string | null }
+  ),
+): string {
   const primeiro = e.nome.trim().split(/\s+/)[0] ?? e.nome;
   if (e.status === 'aprovado') {
     return (
       `Olá, ${primeiro}! Sua candidatura ao programa de embaixadores do EasyAgenda+ foi aprovada. ` +
-      `Você vai usar o plano de cortesia e ele é renovado a cada período em que você trouxer ` +
-      `${PAGANTES_PARA_RENOVAR} pagantes. Em breve mandamos por aqui os próximos passos e o material de divulgação.`
+      `Seu link de indicação é ${e.link} e vale por 60 dias depois do clique. Quem preferir pode digitar o ` +
+      `código "${e.apelido}" no cadastro. Quem entra por você ganha ${DESCONTO_INDICACAO_PERCENTUAL}% de desconto na ` +
+      `primeira mensalidade. Seu plano de cortesia é renovado a cada período em que você trouxer ` +
+      `${PAGANTES_PARA_RENOVAR} pagantes.`
     );
   }
   return (

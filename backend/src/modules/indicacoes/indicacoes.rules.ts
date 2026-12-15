@@ -1,9 +1,8 @@
-import { PAGANTES_PARA_RENOVAR } from '../embaixadores/embaixadores.rules.js';
+import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from '../embaixadores/embaixadores.constantes.js';
 
 // Regras puras da indicação (programa de embaixadores, etapa 3).
 
-/** Desconto do indicado na primeira mensalidade. O valor é copiado para a indicação no cadastro. */
-export const DESCONTO_INDICACAO_PERCENTUAL = 30;
+export { DESCONTO_INDICACAO_PERCENTUAL };
 /** Salão fica fora: o valor dele é combinado caso a caso. */
 export const PLANOS_COM_DESCONTO = ['basico', 'profissional'];
 /** Menor cobrança aceita pelo Asaas. */

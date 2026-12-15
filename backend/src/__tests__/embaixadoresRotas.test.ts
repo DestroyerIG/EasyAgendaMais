@@ -113,6 +113,19 @@ describe('rotas do admin', () => {
     expect(serviceMock.listar).toHaveBeenCalledWith('pendentes');
   });
 
+  it('lista os indicados de um embaixador', async () => {
+    indicacoesMock.indicados.mockResolvedValue([]);
+    const r = await request.get(`/api/v1/admin/embaixadores/${ID}/indicados`);
+    expect(r.status).toBe(200);
+    expect(indicacoesMock.indicados).toHaveBeenCalledWith(ID);
+  });
+
+  it('aprovar diz se o e-mail saiu', async () => {
+    serviceMock.decidir.mockResolvedValue({ emailEnviado: false });
+    const r = await request.post(`/api/v1/admin/embaixadores/${ID}/aprovar`).send({});
+    expect(r.body.data).toEqual({ ok: true, emailEnviado: false });
+  });
+
   it('ação desconhecida → 400', async () => {
     const r = await request.post(`/api/v1/admin/embaixadores/${ID}/apagar`).send({});
     expect(r.status).toBe(400);

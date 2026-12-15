@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   apelidoValido,
+  linkIndicacao,
   linkWhatsapp,
   normalizarApelido,
   proximoStatus,
@@ -59,11 +60,15 @@ describe('aviso no WhatsApp', () => {
   it('não duplica o 55', () => {
     expect(linkWhatsapp('5511988887777', 'oi tudo')).toBe('https://wa.me/5511988887777?text=oi%20tudo');
   });
-  it('aprovação fala dos 3 pagantes e não promete link', () => {
-    const t = textoAvisoWhatsapp({ nome: 'Ana', status: 'aprovado' });
-    expect(t).toContain('Ana');
+  it('aprovação traz o link, o código, os 3 pagantes e os 30% do indicado', () => {
+    const link = linkIndicacao('https://site.test', 'ana');
+    expect(link).toBe('https://site.test/?ref=ana');
+    const t = textoAvisoWhatsapp({ nome: 'Ana Souza', status: 'aprovado', link, apelido: 'ana' });
+    expect(t).toContain('Olá, Ana!');
+    expect(t).toContain(link);
+    expect(t).toContain('código "ana"');
     expect(t).toContain('3 pagantes');
-    expect(t.toLowerCase()).not.toContain('link');
+    expect(t).toContain('30%');
   });
   it('recusa traz o motivo', () => {
     const t = textoAvisoWhatsapp({ nome: 'Ana', status: 'recusado', motivo: 'Perfil fora do setor' });

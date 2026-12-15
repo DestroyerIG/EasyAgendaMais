@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Progresso } from '../indicacoes/indicacoes.rules.js';
 
 export const STATUS = ['pendente', 'aprovado', 'recusado', 'pausado', 'encerrado'] as const;
 export type StatusEmbaixador = (typeof STATUS)[number];
@@ -39,6 +40,7 @@ export type Aba = (typeof ABAS)[number];
 
 export const ListaAdminQuerySchema = z.object({ aba: z.enum(ABAS) });
 export const AcaoParamsSchema = z.object({ id: z.string().uuid(), acao: z.enum(ACOES) });
+export const IdParamsSchema = z.object({ id: z.string().uuid() });
 export const AcaoBodySchema = z.object({ motivo: z.string().trim().max(500).optional() });
 export const ApelidoParamsSchema = z.object({ apelido: z.string().min(1).max(60) });
 
@@ -63,6 +65,12 @@ export interface EmbaixadorAdmin {
   decididoEm: string | null;
   criadoEm: string;
   avisoWhatsapp: string | null;
+  /** Link de indicação (?ref). Só marca gente nova enquanto o status for aprovado. */
+  link: string;
+  cadastros: number;
+  pagantes: number;
+  /** Pagantes do período de cortesia de hoje. Null sem cortesia. */
+  progresso: Progresso | null;
 }
 
 export interface MinhaCandidatura {
