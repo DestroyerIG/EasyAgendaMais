@@ -14,6 +14,7 @@ vi.mock('../utils/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), 
 const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
 const { planChangeRepository } = await import('../modules/billing/planChange.repository.js');
 const { semCortesia } = await import('../modules/cortesias/semCortesia.middleware.js');
+const { default: router } = await import('../modules/billing/billing.routes.js');
 
 /** Texto do SQL de uma chamada (Prisma.sql ou template literal). */
 const sqlDe = (arg: unknown): string => {
@@ -71,7 +72,6 @@ describe('semCortesia', () => {
 
 describe('rotas do dono', () => {
   it('checkout, cancelar, reativar e trocar plano passam pelo semCortesia', async () => {
-    const { default: router } = await import('../modules/billing/billing.routes.js');
     const protegidas = (router as unknown as { stack: { route?: { path: string; methods: Record<string, boolean>; stack: { handle: unknown }[] } }[] }).stack
       .filter((l) => l.route?.stack.some((s) => s.handle === semCortesia))
       .map((l) => `${Object.keys(l.route!.methods)[0].toUpperCase()} ${l.route!.path}`);

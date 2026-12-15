@@ -28,8 +28,16 @@ export function cortesiaVigente(c: { situacao: SituacaoCortesia; fim: Date | nul
   return c.fim === null || c.fim.getTime() > agora.getTime();
 }
 
-export function statusAoVencer(c: { cobrancaAdiada: boolean; statusAssinaturaAnterior: string }): 'active' | 'trialing' | 'incomplete' {
-  if (!c.cobrancaAdiada) return 'incomplete';
+/**
+ * Status do negócio quando a cortesia acaba. Só volta ao de antes se há cobrança adiada que ainda vai
+ * ser feita: assinatura cancelada durante a cortesia não cobra mais ninguém, então pede assinatura nova.
+ */
+export function statusAoVencer(c: {
+  cobrancaAdiada: boolean;
+  statusAssinaturaAnterior: string;
+  assinaturaCancelada?: boolean;
+}): 'active' | 'trialing' | 'incomplete' {
+  if (!c.cobrancaAdiada || c.assinaturaCancelada) return 'incomplete';
   return c.statusAssinaturaAnterior === 'trialing' ? 'trialing' : 'active';
 }
 

@@ -59,6 +59,9 @@ describe('statusAoVencer', () => {
     expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'active' })).toBe('active');
     expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'pending' })).toBe('active');
   });
+  it('assinatura cancelada durante a cortesia pede assinatura, não libera de graça', () => {
+    expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'active', assinaturaCancelada: true })).toBe('incomplete');
+  });
   it('sem cobrança adiada pede assinatura', () => {
     expect(statusAoVencer({ cobrancaAdiada: false, statusAssinaturaAnterior: 'active' })).toBe('incomplete');
   });

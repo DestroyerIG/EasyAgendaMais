@@ -126,7 +126,16 @@ export const cortesiasRepository = {
       `);
       if (rows.length === 0) return null;
       const c = await porId(tx, id);
-      const status = statusAoVencer({ cobrancaAdiada: c.cobranca_adiada, statusAssinaturaAnterior: c.status_assinatura_anterior });
+      const negocio = await tx.$queryRaw<{ cancelada: boolean }[]>(Prisma.sql`
+        SELECT (provider_subscription_id IS NULL OR COALESCE(subscription_cancel_at_period_end, false)
+                OR subscription_status = 'canceled') AS cancelada
+        FROM businesses WHERE id = ${c.business_id}::uuid
+      `);
+      const status = statusAoVencer({
+        cobrancaAdiada: c.cobranca_adiada,
+        statusAssinaturaAnterior: c.status_assinatura_anterior,
+        assinaturaCancelada: negocio[0]?.cancelada ?? true,
+      });
       await tx.$executeRaw(Prisma.sql`
         UPDATE businesses SET plan = ${c.plano_anterior}, subscription_status = ${status}, cortesia_id = NULL, updated_at = now()
         WHERE id = ${c.business_id}::uuid AND cortesia_id = ${id}::uuid
