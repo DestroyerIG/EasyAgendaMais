@@ -14,6 +14,7 @@ import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
 import { asaasMapper, type AsaasWebhookPayment } from '../integrations/asaas/mapper.js';
 import { couponService } from './couponService.js';
+import { indicacoesService } from '../modules/indicacoes/indicacoes.service.js';
 import { cortesiaVigente, fimDaCortesia, semACortesia } from '../modules/cortesias/cortesias.rules.js';
 import { billingProviderFactory } from './billing/billingProviderFactory.js';
 import { asaasBillingProvider as asaasProvider } from './billing/providers/asaasBillingProvider.js';
@@ -345,6 +346,9 @@ const updateBusinessFromAsaasPayment = async ({
   );
   // Webhook ou "Já paguei": o status mudou, então o estado da conta em cache cai na hora.
   estadoContaService.invalidar(business.id);
+  if (internalStatus === 'active' && paymentMethod === 'pix') {
+    await indicacoesService.descontoPagoNoPix(business.id);
+  }
   return atualizado;
 };
 
@@ -560,10 +564,20 @@ const tratarCobrancaCartao = async (
     await removerAssinaturaCartao(business.id, String(business.provider_subscription_id));
   }
 
-  const desconto = metadata.descontoPrimeiraMensalidade as { valor?: number } | null | undefined;
+  const desconto = metadata.descontoPrimeiraMensalidade as { valor?: number; indicacao?: boolean } | null | undefined;
   if (desconto?.valor && pendenteFutura && payment.id && typeof payment.value === 'number') {
     const valor = Number(Math.max(5, payment.value - desconto.valor).toFixed(2));
-    await asaasService.atualizarCobranca(payment.id, { value: valor });
+    // O da indicação vale uma vez só: quem já usou no Pix não ganha de novo no cartão.
+    if (!desconto.indicacao) {
+      await asaasService.atualizarCobranca(payment.id, { value: valor });
+    } else if (await indicacoesService.gastarDesconto(business.id)) {
+      try {
+        await asaasService.atualizarCobranca(payment.id, { value: valor });
+      } catch (error) {
+        await indicacoesService.devolverDesconto(business.id);
+        throw error;
+      }
+    }
     await subscriptionRepository.mesclarMetadataCobranca(business.id, { descontoPrimeiraMensalidade: null });
   }
 
@@ -606,7 +620,8 @@ const cobrancaComCartaoEm = (data: Record<string, unknown>): string | null => {
  * Cartão pelo Checkout Asaas. Durante o teste a primeira cobrança fica para o fim do teste com
  * cartão (14 dias do cadastro, sem encurtar teste estendido); fora do teste, cobra hoje.
  * A assinatura nasce com o valor cheio: o cupom vale só na primeira mensalidade, aplicada pelo
- * webhook na primeira cobrança (metadata.descontoPrimeiraMensalidade).
+ * webhook na primeira cobrança (metadata.descontoPrimeiraMensalidade). Fora do teste a primeira é paga
+ * na hora, então o desconto cai na segunda. O da indicação de embaixador segue o mesmo caminho.
  */
 const criarCheckoutCartao = async ({
   business,
@@ -615,6 +630,7 @@ const criarCheckoutCartao = async ({
   desconto,
   cupom,
   couponCode,
+  indicacao,
 }: {
   business: BusinessBillingContext;
   plan: PlanId;
@@ -622,6 +638,7 @@ const criarCheckoutCartao = async ({
   desconto: number;
   cupom: AppliedCoupon | null;
   couponCode: string | null;
+  indicacao: boolean;
 }): Promise<Record<string, unknown>> => {
   const agora = new Date();
   const fimDoTeste = dataOuNull(business.subscription_current_period_end);
@@ -654,7 +671,14 @@ const criarCheckoutCartao = async ({
   await subscriptionRepository.mesclarMetadataCobranca(business.id, {
     checkoutsCartao: [...lista.filter((id) => id !== checkout.checkoutId), checkout.checkoutId].slice(-10),
     checkoutCartao: { id: checkout.checkoutId, plano: plan, criadoEm: agora.toISOString() },
-    ...(desconto > 0 ? { descontoPrimeiraMensalidade: { valor: desconto, cupom: cupom?.code ?? couponCode } } : {}),
+    ...(desconto > 0
+      ? {
+          descontoPrimeiraMensalidade: {
+            valor: desconto,
+            ...(indicacao ? { indicacao: true } : { cupom: cupom?.code ?? couponCode }),
+          },
+        }
+      : {}),
   });
   logger.info(
     { businessId: business.id, plan, emTeste, nextDueDate: nextDueDate.toISOString(), reason: 'card_checkout_created' },
@@ -743,7 +767,7 @@ export const billingService = {
       const {
         finalAmount: rawFinalAmount,
         discount: rawDiscount,
-        coupon: appliedCoupon,
+        coupon: cupomValido,
       } = (await couponService.validate(couponCode ?? '', baseAmount)) as {
         finalAmount: number;
         discount: number;
@@ -756,6 +780,15 @@ export const billingService = {
       if (finalAmount > 0 && finalAmount < 5) {
         finalAmount = 5;
         discount = Number((baseAmount - finalAmount).toFixed(2));
+      }
+
+      // Cupom e indicação não somam: vale o maior, e o cupom que perde não é gasto.
+      const daIndicacao = await indicacoesService.descontoDisponivel(business, checkoutPlan, baseAmount);
+      const indicacao = daIndicacao && daIndicacao.valor >= discount ? daIndicacao : null;
+      const appliedCoupon = indicacao ? null : cupomValido;
+      if (indicacao) {
+        discount = indicacao.valor;
+        finalAmount = Number((baseAmount - discount).toFixed(2));
       }
 
       if (appliedCoupon) {
@@ -806,6 +839,7 @@ export const billingService = {
           desconto: discount,
           cupom: appliedCoupon,
           couponCode,
+          indicacao: !!indicacao,
         });
         couponReservadoId = null; // checkout criado: o uso fica consumido
         return checkoutCartao;
@@ -894,6 +928,7 @@ export const billingService = {
               discountValue: appliedCoupon.discount_value,
             }
           : null,
+        indicacao: indicacao ? { nome: indicacao.nome, percentual: indicacao.percentual } : null,
       };
     } catch (error) {
       if (couponReservadoId) {

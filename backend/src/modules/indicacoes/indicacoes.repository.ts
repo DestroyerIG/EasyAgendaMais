@@ -47,4 +47,27 @@ export const indicacoesRepository = {
       UPDATE embaixadores SET business_id = ${businessId}::uuid, atualizado_em = now()
       WHERE business_id IS NULL AND status IN ('pendente', 'aprovado', 'pausado') AND lower(email) = lower(${email})`;
   },
+
+  /** Desconto ainda não usado do negócio indicado. */
+  async descontoDoNegocio(businessId: string): Promise<{ nome: string; percentual: number } | null> {
+    const r = await prisma.$queryRaw<{ nome: string; percentual: number }[]>`
+      SELECT e.nome, i.desconto_percentual AS percentual
+      FROM indicacoes i JOIN embaixadores e ON e.id = i.embaixador_id
+      WHERE i.business_id = ${businessId}::uuid AND i.situacao = 'valida'
+        AND i.desconto_percentual > 0 AND i.desconto_usado_em IS NULL`;
+    return r[0] ?? null;
+  },
+
+  /** Atômico: só o primeiro a chamar recebe true. */
+  async gastarDesconto(businessId: string): Promise<boolean> {
+    const n = await prisma.$executeRaw`
+      UPDATE indicacoes SET desconto_usado_em = now()
+      WHERE business_id = ${businessId}::uuid AND situacao = 'valida' AND desconto_usado_em IS NULL`;
+    return n > 0;
+  },
+
+  async devolverDesconto(businessId: string): Promise<void> {
+    await prisma.$executeRaw`
+      UPDATE indicacoes SET desconto_usado_em = NULL WHERE business_id = ${businessId}::uuid`;
+  },
 };

@@ -23,6 +23,7 @@ import {
   getPixPaymentStatus,
   handleAsaasWebhook,
   validateCoupon,
+  descontoIndicacao,
   getPlans,
   previewPlanChange,
   changePlan,
@@ -111,6 +112,8 @@ router.post(
   validate({ body: ValidateCouponBodySchema }),
   validateCoupon
 );
+
+router.get('/desconto-indicacao', authMiddleware, requireTenantRoles, descontoIndicacao);
 
 router.post(
   '/checkout/session',

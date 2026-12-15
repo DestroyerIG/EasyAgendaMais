@@ -1,7 +1,13 @@
 import logger from '../../utils/logger.js';
 import { apelidoValido, normalizarApelido } from '../embaixadores/embaixadores.rules.js';
 import { indicacoesRepository as repo } from './indicacoes.repository.js';
-import { DESCONTO_INDICACAO_PERCENTUAL, motivoAutoindicacao, primeiroNome } from './indicacoes.rules.js';
+import {
+  DESCONTO_INDICACAO_PERCENTUAL,
+  motivoAutoindicacao,
+  planoTemDesconto,
+  primeiroNome,
+  valorDoDesconto,
+} from './indicacoes.rules.js';
 import type { CodigoConferido, OrigemIndicacao } from './indicacoes.types.js';
 
 async function embaixadorDoCodigo(codigo: string | null | undefined) {
@@ -17,6 +23,15 @@ async function semDerrubar(oQue: string, dados: Record<string, unknown>, fazer: 
     logger.error({ err, ...dados }, `Falha na indicação: ${oQue}`);
   }
 }
+
+/** Contexto de cobrança do negócio (subscriptionRepository.getBusinessBillingContext). */
+type ContextoCobranca = Record<string, unknown> & { id?: unknown };
+
+/** Pagou a 1ª no cartão fora do teste: o desconto guardado ainda vai entrar na segunda mensalidade. */
+const esperaASegunda = (negocio: ContextoCobranca): boolean => {
+  const m = negocio.metadata as { descontoPrimeiraMensalidade?: { indicacao?: boolean } | null } | null | undefined;
+  return m?.descontoPrimeiraMensalidade?.indicacao === true;
+};
 
 export const indicacoesService = {
   async conferir(codigo: string): Promise<CodigoConferido | null> {
@@ -57,5 +72,44 @@ export const indicacoesService = {
     await semDerrubar('ligar o embaixador ao negócio', { businessId: n.businessId }, () =>
       repo.ligarEmbaixadorPeloEmail(n.businessId, n.email),
     );
+  },
+
+  /** Direito ao desconto da indicação, sem olhar o plano. */
+  async direitoAoDesconto(negocio: ContextoCobranca | null): Promise<{ nome: string; percentual: number } | null> {
+    if (!negocio?.id || (negocio.ja_pagou === true && !esperaASegunda(negocio))) return null;
+    try {
+      const d = await repo.descontoDoNegocio(String(negocio.id));
+      return d ? { nome: primeiroNome(d.nome), percentual: Number(d.percentual) } : null;
+    } catch (err) {
+      logger.error({ err, businessId: negocio.id }, 'Falha na indicação: consultar o desconto');
+      return null;
+    }
+  },
+
+  async descontoDisponivel(
+    negocio: ContextoCobranca | null,
+    plano: string,
+    base: number,
+  ): Promise<{ nome: string; percentual: number; valor: number } | null> {
+    if (!planoTemDesconto(plano)) return null;
+    const direito = await this.direitoAoDesconto(negocio);
+    const valor = direito ? valorDoDesconto(base, direito.percentual) : 0;
+    return direito && valor > 0 ? { ...direito, valor } : null;
+  },
+
+  /** True para quem gastou agora; false se não havia direito ou ele já foi usado. Lança se o banco falhar. */
+  gastarDesconto(businessId: string): Promise<boolean> {
+    return repo.gastarDesconto(businessId);
+  },
+
+  devolverDesconto(businessId: string): Promise<void> {
+    return repo.devolverDesconto(businessId);
+  },
+
+  /** Pix com desconto pago: o dinheiro já entrou, então falhar aqui só vai para o log. */
+  descontoPagoNoPix(businessId: string): Promise<void> {
+    return semDerrubar('marcar o desconto do Pix como usado', { businessId }, async () => {
+      await repo.gastarDesconto(businessId);
+    });
   },
 };
