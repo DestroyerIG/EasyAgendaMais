@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ORIGENS } from '../../modules/indicacoes/indicacoes.types.js';
 import { passwordSchema } from './common.js';
 import { isValidCpfCnpj, normalizeDocumentDigits } from '../../utils/cpfCnpj.js';
 
@@ -37,6 +38,9 @@ export const registerSchema = z.object({
   password: passwordSchema,
   desiredPlan: planSchema.default('basico'),
   emailRedirectTo: authConfirmRedirectSchema,
+  // Indicação de embaixador: valor estranho é ignorado, nunca barra o cadastro.
+  codigoIndicacao: z.string().trim().max(60).optional().catch(undefined),
+  origemIndicacao: z.enum(ORIGENS).optional().catch(undefined),
 });
 
 export const loginSchema = z.object({
