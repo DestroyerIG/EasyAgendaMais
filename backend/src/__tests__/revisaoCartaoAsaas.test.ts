@@ -227,3 +227,50 @@ describe('I4: "Já paguei" com cartão no teste', () => {
     expect(repo.updateSubscriptionState).not.toHaveBeenCalled();
   });
 });
+
+describe('cancelou o cartão e assinou de novo', () => {
+  const ultimoEstado = () => repo.updateSubscriptionState.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+
+  it('a 1ª cobrança da assinatura nova desfaz o cancelamento da antiga', async () => {
+    usar(cartaoAtivo({ subscription_status: 'canceled', subscription_cancel_at_period_end: true }));
+    await webhook('PAYMENT_CREATED', cobranca({ id: 'pay_n', subscription: 'sub_2', status: 'PENDING', dueDate: '2026-11-03', confirmedDate: null }));
+    expect(ultimoEstado()).toMatchObject({ providerSubscriptionId: 'sub_2', cancelAtPeriodEnd: false });
+  });
+
+  it('vale também se o primeiro aviso já for o do pagamento', async () => {
+    usar(cartaoAtivo({ subscription_status: 'canceled', subscription_cancel_at_period_end: true }));
+    await webhook('PAYMENT_CONFIRMED', cobranca({ id: 'pay_n', subscription: 'sub_2', dueDate: '2026-11-03', confirmedDate: '2026-11-03' }));
+    expect(ultimoEstado()).toMatchObject({ subscriptionStatus: 'active', providerSubscriptionId: 'sub_2', cancelAtPeriodEnd: false });
+  });
+
+  it('estorno da assinatura nova continua marcando o cancelamento', async () => {
+    await webhook('PAYMENT_REFUNDED', cobranca({ id: 'pay_n', subscription: 'sub_2', status: 'REFUNDED' }));
+    expect(ultimoEstado()).toMatchObject({ subscriptionStatus: 'canceled', cancelAtPeriodEnd: true });
+  });
+
+  it('no teste: cadastrar o cartão de novo religa o teste à assinatura nova', async () => {
+    usar(cartaoAtivo({
+      subscription_status: 'trialing', subscription_cancel_at_period_end: true, next_due_date: null,
+      subscription_current_period_end: new Date('2026-11-15T12:00:00Z'),
+    }));
+    await webhook('PAYMENT_CREATED', cobranca({ id: 'pay_n', subscription: 'sub_2', status: 'PENDING', dueDate: '2026-11-15', confirmedDate: null }));
+    expect(repo.ligarCartaoNoTeste).toHaveBeenCalledWith(ID, expect.objectContaining({ subscriptionId: 'sub_2' }));
+  });
+
+  it('o "recebido" tardio do pagamento antigo não remove a assinatura que está valendo', async () => {
+    usar(cartaoAtivo({ provider_subscription_id: 'sub_2' }));
+    repo.findBillingPaymentByProviderPaymentId.mockResolvedValue({ business_id: ID, paid_at: new Date('2026-10-15T12:00:00Z') });
+    await webhook('PAYMENT_RECEIVED', cobranca({ status: 'RECEIVED', subscription: 'sub_1' }));
+    expect(asaas.cancelSubscription).not.toHaveBeenCalled();
+    expect(repo.mesclarMetadataCobranca).not.toHaveBeenCalled();
+    expect(repo.updateSubscriptionState).not.toHaveBeenCalled();
+  });
+
+  it('reativar remove a assinatura anterior antes de criar outra (nunca duas cobrando)', async () => {
+    repo.getBusinessBillingContext.mockResolvedValue(cartaoAtivo({ subscription_cancel_at_period_end: true }));
+    asaas.criarAssinaturaComToken.mockResolvedValue({ id: 'sub_3' });
+    await billingService.reactivateSubscription(ID);
+    expect(asaas.cancelSubscription).toHaveBeenCalledWith('sub_1');
+    expect(asaas.cancelSubscription.mock.invocationCallOrder[0]).toBeLessThan(asaas.criarAssinaturaComToken.mock.invocationCallOrder[0]!);
+  });
+});

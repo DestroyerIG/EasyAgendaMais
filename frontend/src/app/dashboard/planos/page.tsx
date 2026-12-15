@@ -183,6 +183,11 @@ export default function PlanosPage() {
   const reativarOuPagar = () =>
     executar(canceladaNoFim ? 'reativar' : 'gerar', async () => {
       const r = await billingApi.reactivateSubscription();
+      // Sem cartão guardado: só reativa depois que ela digitar o cartão na página do Asaas.
+      if ('checkoutUrl' in r) {
+        window.location.assign(r.checkoutUrl);
+        return;
+      }
       if ('reactivationMode' in r && r.reactivationMode === 'new_pix_checkout' && 'paymentId' in r && r.paymentId) {
         const planoCobrado = status?.planoAgendado ?? planId;
         const planoDaCobranca = catalogo?.planos.find((p) => p.id === planoCobrado);

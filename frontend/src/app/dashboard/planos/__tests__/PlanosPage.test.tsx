@@ -184,6 +184,17 @@ describe('Plano e cobrança', () => {
     await waitFor(() => expect(api.reactivateSubscription).toHaveBeenCalled());
   });
 
+  it('reativar sem cartão guardado leva à página de pagamento, sem dizer que reativou', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    api.getStatus.mockResolvedValue(status({ cancelAtPeriodEnd: true }));
+    api.reactivateSubscription.mockResolvedValue({ provider: 'asaas', reactivationMode: 'new_card_checkout', checkoutUrl: 'https://asaas/c/1' });
+    render(<PlanosPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reativar assinatura' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://asaas/c/1'));
+    vi.unstubAllGlobals();
+  });
+
   it('downgrade agendado mostra a faixa e permite cancelar a mudança', async () => {
     api.getStatus.mockResolvedValue(status({ planoAgendado: 'basico', planoAgendadoEm: '2026-11-14T12:00:00.000Z' }));
     api.cancelPlanChange.mockResolvedValue({ cancelado: 'downgrade' });

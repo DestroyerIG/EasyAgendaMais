@@ -316,9 +316,14 @@ const updateBusinessFromAsaasPayment = async ({
       plan,
       paymentMethod,
       subscriptionStatus: internalStatus,
-      // No cartão, só um estorno/chargeback (canceled) mexe no cancelamento; cobrança paga não o desfaz.
+      // No cartão, cobrança paga da mesma assinatura não desfaz o cancelamento (pode ser a última dela).
+      // Assinatura nova é outra história: quem cancelou e assinou de novo volta a valer.
       cancelAtPeriodEnd:
-        internalStatus === 'canceled' ? true : paymentMethod === 'card' ? undefined : false,
+        internalStatus === 'canceled'
+          ? true
+          : paymentMethod === 'card' && subscriptionId === business.provider_subscription_id
+            ? undefined
+            : false,
       provider: 'asaas',
       providerCustomerId: customerId,
       providerSubscriptionId: subscriptionId,
@@ -520,6 +525,23 @@ const tratarCobrancaCartao = async (
     return true;
   }
 
+  // Antes de olhar a assinatura: o "recebido" chega semanas depois do "confirmado" e pode ser da assinatura
+  // antiga de quem já assinou de novo. Tratado como assinatura nova, removeria a que está valendo.
+  if (payload.internalStatus === 'active') {
+    const registro = payload.paymentId
+      ? ((await subscriptionRepository.findBillingPaymentByProviderPaymentId('asaas', payload.paymentId)) as
+          | { paid_at?: unknown }
+          | null)
+      : null;
+    const vencimentoAtual = diaUtc(business.next_due_date);
+    const jaPaga = !!registro?.paid_at;
+    const deMesAnterior = !!vencimentoDia && !!vencimentoAtual && vencimentoDia < vencimentoAtual;
+    if (jaPaga || deMesAnterior) {
+      await guardarSoACobranca(business, payload);
+      return true;
+    }
+  }
+
   if (payload.subscriptionId && (!metadata.cartao || assinaturaNova)) {
     try {
       const assinatura = await asaasService.buscarAssinatura(payload.subscriptionId);
@@ -551,7 +573,8 @@ const tratarCobrancaCartao = async (
       business.subscription_status === 'trialing' &&
       // Em cortesia a cobrança adiada não estica o teste: ao encerrar, ela volta para o fim real dele.
       !business.cortesia_id &&
-      !business.subscription_cancel_at_period_end &&
+      // Cancelou no teste: só um cartão novo (outra assinatura) religa.
+      (!business.subscription_cancel_at_period_end || assinaturaNova) &&
       !!fimDoTeste &&
       fimDoTeste.getTime() > Date.now();
     const vencimento = vencimentoAoMeioDia(payment.dueDate);
@@ -566,21 +589,6 @@ const tratarCobrancaCartao = async (
     // Cobrança gerada antes do vencimento: quem segue valendo é o período atual.
     await guardarSoACobranca(business, payload);
     return true;
-  }
-
-  if (payload.internalStatus === 'active') {
-    const registro = payload.paymentId
-      ? ((await subscriptionRepository.findBillingPaymentByProviderPaymentId('asaas', payload.paymentId)) as
-          | { paid_at?: unknown }
-          | null)
-      : null;
-    const vencimentoAtual = diaUtc(business.next_due_date);
-    const jaPaga = !!registro?.paid_at;
-    const deMesAnterior = !!vencimentoDia && !!vencimentoAtual && vencimentoDia < vencimentoAtual;
-    if (jaPaga || deMesAnterior) {
-      await guardarSoACobranca(business, payload);
-      return true;
-    }
   }
 
   return false;
@@ -1195,6 +1203,10 @@ export const billingService = {
       if (!token || !fim || !context.provider_customer_id) {
         const checkout = await this.createCheckoutSession(businessId, planoCartao, 'card');
         return { ...checkout, reactivationMode: 'new_card_checkout' };
+      }
+      // Nunca duas assinaturas cobrando (a anterior já deveria ter saído no cancelamento).
+      if (context.provider_subscription_id) {
+        await removerAssinaturaCartao(businessId, String(context.provider_subscription_id));
       }
       const assinatura = await asaasService.criarAssinaturaComToken({
         customerId: context.provider_customer_id,
