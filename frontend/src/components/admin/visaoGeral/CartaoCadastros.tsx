@@ -9,6 +9,7 @@ const ROTULO_PLANO: Record<string, string> = { basico: 'Solo', profissional: 'Eq
 const ROTULO_STATUS: Record<string, string> = {
   teste: 'Em teste', ativo: 'Ativo', carencia: 'Em carência', bloqueado_cobranca: 'Bloqueado',
   teste_encerrado: 'Teste encerrado', bloqueado_admin: 'Bloqueado pelo admin', cancelado: 'Cancelado',
+  cortesia: 'Cortesia',
 };
 
 interface Props {

@@ -8,7 +8,8 @@ export type StatusAdmin =
   | 'bloqueado_cobranca'
   | 'teste_encerrado'
   | 'bloqueado_admin'
-  | 'cancelado';
+  | 'cancelado'
+  | 'cortesia';
 
 export type TipoAlerta = 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
 
@@ -148,6 +149,31 @@ export interface FaturaAdmin {
   url: string | null;
 }
 
+/** Espelha CortesiaDetalhe de backend/src/modules/cortesias/cortesias.types.ts. */
+export interface CortesiaDetalhe {
+  id: string;
+  plano: string;
+  inicio: string;
+  /** null = sem prazo. */
+  fim: string | null;
+  motivo: string;
+  situacao: 'ativa' | 'renovada' | 'vencida' | 'encerrada';
+  concedidaEm: string;
+  concedidaPor: string | null;
+  embaixador: { id: string; nome: string; apelido: string } | null;
+  cobrancaAdiada: boolean;
+  assinaturaCancelada: boolean;
+}
+
+export interface CortesiaNegocioAdmin {
+  atual: CortesiaDetalhe | null;
+  /** Todos os períodos, o mais recente primeiro (inclui o atual). */
+  historico: CortesiaDetalhe[];
+}
+
+/** Meses de cortesia; null = sem prazo. */
+export type PrazoCortesia = 1 | 3 | 6 | 12 | null;
+
 // GET /admin/tenants/:id
 export interface DetalheNegocio {
   negocio: NegocioListado & {
@@ -167,6 +193,7 @@ export interface DetalheNegocio {
   proximaCobranca: { data: string; valor: number } | null;
   /** null quando as faturas não puderam ser lidas (ex.: negócio bloqueado pelo admin). */
   faturas: FaturaAdmin[] | null;
+  cortesia: CortesiaNegocioAdmin;
   uso: {
     profissionaisAtivas: number;
     agendamentosMes: number;

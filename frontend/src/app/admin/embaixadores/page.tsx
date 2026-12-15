@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Banner, Button, Icon, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
+import Link from 'next/link';
+import { Banner, Button, buttonVariants, Icon, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
 import { CAIXA } from '@/components/admin/formato';
 import { adminApi } from '@/lib/adminApi';
 import { cn } from '@/lib/cn';
@@ -143,6 +144,14 @@ function CardEmbaixadorAdmin({ item: e, ocupado, onAcao }: CardProps) {
               <Icon name="chat" size={16} />
               Avisar no WhatsApp
             </a>
+          ) : null}
+          {e.negocioId ? (
+            <Link
+              href={`/admin/negocios/${e.negocioId}`}
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+            >
+              Abrir negócio
+            </Link>
           ) : null}
           {e.status === 'aprovado' ? (
             <Button size="sm" variant="secondary" disabled={ocupado} onClick={() => onAcao('pausar')}>Pausar</Button>

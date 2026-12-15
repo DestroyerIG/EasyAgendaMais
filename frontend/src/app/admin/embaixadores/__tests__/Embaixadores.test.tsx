@@ -53,6 +53,18 @@ describe('/admin/embaixadores', () => {
     expect(adminApi.listarEmbaixadores).toHaveBeenCalledWith('pendentes');
   });
 
+  it('embaixador com negócio tem o link para abrir o negócio', async () => {
+    adminApi.listarEmbaixadores.mockResolvedValue([item({ negocio: 'Studio Ana', negocioId: 'n1' })]);
+    render(<EmbaixadoresPage />);
+    expect(await screen.findByRole('link', { name: 'Abrir negócio' })).toHaveAttribute('href', '/admin/negocios/n1');
+  });
+
+  it('sem negócio ligado não há link', async () => {
+    render(<EmbaixadoresPage />);
+    await screen.findByText('Ana Souza');
+    expect(screen.queryByRole('link', { name: 'Abrir negócio' })).toBeNull();
+  });
+
   it('aprovar chama a API e recarrega', async () => {
     render(<EmbaixadoresPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Aprovar' }));

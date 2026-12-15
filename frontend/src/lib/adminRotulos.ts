@@ -10,6 +10,7 @@ export const ROTULO_STATUS: Record<StatusAdmin, string> = {
   teste_encerrado: 'Teste encerrado',
   bloqueado_admin: 'Bloqueado pelo admin',
   cancelado: 'Cancelado',
+  cortesia: 'Cortesia',
 };
 
 export const ROTULO_PLANO: Record<string, string> = {
@@ -58,6 +59,10 @@ const ROTULO_ACAO: Record<string, string> = {
   SUBSCRIPTION_CANCELED: 'Assinatura cancelada',
   TRIAL_EXTENDED: 'Teste grátis estendido',
   SALAO_VALUE_SET: 'Valor do Salão definido',
+  CORTESIA_CONCEDIDA: 'Cortesia concedida',
+  CORTESIA_RENOVADA: 'Cortesia renovada',
+  CORTESIA_ENCERRADA: 'Cortesia encerrada',
+  CORTESIA_VENCIDA: 'Cortesia vencida',
   conta_backup: 'Backup da conta baixado',
 };
 

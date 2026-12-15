@@ -9,11 +9,12 @@ import { adminApi } from '@/lib/adminApi';
 import { PLANOS_ADMIN, rotuloPlano } from '@/lib/adminRotulos';
 import { cn } from '@/lib/cn';
 import { getApiErrorMessage } from '@/utils/handleApiError';
-import type { DetalheNegocio } from '@/types/admin';
+import type { CortesiaDetalhe, DetalheNegocio, PrazoCortesia } from '@/types/admin';
 
 type Negocio = DetalheNegocio['negocio'];
 
 type TipoAcao =
+  | 'concederCortesia' | 'renovarCortesia' | 'encerrarCortesia'
   | 'estender' | 'bloquear' | 'desbloquear' | 'sincronizar' | 'valorSalao' | 'plano' | 'status' | 'cancelar' | 'excluir';
 
 /** Status de assinatura aceitos por PATCH /admin/subscriptions/:id/status. */
@@ -26,6 +27,24 @@ const STATUS_ASSINATURA: Array<{ valor: string; rotulo: string }> = [
   { valor: 'canceled', rotulo: 'Cancelada (canceled)' },
   { valor: 'incomplete', rotulo: 'Incompleta (incomplete)' },
 ];
+
+/** Prazos aceitos por POST /admin/tenants/:id/cortesia. */
+const ESCOLHA_PRAZO: CampoEscolha = {
+  rotulo: 'Prazo',
+  opcoes: [
+    { valor: '1', rotulo: '1 mês' },
+    { valor: '3', rotulo: '3 meses' },
+    { valor: '6', rotulo: '6 meses' },
+    { valor: '12', rotulo: '12 meses' },
+    { valor: 'sem_prazo', rotulo: 'Sem prazo' },
+  ],
+  inicial: '3',
+};
+const prazoDe = (valor?: string): PrazoCortesia =>
+  (valor === 'sem_prazo' ? null : Number(valor ?? ESCOLHA_PRAZO.inicial) as PrazoCortesia);
+const MOTIVO_MINIMO_CORTESIA = 5;
+const AVISO_COBRANCA =
+  'Com prazo, a cobrança do Asaas vai para o fim da cortesia. Sem prazo, a assinatura no Asaas é cancelada.';
 
 interface Config {
   rotulo: string;
@@ -42,12 +61,50 @@ interface Config {
   campoDias?: boolean;
   campoEscolha?: CampoEscolha;
   campoValor?: boolean;
-  executar: (motivo: string, dias?: number, escolha?: string, valor?: number) => Promise<unknown>;
+  segundaEscolha?: CampoEscolha;
+  motivoMinimo?: number;
+  executar: (motivo: string, dias?: number, escolha?: string, valor?: number, segunda?: string) => Promise<unknown>;
 }
 
 function configuracoes(n: Negocio): Record<TipoAcao, Config> {
   const id = n.id;
   return {
+    concederCortesia: {
+      rotulo: 'Conceder cortesia',
+      icone: 'workspace_premium',
+      descricao: `${n.nome} usa o plano escolhido sem pagar. O prazo conta a partir do fim do período já pago. ${AVISO_COBRANCA}`,
+      rotuloConfirmar: 'Conceder cortesia',
+      sucesso: 'Cortesia concedida.',
+      motivoMinimo: MOTIVO_MINIMO_CORTESIA,
+      campoEscolha: {
+        rotulo: 'Plano',
+        opcoes: PLANOS_ADMIN.map((p) => ({ valor: p, rotulo: rotuloPlano(p) })),
+        inicial: PLANOS_ADMIN.includes(n.plano) ? n.plano : '',
+      },
+      segundaEscolha: ESCOLHA_PRAZO,
+      executar: (motivo, _dias, plano, _valor, prazo) =>
+        adminApi.concederCortesia(id, plano ?? n.plano, prazoDe(prazo), motivo),
+    },
+    renovarCortesia: {
+      rotulo: 'Renovar cortesia',
+      icone: 'autorenew',
+      descricao: `O novo período de ${n.nome} começa quando o atual termina, no mesmo plano. ${AVISO_COBRANCA}`,
+      rotuloConfirmar: 'Renovar cortesia',
+      sucesso: 'Cortesia renovada.',
+      motivoMinimo: MOTIVO_MINIMO_CORTESIA,
+      segundaEscolha: ESCOLHA_PRAZO,
+      executar: (motivo, _dias, _escolha, _valor, prazo) => adminApi.renovarCortesia(id, prazoDe(prazo), motivo),
+    },
+    encerrarCortesia: {
+      rotulo: 'Encerrar cortesia',
+      icone: 'event_busy',
+      descricao: `A cortesia de ${n.nome} acaba agora e o plano anterior volta. Se a cobrança foi adiada, ela passa a vencer hoje; sem assinatura, o acesso fica bloqueado até assinar.`,
+      rotuloConfirmar: 'Encerrar cortesia',
+      sucesso: 'Cortesia encerrada.',
+      perigo: true,
+      motivoMinimo: MOTIVO_MINIMO_CORTESIA,
+      executar: (motivo) => adminApi.encerrarCortesia(id, motivo),
+    },
     estender: {
       rotulo: 'Estender teste grátis',
       icone: 'more_time',
@@ -143,18 +200,23 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
 
 interface Props {
   negocio: Negocio;
+  cortesiaAtual?: CortesiaDetalhe | null;
   /** Chamado depois de uma ação bem-sucedida: a tela recarrega o detalhe e a auditoria. */
   onConcluido: () => void;
 }
 
-export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
+export function AcoesSuperAdmin({ negocio, cortesiaAtual = null, onConcluido }: Props) {
   const { showToast } = useToast();
   const router = useRouter();
   const [aberta, setAberta] = useState<TipoAcao | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const config = configuracoes(negocio);
+  const deCortesia: TipoAcao[] = cortesiaAtual
+    ? ['renovarCortesia', 'encerrarCortesia']
+    : negocio.status === 'bloqueado_admin' ? [] : ['concederCortesia'];
   const visiveis: TipoAcao[] = [
+    ...deCortesia,
     // A regra (status normalizado, sem assinatura no gateway) vem do backend, a mesma da rota.
     ...(negocio.podeEstenderTeste ? (['estender'] as const) : []),
     negocio.status === 'bloqueado_admin' ? 'desbloquear' : 'bloquear',
@@ -166,12 +228,12 @@ export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
     ...(negocio.email ? (['excluir'] as const) : []),
   ];
 
-  const confirmar = async (motivo: string, dias?: number, escolha?: string, valor?: number) => {
+  const confirmar = async (motivo: string, dias?: number, escolha?: string, valor?: number, segunda?: string) => {
     if (!aberta) return;
     const acao = config[aberta];
     setEnviando(true);
     try {
-      const resultado = await acao.executar(motivo, dias, escolha, valor);
+      const resultado = await acao.executar(motivo, dias, escolha, valor, segunda);
       showToast(typeof acao.sucesso === 'function' ? acao.sucesso(resultado) : acao.sucesso, 'success');
       setAberta(null);
       if (acao.voltarParaLista) router.push('/admin/negocios');
@@ -221,9 +283,11 @@ export function AcoesSuperAdmin({ negocio, onConcluido }: Props) {
           campoDias={atual.campoDias}
           campoEscolha={atual.campoEscolha}
           campoValor={atual.campoValor}
+          segundaEscolha={atual.segundaEscolha}
+          motivoMinimo={atual.motivoMinimo}
           textoDeConfirmacao={atual.textoDeConfirmacao}
           enviando={enviando}
-          onConfirmar={(motivo, dias, escolha, valor) => void confirmar(motivo, dias, escolha, valor)}
+          onConfirmar={(motivo, dias, escolha, valor, segunda) => void confirmar(motivo, dias, escolha, valor, segunda)}
           onFechar={() => setAberta(null)}
         />
       )}

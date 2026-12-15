@@ -1,6 +1,8 @@
 import api from '@/lib/api';
 import { abrirErroEmBlob } from '@/lib/conta';
 import type {
+  CortesiaDetalhe,
+  PrazoCortesia,
   AbaDepoimentos,
   AbaEmbaixadores,
   EmbaixadorAdmin,
@@ -127,6 +129,20 @@ export const adminApi = {
 
   async exportTenantAuditCsv(tenantId: string, categoria: CategoriaAuditoria = 'todos'): Promise<Blob> {
     return baixarBlob(`/admin/tenants/${tenantId}/auditoria.csv`, { categoria });
+  },
+
+  async concederCortesia(tenantId: string, plano: string, prazoMeses: PrazoCortesia, reason: string): Promise<CortesiaDetalhe> {
+    const response = await api.post(`/admin/tenants/${tenantId}/cortesia`, { confirmation: 'CONFIRM', plano, prazoMeses, reason });
+    return response.data as CortesiaDetalhe;
+  },
+
+  async renovarCortesia(tenantId: string, prazoMeses: PrazoCortesia, reason: string): Promise<CortesiaDetalhe> {
+    const response = await api.post(`/admin/tenants/${tenantId}/cortesia/renovar`, { confirmation: 'CONFIRM', prazoMeses, reason });
+    return response.data as CortesiaDetalhe;
+  },
+
+  async encerrarCortesia(tenantId: string, reason: string): Promise<void> {
+    await api.post(`/admin/tenants/${tenantId}/cortesia/encerrar`, { confirmation: 'CONFIRM', reason });
   },
 
   async extendTrial(tenantId: string, dias: number, reason: string): Promise<TesteEstendido> {

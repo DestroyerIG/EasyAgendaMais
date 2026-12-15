@@ -16,6 +16,7 @@ export const TOM_STATUS: Record<StatusAdmin, string> = {
   teste_encerrado: 'bg-muted/12 text-muted',
   bloqueado_admin: 'bg-danger/12 text-danger',
   cancelado: 'bg-muted/12 text-muted',
+  cortesia: 'bg-brand/12 text-brand-text',
 };
 
 const diasRestantes = (n: number) => {

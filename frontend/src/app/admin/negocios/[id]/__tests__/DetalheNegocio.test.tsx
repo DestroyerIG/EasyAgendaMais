@@ -77,6 +77,7 @@ const detalhe = (negocio: Partial<Negocio> = {}, extra: Partial<DetalheNegocio> 
       url: 'https://pagamento.exemplo/f1',
     },
   ],
+  cortesia: { atual: null, historico: [] },
   uso: {
     profissionaisAtivas: 2,
     agendamentosMes: 50,

@@ -15,6 +15,7 @@ import { AcoesSuperAdmin } from '@/components/admin/detalhe/AcoesSuperAdmin';
 import { AuditoriaNegocio } from '@/components/admin/detalhe/AuditoriaNegocio';
 import { CabecalhoNegocio, TrilhaNegocio } from '@/components/admin/detalhe/CabecalhoNegocio';
 import { CartoesNegocio } from '@/components/admin/detalhe/CartoesNegocio';
+import { CortesiaNegocio } from '@/components/admin/detalhe/CortesiaNegocio';
 import { LinhaDoTempoCobranca } from '@/components/admin/detalhe/LinhaDoTempoCobranca';
 import { ProfissionaisNegocio } from '@/components/admin/detalhe/ProfissionaisNegocio';
 import { UsoEmProducao } from '@/components/admin/detalhe/UsoEmProducao';
@@ -84,11 +85,16 @@ export default function AdminNegocioDetalhePage() {
           <section aria-label="Resumo do negócio" className={cn(CAIXA, 'space-y-5 p-5 sm:p-6')}>
             <CabecalhoNegocio negocio={detalhe.negocio} />
             <CartoesNegocio detalhe={detalhe} />
-            <AcoesSuperAdmin negocio={detalhe.negocio} onConcluido={aoConcluir} />
+            <AcoesSuperAdmin
+              negocio={detalhe.negocio}
+              cortesiaAtual={detalhe.cortesia?.atual}
+              onConcluido={aoConcluir}
+            />
           </section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-6 lg:col-span-7">
+              {detalhe.cortesia && <CortesiaNegocio cortesia={detalhe.cortesia} />}
               <LinhaDoTempoCobranca proximaCobranca={detalhe.proximaCobranca} faturas={detalhe.faturas} />
               <UsoEmProducao uso={detalhe.uso} />
               <ProfissionaisNegocio tenantId={id} onAlterado={() => setVersao((v) => v + 1)} />

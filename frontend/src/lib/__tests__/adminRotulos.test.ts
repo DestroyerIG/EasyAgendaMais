@@ -34,6 +34,8 @@ describe('adminRotulos', () => {
   it('rótulos de status, plano e segmento', () => {
     expect(ROTULO_STATUS.carencia).toBe('Em carência');
     expect(ROTULO_STATUS.teste_encerrado).toBe('Teste encerrado');
+    // O filtro da lista de negócios sai destes rótulos.
+    expect(ROTULO_STATUS.cortesia).toBe('Cortesia');
     expect(rotuloPlano('profissional')).toBe('Equipe');
     expect(rotuloPlano('desconhecido')).toBe('desconhecido');
     expect(rotuloSegmento('cilios_sobrancelhas')).toBe('Cílios e sobrancelhas');

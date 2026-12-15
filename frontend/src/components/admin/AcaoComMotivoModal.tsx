@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Modal, Button, Field, Input, Select, Textarea } from '@/components/ui';
 
-const MOTIVO_MINIMO = 3;
+const MOTIVO_MINIMO_PADRAO = 3;
 const MOTIVO_MAXIMO = 255;
 const DIAS_MINIMO = 1;
 const DIAS_MAXIMO = 30;
@@ -25,19 +25,23 @@ export interface AcaoComMotivoModalProps {
   campoDias?: boolean;
   /** Mostra uma escolha (mudar plano, mudar status). O valor escolhido vem no 3º argumento. */
   campoEscolha?: CampoEscolha;
+  /** Segunda escolha (prazo da cortesia). Começa sempre numa opção válida; vem no 5º argumento. */
+  segundaEscolha?: CampoEscolha;
+  /** Mínimo de caracteres do motivo (o padrão é 3). */
+  motivoMinimo?: number;
   /** Mostra o campo de valor mensal em reais (valor combinado do Salão). */
   campoValor?: boolean;
   /** Ação sem volta: o operador digita este texto (ex.: o e-mail do negócio) para liberar o botão. */
   textoDeConfirmacao?: string;
   enviando?: boolean;
-  onConfirmar: (motivo: string, dias?: number, escolha?: string, valor?: number) => void;
+  onConfirmar: (motivo: string, dias?: number, escolha?: string, valor?: number, segundaEscolha?: string) => void;
   onFechar: () => void;
 }
 
-// Toda ação do SuperAdmin pede motivo (mínimo de 3 caracteres), gravado na auditoria.
+// Toda ação do SuperAdmin pede motivo, gravado na auditoria.
 // A tela monta o modal só quando a ação está aberta, então o estado começa limpo a cada vez.
 export function AcaoComMotivoModal({
-  titulo, descricao, rotuloConfirmar, perigo = false, campoDias = false, campoEscolha, campoValor = false, textoDeConfirmacao, enviando = false, onConfirmar, onFechar,
+  titulo, descricao, rotuloConfirmar, perigo = false, campoDias = false, campoEscolha, segundaEscolha, motivoMinimo = MOTIVO_MINIMO_PADRAO, campoValor = false, textoDeConfirmacao, enviando = false, onConfirmar, onFechar,
 }: AcaoComMotivoModalProps) {
   const [motivo, setMotivo] = useState('');
   const [dias, setDias] = useState('7');
@@ -47,6 +51,8 @@ export function AcaoComMotivoModal({
   // Sem inicial válida (ex.: plano fora do catálogo) o select começa em "Escolha uma opção".
   const semInicialValida = campoEscolha !== undefined && !ehOpcao(campoEscolha.inicial);
   const [escolha, setEscolha] = useState(campoEscolha && !semInicialValida ? campoEscolha.inicial : '');
+
+  const [segunda, setSegunda] = useState(segundaEscolha?.inicial ?? '');
 
   const motivoLimpo = motivo.trim();
   const diasNumero = Number(dias);
@@ -58,7 +64,7 @@ export function AcaoComMotivoModal({
   const confirmacaoValida =
     !textoDeConfirmacao || digitado.trim().toLowerCase() === textoDeConfirmacao.trim().toLowerCase();
   const podeConfirmar =
-    motivoLimpo.length >= MOTIVO_MINIMO &&
+    motivoLimpo.length >= motivoMinimo &&
     (!campoDias || diasValidos) &&
     escolhaValida &&
     (!campoValor || valorValido) &&
@@ -67,7 +73,8 @@ export function AcaoComMotivoModal({
   const confirmar = () => {
     if (!podeConfirmar) return;
     const diasEnviados = campoDias ? diasNumero : undefined;
-    if (campoValor) onConfirmar(motivoLimpo, diasEnviados, campoEscolha ? escolha : undefined, valorNumero);
+    if (segundaEscolha) onConfirmar(motivoLimpo, diasEnviados, campoEscolha ? escolha : undefined, undefined, segunda);
+    else if (campoValor) onConfirmar(motivoLimpo, diasEnviados, campoEscolha ? escolha : undefined, valorNumero);
     else if (campoEscolha) onConfirmar(motivoLimpo, diasEnviados, escolha);
     else onConfirmar(motivoLimpo, diasEnviados);
   };
@@ -104,6 +111,18 @@ export function AcaoComMotivoModal({
                 </option>
               )}
               {campoEscolha.opcoes.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+
+        {segundaEscolha ? (
+          <Field id="acao-segunda-escolha" label={segundaEscolha.rotulo} required>
+            <Select id="acao-segunda-escolha" value={segunda} onChange={(event) => setSegunda(event.target.value)}>
+              {segundaEscolha.opcoes.map((opcao) => (
                 <option key={opcao.valor} value={opcao.valor}>
                   {opcao.rotulo}
                 </option>
@@ -169,7 +188,7 @@ export function AcaoComMotivoModal({
           </Field>
         ) : null}
 
-        <Field id="acao-motivo" label="Motivo" hint="Fica registrado na auditoria. Mínimo de 3 caracteres." required>
+        <Field id="acao-motivo" label="Motivo" hint={`Fica registrado na auditoria. Mínimo de ${motivoMinimo} caracteres.`} required>
           <Textarea
             id="acao-motivo"
             value={motivo}
