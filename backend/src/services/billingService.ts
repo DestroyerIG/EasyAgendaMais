@@ -14,7 +14,7 @@ import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
 import { asaasMapper, type AsaasWebhookPayment } from '../integrations/asaas/mapper.js';
 import { couponService } from './couponService.js';
-import { fimDaCortesia } from '../modules/cortesias/cortesias.rules.js';
+import { cortesiaVigente, fimDaCortesia, semACortesia } from '../modules/cortesias/cortesias.rules.js';
 import { billingProviderFactory } from './billing/billingProviderFactory.js';
 import { asaasBillingProvider as asaasProvider } from './billing/providers/asaasBillingProvider.js';
 import {
@@ -472,6 +472,22 @@ const guardarSoACobranca = async (business: BusinessBillingContext, payload: Nor
 };
 
 /**
+ * Aviso do Asaas de cobrança avulsa apagada durante a cortesia, ou que já marcamos como cancelada. O Asaas
+ * manda o status antigo (PENDING): pelo fluxo comum, a conta voltaria a "pendente".
+ */
+const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<boolean> => {
+  const payment = payload.payment as AsaasWebhookPayment & { deleted?: boolean };
+  const apagada = payment.deleted === true || payload.eventType === 'PAYMENT_DELETED';
+  const avulsa = payload.formaPagamento !== 'card' || ehReferenciaUpgrade(payload.externalReference);
+  if (!apagada || !avulsa || !payload.paymentId) return false;
+  if (business.cortesia_id) return true;
+  const registro = (await subscriptionRepository.findBillingPaymentByProviderPaymentId('asaas', payload.paymentId)) as
+    | { internal_status?: string }
+    | null;
+  return registro?.internal_status === 'canceled';
+};
+
+/**
  * Cobrança de cartão do Asaas, antes do fluxo genérico. O Asaas manda vários eventos por cobrança
  * (gerada antes do vencimento, confirmada, recebida semanas depois, apagada junto com a assinatura),
  * e só alguns mudam a conta:
@@ -533,6 +549,8 @@ const tratarCobrancaCartao = async (
     const fimDoTeste = dataOuNull(business.subscription_current_period_end);
     const emTeste =
       business.subscription_status === 'trialing' &&
+      // Em cortesia a cobrança adiada não estica o teste: ao encerrar, ela volta para o fim real dele.
+      !business.cortesia_id &&
       !business.subscription_cancel_at_period_end &&
       !!fimDoTeste &&
       fimDoTeste.getTime() > Date.now();
@@ -937,6 +955,7 @@ export const billingService = {
     const subscriptionStatus = normalizeInternalSubscriptionStatus(data.subscription_status);
 
     const paymentRequired = !hasActivePaymentEvidence(data, provider);
+    const fimCortesia = data.cortesia_fim ? new Date(data.cortesia_fim as string) : null;
 
     return {
       plan: data.plan,
@@ -967,8 +986,8 @@ export const billingService = {
       // já está no Salão); null = sob consulta.
       valorSalao: valorMensal({ plan: data.plan, metadata: data.metadata }, 'premium'),
       // Programa de embaixadores: em cortesia, a tela de planos mostra o plano e até quando vale.
-      cortesia: data.cortesia_id && data.cortesia_plano
-        ? { plano: String(data.cortesia_plano), fim: data.cortesia_fim ? new Date(data.cortesia_fim as string).toISOString() : null }
+      cortesia: data.cortesia_id && data.cortesia_plano && cortesiaVigente({ situacao: 'ativa', fim: fimCortesia }, new Date())
+        ? { plano: String(data.cortesia_plano), fim: fimCortesia ? fimCortesia.toISOString() : null }
         : null,
     };
   },
@@ -1003,12 +1022,12 @@ export const billingService = {
   },
 
   /**
-   * Cortesia (programa de embaixadores): leva a cobrança da assinatura recorrente do Asaas, cartão ou Pix,
-   * para `novaData`. Com cobrança em aberto, ela vence em `novaData` e a seguinte um mês depois; sem,
-   * a próxima cobrança é gerada em `novaData`. Devolve false quando não há assinatura a mover.
+   * Cortesia (programa de embaixadores): leva a cobrança da assinatura de cartão no Asaas para `novaData`.
+   * As mensalidades já geradas vencem em `novaData` e nos meses seguintes, e a próxima da assinatura vem
+   * depois delas. Devolve false quando não há assinatura a mover (Pix é cobrança avulsa, sem assinatura).
    */
   async moverCobrancaRecorrente(businessId: string, novaData: Date): Promise<boolean> {
-    const context = (await subscriptionRepository.getBusinessBillingContext(businessId)) as BusinessBillingContext | null;
+    const context = semACortesia((await subscriptionRepository.getBusinessBillingContext(businessId)) as BusinessBillingContext | null);
     if (
       !context ||
       context.provider !== 'asaas' ||
@@ -1019,16 +1038,40 @@ export const billingService = {
       return false;
     }
     const ymd = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-    const pendente = await subscriptionRepository.cobrancaPendente(businessId);
-    if (pendente) {
-      await asaasService.atualizarCobranca(pendente, { dueDate: ymd(novaData) });
+    const mesSeguinte = (d: Date) => fimDaCortesia(d, 1) as Date;
+    const mensalidades = (await subscriptionRepository.cobrancasAbertas(businessId)).filter(
+      (c) => c.tipo === 'mensalidade' && c.provider_subscription_id === context.provider_subscription_id
+    );
+    let proxima = novaData;
+    for (const c of mensalidades) {
+      await asaasService.atualizarCobranca(c.provider_payment_id, { dueDate: ymd(proxima) });
+      proxima = mesSeguinte(proxima);
     }
-    const proxima = pendente ? (fimDaCortesia(novaData, 1) as Date) : novaData;
     await asaasService.atualizarAssinatura(String(context.provider_subscription_id), {
       nextDueDate: ymd(proxima),
       updatePendingPayments: false,
     });
     return true;
+  },
+
+  /**
+   * Cortesia: cancela no Asaas as cobranças avulsas em aberto (Pix do mês e diferença de upgrade), para
+   * ninguém ser cobrado durante ela. A mensalidade do cartão fica: quem cuida é moverCobrancaRecorrente.
+   */
+  async cancelarCobrancasAvulsas(businessId: string): Promise<string[]> {
+    const canceladas: string[] = [];
+    for (const c of await subscriptionRepository.cobrancasAbertas(businessId)) {
+      if (c.tipo === 'mensalidade' && c.payment_method === 'card') continue;
+      try {
+        await asaasService.cancelarCobranca(c.provider_payment_id);
+      } catch (error) {
+        // 404: o Asaas não tem mais a cobrança, então não há o que cancelar.
+        if ((error as { statusCode?: number } | null)?.statusCode !== 404) throw error;
+      }
+      await subscriptionRepository.marcarCobrancasCanceladas([c.provider_payment_id]);
+      canceladas.push(c.provider_payment_id);
+    }
+    return canceladas;
   },
 
   /**
@@ -1048,9 +1091,9 @@ export const billingService = {
   },
 
   async cancelSubscription(businessId: string): Promise<Record<string, unknown>> {
-    const context = (await subscriptionRepository.getBusinessBillingContext(
+    const context = semACortesia((await subscriptionRepository.getBusinessBillingContext(
       businessId
-    )) as BusinessBillingContext | null;
+    )) as BusinessBillingContext | null);
 
     if (!context) {
       throw new NotFoundError('Negócio');
@@ -1215,9 +1258,9 @@ export const billingService = {
       payment?.status
     ) as InternalSubscriptionStatus;
 
-    const business = (await subscriptionRepository.getBusinessBillingContext(
+    const business = semACortesia((await subscriptionRepository.getBusinessBillingContext(
       businessId
-    )) as BusinessBillingContext | null;
+    )) as BusinessBillingContext | null);
 
     if (!business) {
       throw new NotFoundError('Negócio');
@@ -1362,7 +1405,7 @@ export const billingService = {
         };
       }
 
-      const business = await resolveAsaasWebhookBusiness(normalizedPayload, null);
+      const business = semACortesia(await resolveAsaasWebhookBusiness(normalizedPayload, null));
       let processingStatus = 'ignored';
       let resolvedBusinessId: string | null = null;
 
@@ -1373,7 +1416,10 @@ export const billingService = {
           business.plan ||
           'basico';
 
-        if (ehReferenciaUpgrade(normalizedPayload.externalReference)) {
+        if (await avulsaCanceladaPorNos(business, normalizedPayload)) {
+          // Pix ou upgrade que nós mesmos cancelamos: só o registro dele, a conta não muda.
+          await subscriptionRepository.marcarCobrancasCanceladas([normalizedPayload.paymentId!]);
+        } else if (ehReferenciaUpgrade(normalizedPayload.externalReference)) {
           // Diferença de upgrade (2D): só troca o plano, sem reiniciar o período.
           await planChangeService.webhookUpgradePix(
             normalizedPayload.payment as unknown as Record<string, unknown>,

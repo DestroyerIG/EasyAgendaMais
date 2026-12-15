@@ -85,4 +85,18 @@ describe('ações de cortesia', () => {
     render(<AcoesSuperAdmin negocio={negocio({ status: 'bloqueado_admin' })} cortesiaAtual={null} onConcluido={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Conceder cortesia' })).toBeNull();
   });
+
+  it('em cortesia não oferece mudar plano nem status, só cancelar a assinatura', () => {
+    render(<AcoesSuperAdmin negocio={negocio({ status: 'cortesia' })} cortesiaAtual={atual} onConcluido={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Mudar plano' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mudar status' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancelar assinatura' })).toBeInTheDocument();
+  });
+
+  it('bloqueado durante a cortesia: precisa desbloquear antes de renovar ou encerrar', () => {
+    render(<AcoesSuperAdmin negocio={negocio({ status: 'bloqueado_admin' })} cortesiaAtual={atual} onConcluido={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Renovar cortesia' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Encerrar cortesia' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Desbloquear acesso' })).toBeInTheDocument();
+  });
 });

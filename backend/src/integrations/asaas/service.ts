@@ -1508,6 +1508,11 @@ export const asaasService = {
     await asaasClient.put(`/payments/${paymentId}`, campos);
   },
 
+  /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
+  async cancelarCobranca(paymentId: string): Promise<void> {
+    await asaasClient.delete(`/payments/${paymentId}`);
+  },
+
   async getPayment(paymentId: string): Promise<AsaasPayment> {
     if (!paymentId) {
       throw new AppError('paymentId é obrigatório', 400, 'INVALID_PAYMENT');

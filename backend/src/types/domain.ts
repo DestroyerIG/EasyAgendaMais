@@ -171,6 +171,9 @@ export interface BusinessBillingContext {
   cortesia_situacao?: string | null;
   cortesia_fim?: Date | null;
   cortesia_plano?: string | null;
+  /** Plano e status da cobrança como seriam sem a cortesia (ver semACortesia). */
+  cortesia_plano_anterior?: string | null;
+  cortesia_status_anterior?: string | null;
   [key: string]: unknown;
 }
 

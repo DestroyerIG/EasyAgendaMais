@@ -7,6 +7,7 @@ import { asaasService } from '../../integrations/asaas/service.js';
 import { asaasClient } from '../../integrations/asaas/client.js';
 import { mapAsaasStatusToInternalStatus, resolveBillingProviderFromContext } from '../../services/billing/statusMapper.js';
 import type { PlanId } from '../../types/domain.js';
+import { semACortesia } from '../cortesias/cortesias.rules.js';
 import { planChangeRepository } from './planChange.repository.js';
 import { valorMensal, valorMensalOuErro } from '../../config/valorPlano.js';
 import {
@@ -62,7 +63,7 @@ const periodo = (ctx: Contexto) => ({
 });
 
 const carregar = async (businessId: string): Promise<Contexto> => {
-  const ctx = (await subscriptionRepository.getBusinessBillingContext(businessId)) as Contexto | null;
+  const ctx = semACortesia((await subscriptionRepository.getBusinessBillingContext(businessId)) as Contexto | null);
   if (!ctx) throw new NotFoundError('Negócio');
   return ctx;
 };

@@ -18,6 +18,7 @@ const paraData = (valor: unknown): Date | null => {
 export function estadoDoContexto(ctx: BusinessBillingContext | null, agora: Date = new Date()): EstadoConta {
   if (!ctx) return { tipo: 'bloqueada', motivo: 'teste' };
 
+  const cartaoCadastrado = ctx.payment_method === 'card' && !!ctx.provider_subscription_id && !ctx.subscription_cancel_at_period_end;
   const cortesiaFim = paraData(ctx.cortesia_fim);
   const emCortesia = cortesiaVigente(
     ctx.cortesia_situacao ? { situacao: ctx.cortesia_situacao as SituacaoCortesia, fim: cortesiaFim } : null,
@@ -25,14 +26,14 @@ export function estadoDoContexto(ctx: BusinessBillingContext | null, agora: Date
   );
   if (emCortesia) {
     const diasRestantes = cortesiaFim ? Math.ceil((cortesiaFim.getTime() - agora.getTime()) / MS_DIA) : null;
-    return { tipo: 'ativa', cortesia: { fim: cortesiaFim, diasRestantes } };
+    return { tipo: 'ativa', cortesia: { fim: cortesiaFim, diasRestantes, cobrancaVolta: cartaoCadastrado } };
   }
 
   return calcularEstadoConta({
     status: normalizeInternalSubscriptionStatus(ctx.subscription_status),
     inadimplenteDesde: paraData(ctx.inadimplente_desde),
     jaPagou: ctx.ja_pagou === true,
-    cartaoCadastrado: ctx.payment_method === 'card' && !!ctx.provider_subscription_id && !ctx.subscription_cancel_at_period_end,
+    cartaoCadastrado,
     fimDoPeriodo: paraData(ctx.current_period_end ?? ctx.subscription_current_period_end),
     agora,
   });

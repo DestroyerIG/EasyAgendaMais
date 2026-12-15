@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TrialBanner />
           {estado?.tipo === 'carencia' && <FaixaContingencia diasRestantes={estado.diasRestantes} />}
           {estado?.tipo === 'ativa' && estado.cortesia && user?.role === 'tenant_admin' && (
-            <FaixaCortesia diasRestantes={estado.cortesia.diasRestantes} />
+            <FaixaCortesia diasRestantes={estado.cortesia.diasRestantes} cobrancaVolta={estado.cortesia.cobrancaVolta} />
           )}
           <main id="main-content" className="mx-auto max-w-7xl px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-8">
             {children}

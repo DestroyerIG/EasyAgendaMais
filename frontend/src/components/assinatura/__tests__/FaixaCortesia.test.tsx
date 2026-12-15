@@ -4,9 +4,12 @@ import { FaixaCortesia } from '../FaixaCortesia';
 
 describe('FaixaCortesia', () => {
   it('avisa quantos dias faltam e o que acontece depois', () => {
-    render(<FaixaCortesia diasRestantes={5} />);
+    const { rerender } = render(<FaixaCortesia diasRestantes={5} cobrancaVolta />);
     expect(screen.getByText(/Sua cortesia termina em 5 dias/)).toBeInTheDocument();
-    expect(screen.getByText(/depois disso, a assinatura volta ao normal/i)).toBeInTheDocument();
+    expect(screen.getByText(/a cobrança no cartão volta/i)).toBeInTheDocument();
+    rerender(<FaixaCortesia diasRestantes={5} cobrancaVolta={false} />);
+    expect(screen.getByText(/escolha um plano para continuar/i)).toBeInTheDocument();
+    expect(screen.queryByText(/cartão/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Ver plano' })).toHaveAttribute('href', '/planos');
   });
 

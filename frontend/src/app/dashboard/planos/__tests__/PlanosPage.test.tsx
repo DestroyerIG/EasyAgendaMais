@@ -145,6 +145,13 @@ describe('Plano e cobrança', () => {
     expect(screen.queryByText(/Próxima cobrança/)).toBeNull();
   });
 
+  it('em cortesia não mostra a mudança de plano agendada', async () => {
+    api.getStatus.mockResolvedValue(status({ planoAgendado: 'basico', planoAgendadoEm: '2027-01-10T12:00:00.000Z', cortesia: { plano: 'profissional', fim: '2027-04-10T12:00:00.000Z' } }));
+    render(<PlanosPage />);
+    expect(await screen.findByText('Plano de cortesia (Equipe) até 10/04/2027')).toBeInTheDocument();
+    expect(screen.queryByText(/Seu plano muda para/)).toBeNull();
+  });
+
   it('cortesia sem prazo e sem assinatura não abre o checkout', async () => {
     api.getStatus.mockResolvedValue(status({ provider: null, paymentMethod: null, cortesia: { plano: 'premium', fim: null } }));
     api.getPaymentMethod.mockResolvedValue(null);

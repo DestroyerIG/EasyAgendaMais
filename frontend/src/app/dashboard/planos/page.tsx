@@ -302,7 +302,7 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {status?.planoAgendado && isPlanId(status.planoAgendado) && (
+        {!cortesia && status?.planoAgendado && isPlanId(status.planoAgendado) && (
           <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="flex items-center gap-2 text-[14px] text-ink">
               <Icon name="event_repeat" size={20} className="text-brand-text" />

@@ -172,6 +172,6 @@ router.get('/invoices', ...leitura, validate({ query: InvoicesQuerySchema }), ge
 router.get('/payment-method', ...leitura, getPaymentMethod);
 router.post('/change-plan/preview', ...acao, semCortesia, validate({ body: ChangePlanBodySchema }), previewPlanChange);
 router.post('/change-plan', ...acao, semCortesia, validate({ body: ChangePlanBodySchema }), changePlan);
-router.delete('/change-plan', ...acao, cancelPlanChange);
+router.delete('/change-plan', ...acao, semCortesia, cancelPlanChange);
 
 export default router;

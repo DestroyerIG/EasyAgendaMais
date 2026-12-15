@@ -11,7 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-14-embaixadores-cortesia-design.md`
 
 ## Ajuste em relação ao spec
-- O Pix no Asaas também é assinatura recorrente (`createPixSubscription`). Por isso a cobrança **adiada** vale para cartão **e Pix** (coluna `cobranca_adiada`, no lugar de `cartao_adiado`), em vez de cancelar a cobrança Pix em aberto.
+- **CORRIGIDO na revisão final (2026-12-15):** esta premissa estava errada. O Pix é cobrança avulsa por mês (`createPixSubscription` devolve `subscription: null`); vale o spec: o Pix em aberto é cancelado. Texto original: O Pix no Asaas também é assinatura recorrente (`createPixSubscription`). Por isso a cobrança **adiada** vale para cartão **e Pix** (coluna `cobranca_adiada`, no lugar de `cartao_adiado`), em vez de cancelar a cobrança Pix em aberto.
 
 ## Global Constraints
 - Prazos: `1 | 3 | 6 | 12` meses ou `null` (sem prazo). Planos: `basico | profissional | premium` (`PLAN_ORDER` de `config/planCatalog.ts`). Motivo: mínimo 5 caracteres.

@@ -44,7 +44,7 @@ const prazoDe = (valor?: string): PrazoCortesia =>
   (valor === 'sem_prazo' ? null : Number(valor ?? ESCOLHA_PRAZO.inicial) as PrazoCortesia);
 const MOTIVO_MINIMO_CORTESIA = 5;
 const AVISO_COBRANCA =
-  'Com prazo, a cobrança do Asaas vai para o fim da cortesia. Sem prazo, a assinatura no Asaas é cancelada.';
+  'Com prazo, a cobrança do cartão vai para o fim da cortesia. Sem prazo, a assinatura no Asaas é cancelada. Pix em aberto é cancelado.';
 
 interface Config {
   rotulo: string;
@@ -98,7 +98,7 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
     encerrarCortesia: {
       rotulo: 'Encerrar cortesia',
       icone: 'event_busy',
-      descricao: `A cortesia de ${n.nome} acaba agora e o plano anterior volta. Se a cobrança foi adiada, ela passa a vencer hoje; sem assinatura, o acesso fica bloqueado até assinar.`,
+      descricao: `A cortesia de ${n.nome} acaba agora e o plano anterior volta. Dias já pagos continuam valendo. Se a cobrança do cartão foi adiada, ela passa a vencer hoje (ou no fim dos dias pagos). Sem assinatura nem dias pagos, o acesso fica bloqueado até assinar. Para não cobrar o cartão, cancele a assinatura antes.`,
       rotuloConfirmar: 'Encerrar cortesia',
       sucesso: 'Cortesia encerrada.',
       perigo: true,
@@ -212,9 +212,10 @@ export function AcoesSuperAdmin({ negocio, cortesiaAtual = null, onConcluido }: 
   const [enviando, setEnviando] = useState(false);
 
   const config = configuracoes(negocio);
-  const deCortesia: TipoAcao[] = cortesiaAtual
-    ? ['renovarCortesia', 'encerrarCortesia']
-    : negocio.status === 'bloqueado_admin' ? [] : ['concederCortesia'];
+  // Bloqueado pelo admin: primeiro desbloquear (o servidor também recusa).
+  const deCortesia: TipoAcao[] = negocio.status === 'bloqueado_admin'
+    ? []
+    : cortesiaAtual ? ['renovarCortesia', 'encerrarCortesia'] : ['concederCortesia'];
   const visiveis: TipoAcao[] = [
     ...deCortesia,
     // A regra (status normalizado, sem assinatura no gateway) vem do backend, a mesma da rota.
@@ -222,8 +223,8 @@ export function AcoesSuperAdmin({ negocio, cortesiaAtual = null, onConcluido }: 
     negocio.status === 'bloqueado_admin' ? 'desbloquear' : 'bloquear',
     'sincronizar',
     'valorSalao',
-    'plano',
-    'status',
+    // Em cortesia, plano e status são os dela.
+    ...(cortesiaAtual ? [] : (['plano', 'status'] as const)),
     'cancelar',
     ...(negocio.email ? (['excluir'] as const) : []),
   ];

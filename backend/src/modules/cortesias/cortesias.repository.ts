@@ -114,8 +114,8 @@ export const cortesiasRepository = {
   },
 
   /**
-   * Fim da cortesia (vencida pela rotina ou encerrada pelo admin): devolve o plano anterior e o status
-   * de antes (cobrança adiada) ou 'incomplete'. Idempotente: só age sobre a cortesia ainda ativa.
+   * Fim da cortesia (vencida pela rotina ou encerrada pelo admin): devolve o plano e o status que a conta
+   * teria sem ela (statusAoVencer). Idempotente: só age sobre a cortesia ainda ativa.
    */
   finalizar(id: string, situacao: 'vencida' | 'encerrada', por: string | null): Promise<LinhaCortesia | null> {
     return prisma.$transaction(async (tx) => {
@@ -126,18 +126,26 @@ export const cortesiasRepository = {
       `);
       if (rows.length === 0) return null;
       const c = await porId(tx, id);
-      const negocio = await tx.$queryRaw<{ cancelada: boolean }[]>(Prisma.sql`
-        SELECT (provider_subscription_id IS NULL OR COALESCE(subscription_cancel_at_period_end, false)
-                OR subscription_status = 'canceled') AS cancelada
-        FROM businesses WHERE id = ${c.business_id}::uuid
+      const negocio = await tx.$queryRaw<{ cancelada: boolean; pago_ate: Date | null }[]>(Prisma.sql`
+        SELECT (provider_subscription_id IS NULL OR COALESCE(subscription_cancel_at_period_end, false)) AS cancelada,
+               COALESCE(subscription_current_period_end, current_period_end) AS pago_ate
+        FROM businesses WHERE id = ${c.business_id}::uuid FOR UPDATE
       `);
+      const pagoAte = negocio[0]?.pago_ate;
       const status = statusAoVencer({
+        status: c.status_assinatura_anterior,
         cobrancaAdiada: c.cobranca_adiada,
-        statusAssinaturaAnterior: c.status_assinatura_anterior,
         assinaturaCancelada: negocio[0]?.cancelada ?? true,
+        pagoAte: pagoAte ? new Date(pagoAte) : null,
+        agora: new Date(),
       });
+      // Assinatura cancelada na concessão e ainda com dias pagos: a rotina de expiração encerra no fim deles.
+      const encerraNoFim = c.assinatura_cancelada && status !== 'incomplete';
       await tx.$executeRaw(Prisma.sql`
-        UPDATE businesses SET plan = ${c.plano_anterior}, subscription_status = ${status}, cortesia_id = NULL, updated_at = now()
+        UPDATE businesses
+        SET plan = ${c.plano_anterior}, subscription_status = ${status}, cortesia_id = NULL,
+            subscription_cancel_at_period_end = COALESCE(subscription_cancel_at_period_end, false) OR ${encerraNoFim}::boolean,
+            updated_at = now()
         WHERE id = ${c.business_id}::uuid AND cortesia_id = ${id}::uuid
       `);
       return c;

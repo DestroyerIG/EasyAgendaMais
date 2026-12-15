@@ -19,15 +19,22 @@ export const planChangeRepository = {
 
   // Upgrade: o plano vale na hora e qualquer downgrade agendado deixa de existir.
   async aplicarPlano(businessId: string, plano: string): Promise<void> {
-    await prisma.business.update({
-      where: { id: businessId },
-      data: {
-        plan: plano,
-        desiredPlan: plano,
-        planoAgendado: null,
-        planoAgendadoEm: null,
-        subscriptionUpdatedAt: new Date(),
-      },
+    await prisma.$transaction(async (tx) => {
+      // Em cortesia (pagou a diferença bem na hora da concessão) o plano pago vale quando ela acabar.
+      const negocio = await tx.business.findUnique({ where: { id: businessId }, select: { cortesiaId: true } });
+      if (negocio?.cortesiaId) {
+        await tx.cortesia.update({ where: { id: negocio.cortesiaId }, data: { planoAnterior: plano, atualizadoEm: new Date() } });
+      }
+      await tx.business.update({
+        where: { id: businessId },
+        data: {
+          ...(negocio?.cortesiaId ? {} : { plan: plano }),
+          desiredPlan: plano,
+          planoAgendado: null,
+          planoAgendadoEm: null,
+          subscriptionUpdatedAt: new Date(),
+        },
+      });
     });
   },
 

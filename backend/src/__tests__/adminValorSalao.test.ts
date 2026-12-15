@@ -122,3 +122,27 @@ describe('revisão final: valor do Salão', () => {
   });
 });
 });
+
+describe('em cortesia', () => {
+  const emCortesia = {
+    id: ID, plan: 'premium', subscription_status: 'active', payment_method: 'card', provider_subscription_id: 'sub_1', metadata: {},
+    cortesia_id: 'c1', cortesia_plano_anterior: 'basico', cortesia_status_anterior: 'active',
+  };
+
+  it('cortesia no Salão com assinatura do Essencial: o valor do Salão não vai para o cartão', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue(emCortesia);
+    expect((await request.patch(url).send(corpo)).status).toBe(200);
+    expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['patch', `subscriptions/${ID}/plan`, { plan: 'basico' }],
+    ['patch', `subscriptions/${ID}/status`, { status: 'past_due' }],
+  ] as const)('%s %s: 409 EM_CORTESIA, nada muda', async (metodo, rota, extra) => {
+    subs.getBusinessBillingContext.mockResolvedValue(emCortesia);
+    const res = await request[metodo](`/api/v1/admin/${rota}`).send({ confirmation: 'CONFIRM', reason: 'Pedido do cliente', ...extra });
+    expect(res.status).toBe(409);
+    expect(res.body.error?.code ?? res.body.code).toBe('EM_CORTESIA');
+    expect(subs.updateSubscriptionState).not.toHaveBeenCalled();
+  });
+});

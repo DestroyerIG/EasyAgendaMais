@@ -9,6 +9,22 @@ const normalizeJsonb = (value: unknown): string | null => {
   return JSON.stringify(value);
 };
 
+/** Cortesia do negócio (programa de embaixadores), com o plano e o status que a cobrança teria sem ela. */
+const COLUNAS_CORTESIA = Prisma.sql`
+  cortesia_id,
+  (SELECT c.situacao FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_situacao,
+  (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim,
+  (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano,
+  (SELECT c.plano_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano_anterior,
+  (SELECT c.status_assinatura_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_status_anterior`;
+
+export interface CobrancaAberta {
+  provider_payment_id: string;
+  payment_method: string | null;
+  tipo: string;
+  provider_subscription_id: string | null;
+}
+
 export const subscriptionRepository = {
   async getBusinessBillingContext(businessId: string, _client: unknown = null): Promise<Record<string, unknown> | null> {
     const result = await prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
@@ -36,10 +52,7 @@ export const subscriptionRepository = {
              inadimplente_desde,
              (last_payment_date IS NOT NULL
                OR EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.business_id = businesses.id AND bp.paid_at IS NOT NULL)) AS ja_pagou,
-             cortesia_id,
-             (SELECT c.situacao FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_situacao,
-             (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim,
-             (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano
+             ${COLUNAS_CORTESIA}
       FROM businesses
       WHERE id = ${businessId}::uuid AND active = true
     `);
@@ -138,7 +151,8 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
-             metadata
+             metadata,
+             ${COLUNAS_CORTESIA}
       FROM businesses
       WHERE provider = ${provider}::text
         AND provider_customer_id = ${providerCustomerId}::text
@@ -172,16 +186,22 @@ export const subscriptionRepository = {
     return result[0]?.provider_payment_id ?? null;
   },
 
-  /** Cobrança em aberto da assinatura no Asaas (cartão ou Pix), a mais antiga. */
-  async cobrancaPendente(businessId: string): Promise<string | null> {
-    const result = await prisma.$queryRaw<{ provider_payment_id: string }[]>(Prisma.sql`
-      SELECT provider_payment_id FROM billing_payments
+  /** Cobranças do Asaas ainda não pagas (a vencer ou vencidas), da mais antiga para a mais nova. */
+  async cobrancasAbertas(businessId: string): Promise<CobrancaAberta[]> {
+    return prisma.$queryRaw<CobrancaAberta[]>(Prisma.sql`
+      SELECT provider_payment_id, payment_method, tipo, provider_subscription_id FROM billing_payments
       WHERE business_id = ${businessId}::uuid AND provider = 'asaas'
-        AND paid_at IS NULL AND internal_status = 'pending'
-      ORDER BY due_date ASC NULLS LAST
-      LIMIT 1
+        AND paid_at IS NULL AND internal_status IN ('pending', 'incomplete', 'past_due')
+      ORDER BY due_date ASC NULLS LAST, created_at ASC
     `);
-    return result[0]?.provider_payment_id ?? null;
+  },
+
+  async marcarCobrancasCanceladas(paymentIds: string[]): Promise<void> {
+    if (paymentIds.length === 0) return;
+    await prisma.$executeRaw(Prisma.sql`
+      UPDATE billing_payments SET internal_status = 'canceled', external_status = 'DELETED', updated_at = now()
+      WHERE provider = 'asaas' AND provider_payment_id IN (${Prisma.join(paymentIds)}) AND paid_at IS NULL
+    `);
   },
 
   /** Cartão cadastrado durante o teste: liga a assinatura do Asaas e leva o fim do teste até a 1ª cobrança. */
@@ -219,7 +239,8 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
-             metadata
+             metadata,
+             ${COLUNAS_CORTESIA}
       FROM businesses
       WHERE provider = ${provider}::text
         AND provider_subscription_id = ${providerSubscriptionId}::text
@@ -246,7 +267,8 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
-             metadata
+             metadata,
+             ${COLUNAS_CORTESIA}
       FROM businesses
       WHERE provider = ${provider}::text
         AND provider_payment_id = ${providerPaymentId}::text
@@ -296,13 +318,21 @@ export const subscriptionRepository = {
     const metadata = normalizeJsonb(payload.metadata);
 
     const result = await prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+      -- Em cortesia, o plano e o status da cobrança ficam guardados na cortesia e valem quando ela acabar;
+      -- no negócio seguem o plano da cortesia e 'active', que muita tela e o bot leem direto.
+      WITH guardado AS (
+        UPDATE cortesias
+        SET plano_anterior = COALESCE(${plano}::text, plano_anterior),
+            status_assinatura_anterior = COALESCE(${status}::text, status_assinatura_anterior),
+            atualizado_em = now()
+        WHERE id = (SELECT b.cortesia_id FROM businesses b WHERE b.id = ${businessId}::uuid)
+      )
       UPDATE businesses
-      -- Em cortesia o plano é o da cortesia: a cobrança do Asaas não o troca.
       SET plan = CASE WHEN cortesia_id IS NULL THEN COALESCE(${plano}::text, plan) ELSE plan END,
           -- Downgrade agendado que acabou de valer (pela cobrança ou pela rotina) sai da fila.
-          plano_agendado = CASE WHEN plano_agendado = COALESCE(${plano}::text, plan) THEN NULL ELSE plano_agendado END,
-          plano_agendado_em = CASE WHEN plano_agendado = COALESCE(${plano}::text, plan) THEN NULL ELSE plano_agendado_em END,
-          subscription_status = COALESCE(${status}::text, subscription_status),
+          plano_agendado = CASE WHEN plano_agendado = COALESCE(${plano}::text, CASE WHEN cortesia_id IS NULL THEN plan END) THEN NULL ELSE plano_agendado END,
+          plano_agendado_em = CASE WHEN plano_agendado = COALESCE(${plano}::text, CASE WHEN cortesia_id IS NULL THEN plan END) THEN NULL ELSE plano_agendado_em END,
+          subscription_status = CASE WHEN cortesia_id IS NULL THEN COALESCE(${status}::text, subscription_status) ELSE subscription_status END,
           subscription_current_period_start = COALESCE(${inicio}::timestamp, subscription_current_period_start),
           subscription_current_period_end = COALESCE(${fim}::timestamp, subscription_current_period_end),
           subscription_cancel_at_period_end = COALESCE(${cancelarNoFim}::boolean, subscription_cancel_at_period_end),
@@ -360,9 +390,7 @@ export const subscriptionRepository = {
              canceled_at,
              metadata,
              created_at,
-             cortesia_id,
-             (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano,
-             (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim
+             ${COLUNAS_CORTESIA}
       FROM businesses
       WHERE id = ${businessId}::uuid AND active = true
     `);

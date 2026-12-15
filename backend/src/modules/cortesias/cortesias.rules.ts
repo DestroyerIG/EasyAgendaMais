@@ -29,22 +29,50 @@ export function cortesiaVigente(c: { situacao: SituacaoCortesia; fim: Date | nul
 }
 
 /**
- * Status do negócio quando a cortesia acaba. Só volta ao de antes se há cobrança adiada que ainda vai
- * ser feita: assinatura cancelada durante a cortesia não cobra mais ninguém, então pede assinatura nova.
+ * Status do negócio quando a cortesia acaba. `status` é o que a conta teria sem a cortesia (os webhooks o
+ * mantêm em dia). Dias já pagos (ou de teste) que sobraram continuam valendo; com cobrança adiada que
+ * ainda vai ser feita, segue como estava; sem nada disso, pede assinatura.
  */
 export function statusAoVencer(c: {
+  status: string;
   cobrancaAdiada: boolean;
-  statusAssinaturaAnterior: string;
-  assinaturaCancelada?: boolean;
-}): 'active' | 'trialing' | 'incomplete' {
+  assinaturaCancelada: boolean;
+  pagoAte: Date | null;
+  agora: Date;
+}): 'active' | 'trialing' | 'past_due' | 'incomplete' {
+  if (c.status === 'canceled') return 'incomplete';
+  const valendo = c.status === 'trialing' ? 'trialing' : 'active';
+  const temDias = !!fimDoPeriodoPago({ status: c.status, fimDoPeriodo: c.pagoAte }) && c.pagoAte!.getTime() > c.agora.getTime();
+  if (temDias) return valendo;
   if (!c.cobrancaAdiada || c.assinaturaCancelada) return 'incomplete';
-  return c.statusAssinaturaAnterior === 'trialing' ? 'trialing' : 'active';
+  return c.status === 'past_due' || c.status === 'unpaid' ? 'past_due' : valendo;
 }
 
 const STATUS_COM_PERIODO = new Set(['active', 'trialing', 'pending']);
+const MEIO_DIA_MS = 12 * 3_600_000;
 
+/**
+ * Até quando a conta já está paga. O Asaas manda só o dia do pagamento, que é gravado à meia-noite UTC
+ * (véspera em SP): vai para o meio-dia UTC, para o dia não recuar.
+ */
 export function fimDoPeriodoPago(ctx: { status: string; fimDoPeriodo: Date | null }): Date | null {
-  return STATUS_COM_PERIODO.has(ctx.status) ? ctx.fimDoPeriodo : null;
+  if (!ctx.fimDoPeriodo || !STATUS_COM_PERIODO.has(ctx.status)) return null;
+  const ms = ctx.fimDoPeriodo.getTime();
+  return ms % 86_400_000 === 0 ? new Date(ms + MEIO_DIA_MS) : ctx.fimDoPeriodo;
+}
+
+/**
+ * Contexto de cobrança como a conta estaria sem a cortesia. Durante ela, `businesses` tem o plano da
+ * cortesia e status 'active'; o plano e o status da cobrança ficam na linha da cortesia.
+ */
+export function semACortesia<T extends object | null>(ctx: T): T {
+  const c = ctx as { cortesia_id?: unknown; plan?: unknown; subscription_status?: unknown; cortesia_plano_anterior?: unknown; cortesia_status_anterior?: unknown } | null;
+  if (!c?.cortesia_id) return ctx;
+  return {
+    ...c,
+    plan: c.cortesia_plano_anterior ?? c.plan,
+    subscription_status: c.cortesia_status_anterior ?? c.subscription_status,
+  } as T;
 }
 
 export function dataBr(d: Date): string {

@@ -5,7 +5,8 @@ const MS_DIA = 86_400_000;
 export type MotivoBloqueio = 'cobranca' | 'teste' | 'cancelada';
 
 export type EstadoConta =
-  | { tipo: 'ativa'; cortesia?: { fim: Date | null; diasRestantes: number | null } }
+  /** `cobrancaVolta`: há assinatura de cartão que volta a cobrar quando a cortesia acabar. */
+  | { tipo: 'ativa'; cortesia?: { fim: Date | null; diasRestantes: number | null; cobrancaVolta: boolean } }
   | { tipo: 'carencia'; desde: Date; ate: Date; diasRestantes: number }
   | { tipo: 'bloqueada'; motivo: MotivoBloqueio };
 

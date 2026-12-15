@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   cortesiaVigente,
+  dataBr,
   fimDaCortesia,
   fimDoPeriodoPago,
   inicioDaCortesia,
   mensagemEmCortesia,
+  semACortesia,
   statusAoVencer,
 } from '../modules/cortesias/cortesias.rules.js';
 import { ConcederSchema, RenovarSchema } from '../modules/cortesias/cortesias.types.js';
@@ -54,16 +56,42 @@ describe('cortesiaVigente', () => {
 });
 
 describe('statusAoVencer', () => {
-  it('cobrança adiada volta ao status anterior', () => {
-    expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'trialing' })).toBe('trialing');
-    expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'active' })).toBe('active');
-    expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'pending' })).toBe('active');
+  const agora = d('2027-04-10T12:00:00Z');
+  const base = { status: 'active', cobrancaAdiada: true, assinaturaCancelada: false, pagoAte: null, agora };
+
+  it('cobrança adiada: volta como a conta estaria sem a cortesia', () => {
+    expect(statusAoVencer(base)).toBe('active');
+    expect(statusAoVencer({ ...base, status: 'trialing' })).toBe('trialing');
+  });
+  it('cartão recusado antes da rotina continua em atraso, não vira ativo', () => {
+    expect(statusAoVencer({ ...base, status: 'past_due' })).toBe('past_due');
+  });
+  it('dias já pagos (ou de teste) que sobraram continuam valendo', () => {
+    const pagoAte = d('2027-04-25T12:00:00Z');
+    expect(statusAoVencer({ ...base, cobrancaAdiada: false, pagoAte })).toBe('active');
+    expect(statusAoVencer({ ...base, cobrancaAdiada: false, status: 'trialing', pagoAte })).toBe('trialing');
+    expect(statusAoVencer({ ...base, assinaturaCancelada: true, pagoAte })).toBe('active');
+  });
+  it('sem cobrança adiada e sem dias pagos pede assinatura', () => {
+    expect(statusAoVencer({ ...base, cobrancaAdiada: false })).toBe('incomplete');
+    expect(statusAoVencer({ ...base, cobrancaAdiada: false, pagoAte: d('2027-04-01T12:00:00Z') })).toBe('incomplete');
+    expect(statusAoVencer({ ...base, cobrancaAdiada: false, status: 'past_due', pagoAte: d('2027-04-25T12:00:00Z') })).toBe('incomplete');
   });
   it('assinatura cancelada durante a cortesia pede assinatura, não libera de graça', () => {
-    expect(statusAoVencer({ cobrancaAdiada: true, statusAssinaturaAnterior: 'active', assinaturaCancelada: true })).toBe('incomplete');
+    expect(statusAoVencer({ ...base, assinaturaCancelada: true })).toBe('incomplete');
+    expect(statusAoVencer({ ...base, status: 'canceled' })).toBe('incomplete');
   });
-  it('sem cobrança adiada pede assinatura', () => {
-    expect(statusAoVencer({ cobrancaAdiada: false, statusAssinaturaAnterior: 'active' })).toBe('incomplete');
+});
+
+describe('semACortesia', () => {
+  it('em cortesia devolve o plano e o status que a conta teria sem ela', () => {
+    const ctx = { plan: 'premium', subscription_status: 'active', cortesia_id: 'c1', cortesia_plano_anterior: 'basico', cortesia_status_anterior: 'trialing', x: 1 };
+    expect(semACortesia(ctx)).toMatchObject({ plan: 'basico', subscription_status: 'trialing', x: 1 });
+  });
+  it('fora da cortesia não muda nada', () => {
+    const ctx = { plan: 'basico', subscription_status: 'active', cortesia_id: null };
+    expect(semACortesia(ctx)).toBe(ctx);
+    expect(semACortesia(null)).toBeNull();
   });
 });
 
@@ -74,6 +102,14 @@ describe('fimDoPeriodoPago', () => {
     expect(fimDoPeriodoPago({ status: 'pending', fimDoPeriodo: fim })).toEqual(fim);
     expect(fimDoPeriodoPago({ status: 'canceled', fimDoPeriodo: fim })).toBeNull();
     expect(fimDoPeriodoPago({ status: 'unpaid', fimDoPeriodo: fim })).toBeNull();
+  });
+});
+
+describe('fimDoPeriodoPago à meia-noite UTC', () => {
+  it('pago até 10/01 + 3 meses termina em 10/04 (não 09/04)', () => {
+    const fim = fimDoPeriodoPago({ status: 'active', fimDoPeriodo: d('2027-01-10T00:00:00Z') })!;
+    expect(dataBr(fim)).toBe('10/01/2027');
+    expect(dataBr(fimDaCortesia(fim, 3)!)).toBe('10/04/2027');
   });
 });
 

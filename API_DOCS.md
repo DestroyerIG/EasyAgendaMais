@@ -401,13 +401,14 @@ Plano grátis com prazo (programa de embaixadores). Corpo sempre com `confirmati
 
 | Método | Rota | Corpo | Observação |
 |---|---|---|---|
-| POST | `/admin/tenants/:id/cortesia` | `plano` (`basico`/`profissional`/`premium`), `prazoMeses` (`1`/`3`/`6`/`12`/`null` = sem prazo) | 201. Começa no fim do período já pago. Cobrança recorrente do Asaas (cartão ou Pix) vai para o fim; sem prazo cancela a assinatura. 409 `CORTESIA_ATIVA`, `NEGOCIO_BLOQUEADO` |
-| POST | `/admin/tenants/:id/cortesia/renovar` | `prazoMeses` | Novo período emenda no atual (o anterior fica `renovada`). 409 `SEM_CORTESIA` |
-| POST | `/admin/tenants/:id/cortesia/encerrar` | — | Cobrança adiada volta para hoje; volta o plano anterior. 409 `SEM_CORTESIA` |
+| POST | `/admin/tenants/:id/cortesia` | `plano` (`basico`/`profissional`/`premium`), `prazoMeses` (`1`/`3`/`6`/`12`/`null` = sem prazo) | 201. Começa no fim do período já pago. Pix e diferença de upgrade em aberto são cancelados no Asaas. A cobrança do cartão vai para o fim; sem prazo cancela a assinatura. 409 `CORTESIA_ATIVA`, `NEGOCIO_BLOQUEADO` |
+| POST | `/admin/tenants/:id/cortesia/renovar` | `prazoMeses` | Novo período emenda no atual (o anterior fica `renovada`). 409 `SEM_CORTESIA`, `NEGOCIO_BLOQUEADO` |
+| POST | `/admin/tenants/:id/cortesia/encerrar` | — | Cobrança adiada volta para hoje, ou para o fim dos dias já pagos; volta o plano anterior. 409 `SEM_CORTESIA`, `NEGOCIO_BLOQUEADO` |
 
 - `GET /admin/tenants/:id` traz `cortesia: { atual, historico }`; filtro `status=cortesia` na lista.
-- `GET /billing/status` traz `cortesia: { plano, fim } | null`; `GET /conta/estado` traz `cortesia: { fim, diasRestantes }` quando em cortesia.
-- Durante a cortesia, `POST /billing/checkout/session`, `/cancel`, `/reactivate`, `/change-plan` e `/change-plan/preview` respondem 409 `EM_CORTESIA`.
+- `GET /billing/status` traz `cortesia: { plano, fim } | null`; `GET /conta/estado` traz `cortesia: { fim, diasRestantes, cobrancaVolta }` quando em cortesia.
+- Durante a cortesia, `POST /billing/checkout/session`, `/cancel`, `/reactivate`, `/change-plan`, `/change-plan/preview` e `DELETE /billing/change-plan` respondem 409 `EM_CORTESIA`. No admin, mudar plano e mudar status também.
+- Plano e status vindos do Asaas durante a cortesia ficam na linha da cortesia (`plano_anterior`, `status_assinatura_anterior`) e valem quando ela acaba.
 - Rotina diária às 03:10 vence as cortesias com prazo terminado.
 
 ## Google Agenda (`/google-agenda`)

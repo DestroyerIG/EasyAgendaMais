@@ -73,3 +73,9 @@ A recompensa do programa é a **cortesia renovada por desempenho**: renova se o 
 
 ## Fica para quem implementa
 Endpoint exato (sugestão: `POST /admin/tenants/:id/cortesia`, `/cortesia/renovar`, `/cortesia/encerrar`); texto final das telas; nome das funções de cancelar cobrança Pix/assinatura no `asaasService` (reaproveitar as existentes).
+
+## Ajustes da revisão final (2026-12-15)
+- **Pix é cobrança avulsa por mês, não assinatura**: Pix e diferença de upgrade em aberto são cancelados no Asaas ao conceder (e ao renovar).
+- Plano e status que o Asaas mandar durante a cortesia são guardados na linha da cortesia (`plano_anterior`, `status_assinatura_anterior`) e aplicados no fim; `businesses` fica com o plano da cortesia e `active`.
+- Encerrar antes do prazo: a cobrança adiada volta para hoje **ou para o fim dos dias já pagos**, o que vier depois. No fim da cortesia, quem ainda tem dias pagos (ou de teste) continua com acesso até eles acabarem.
+- Com a conta bloqueada pelo admin, renovar e encerrar respondem 409 `NEGOCIO_BLOQUEADO`. Em cortesia, "Mudar plano" e "Mudar status" do admin respondem 409 `EM_CORTESIA`; "Cancelar assinatura" continua disponível.

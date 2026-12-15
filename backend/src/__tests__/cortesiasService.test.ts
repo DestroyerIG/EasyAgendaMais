@@ -11,7 +11,7 @@ const repo = vi.hoisted(() => ({
 }));
 const painel = vi.hoisted(() => ({ linhaNegocio: vi.fn() }));
 const subs = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn() }));
-const billing = vi.hoisted(() => ({ moverCobrancaRecorrente: vi.fn() }));
+const billing = vi.hoisted(() => ({ moverCobrancaRecorrente: vi.fn(), cancelarCobrancasAvulsas: vi.fn() }));
 const asaas = vi.hoisted(() => ({ cancelSubscription: vi.fn() }));
 const audit = vi.hoisted(() => ({ logAdminAction: vi.fn(), safeLogFailure: vi.fn() }));
 const estado = vi.hoisted(() => ({ invalidar: vi.fn() }));
@@ -54,6 +54,9 @@ beforeEach(() => {
   repo.renovar.mockResolvedValue(linhaAtiva({ id: 'c2' }));
   repo.finalizar.mockResolvedValue(linhaAtiva({ situacao: 'encerrada' }));
   billing.moverCobrancaRecorrente.mockResolvedValue(true);
+  billing.cancelarCobrancasAvulsas.mockResolvedValue([]);
+  asaas.cancelSubscription.mockResolvedValue(undefined);
+  subs.getBusinessBillingContext.mockResolvedValue(ctx());
 });
 
 describe('conceder', () => {
@@ -119,7 +122,60 @@ describe('conceder', () => {
   });
 });
 
+describe('conceder: cobranças em aberto', () => {
+  const entrada = { plano: 'profissional', prazoMeses: 3 as const, reason: 'Embaixadora aprovada' };
+
+  it('Pix em aberto é cancelado no Asaas antes de gravar a cortesia', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue(ctx({ payment_method: 'pix', provider_subscription_id: null }));
+    billing.moverCobrancaRecorrente.mockResolvedValue(false);
+    billing.cancelarCobrancasAvulsas.mockResolvedValue(['pay_pix']);
+    await cortesiasService.conceder('b1', entrada, admin, req);
+    expect(billing.cancelarCobrancasAvulsas).toHaveBeenCalledWith('b1');
+    expect(billing.cancelarCobrancasAvulsas.mock.invocationCallOrder[0]).toBeLessThan(repo.conceder.mock.invocationCallOrder[0]);
+    expect(audit.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+      details: expect.objectContaining({ cobrancasCanceladas: ['pay_pix'] }),
+    }));
+  });
+
+  it('o Asaas recusou cancelar o Pix: nada grava', async () => {
+    billing.cancelarCobrancasAvulsas.mockRejectedValue(new Error('Asaas fora'));
+    await expect(cortesiasService.conceder('b1', entrada, admin, req)).rejects.toThrow('Asaas fora');
+    expect(repo.conceder).not.toHaveBeenCalled();
+  });
+
+  it('cartão em atraso com a cobrança adiada volta como ativo no fim', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue(ctx({ subscription_status: 'past_due' }));
+    await cortesiasService.conceder('b1', entrada, admin, req);
+    expect(repo.conceder.mock.calls[0][0].statusAssinaturaAnterior).toBe('active');
+  });
+
+  it('assinatura que o Asaas não tem mais (404) conta como cancelada', async () => {
+    asaas.cancelSubscription.mockRejectedValue(Object.assign(new Error('x'), { statusCode: 404 }));
+    await cortesiasService.conceder('b1', { ...entrada, prazoMeses: null }, admin, req);
+    expect(repo.conceder.mock.calls[0][0].assinaturaCancelada).toBe(true);
+  });
+});
+
+describe('negócio bloqueado pelo admin', () => {
+  it('renovar e encerrar: 409 sem chamar o Asaas nem gravar', async () => {
+    repo.ativaDoNegocio.mockResolvedValue(linhaAtiva());
+    painel.linhaNegocio.mockResolvedValue({ id: 'b1', ativo: false });
+    await expect(cortesiasService.renovar('b1', { prazoMeses: 3, reason: 'Trouxe 3 pagantes' }, admin, req)).rejects.toMatchObject({ code: 'NEGOCIO_BLOQUEADO' });
+    await expect(cortesiasService.encerrar('b1', { reason: 'Saiu do programa' }, admin, req)).rejects.toMatchObject({ code: 'NEGOCIO_BLOQUEADO' });
+    expect(billing.moverCobrancaRecorrente).not.toHaveBeenCalled();
+    expect(repo.renovar).not.toHaveBeenCalled();
+    expect(repo.finalizar).not.toHaveBeenCalled();
+  });
+});
+
 describe('renovar', () => {
+  it('mês pago depois do fim da cortesia não se perde: o novo período começa quando ele acaba', async () => {
+    repo.ativaDoNegocio.mockResolvedValue(linhaAtiva());
+    subs.getBusinessBillingContext.mockResolvedValue(ctx({ subscription_current_period_end: new Date('2027-04-14T12:00:00Z') }));
+    await cortesiasService.renovar('b1', { prazoMeses: 3, reason: 'Trouxe 3 pagantes' }, admin, req);
+    expect(repo.renovar.mock.calls[0][1].inicio).toEqual(new Date('2027-04-14T12:00:00Z'));
+  });
+
   it('o novo período começa no fim do atual e herda plano e flags', async () => {
     const atual = linhaAtiva();
     repo.ativaDoNegocio.mockResolvedValue(atual);
@@ -149,6 +205,14 @@ describe('renovar', () => {
 });
 
 describe('encerrar', () => {
+  it('com dias já pagos, a cobrança volta para o fim do período pago, não para hoje', async () => {
+    repo.ativaDoNegocio.mockResolvedValue(linhaAtiva());
+    const fimPago = new Date(Date.now() + 20 * DIA);
+    subs.getBusinessBillingContext.mockResolvedValue(ctx({ plan: 'profissional', subscription_current_period_end: fimPago }));
+    await cortesiasService.encerrar('b1', { reason: 'Saiu do programa' }, admin, req);
+    expect(billing.moverCobrancaRecorrente).toHaveBeenCalledWith('b1', fimPago);
+  });
+
   it('cobrança adiada volta para hoje antes de gravar', async () => {
     repo.ativaDoNegocio.mockResolvedValue(linhaAtiva());
     const ordem: string[] = [];

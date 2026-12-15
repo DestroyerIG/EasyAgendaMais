@@ -1,5 +1,6 @@
 import logger from '../utils/logger.js';
 import {
+  AppError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -13,6 +14,7 @@ import { subscriptionRepository } from '../repositories/subscriptionRepository.j
 import { painelRepository } from '../modules/admin/painel.repository.js';
 import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { motivoParaNaoEstenderTeste } from '../modules/admin/painel.rules.js';
+import { semACortesia } from '../modules/cortesias/cortesias.rules.js';
 import { SalaoSobConsultaError, valorCombinadoDe } from '../config/valorPlano.js';
 import { asaasService } from '../integrations/asaas/service.js';
 import { professionalService } from './professionalService.js';
@@ -48,6 +50,13 @@ const actorPayload = (authUser: AuthUser | null | undefined): { actorUserId: str
   actorUserId: authUser?.userId || null,
   actorBusinessId: authUser?.businessId || null,
 });
+
+/** Em cortesia, plano e status são os da cortesia: mudar à mão não teria efeito até ela acabar. */
+const recusarEmCortesia = (context: Record<string, unknown>) => {
+  if (context.cortesia_id) {
+    throw new AppError('Este negócio está em cortesia. Encerre a cortesia antes de mudar o plano ou o status.', 409, 'EM_CORTESIA');
+  }
+};
 
 export const adminService = {
   /** Profissionais do negócio, com a disponibilidade, para a tela de detalhe da conta. */
@@ -451,6 +460,7 @@ export const adminService = {
 
     const context = await subscriptionRepository.getBusinessBillingContext(tenantId);
     if (!context) throw new NotFoundError('Negócio');
+    recusarEmCortesia(context);
     // Salão sob consulta: o valor combinado vem antes ("Definir valor do Salão"), senão ele valeria o legado.
     if (body.plan === 'premium' && !valorCombinadoDe(context.metadata)) {
       throw new SalaoSobConsultaError();
@@ -490,7 +500,7 @@ export const adminService = {
   ): Promise<{ tenantId: string; valorSalao: number }> {
     ensureConfirmed(body.confirmation);
 
-    const context = await subscriptionRepository.getBusinessBillingContext(tenantId);
+    const context = semACortesia(await subscriptionRepository.getBusinessBillingContext(tenantId));
     if (!context) throw new NotFoundError('Negócio');
     const valorAnterior = valorCombinadoDe(context.metadata);
 
@@ -544,6 +554,7 @@ export const adminService = {
 
     const context = await subscriptionRepository.getBusinessBillingContext(tenantId);
     if (!context) throw new NotFoundError('Negócio');
+    recusarEmCortesia(context);
 
     await subscriptionRepository.updateSubscriptionState(tenantId, {
       subscriptionStatus: body.status as 'active' | 'trialing' | 'pending' | 'past_due' | 'unpaid' | 'canceled' | 'incomplete',

@@ -15,7 +15,11 @@ const serializar = (e: EstadoConta) => {
   if (e.cortesia) {
     return {
       tipo: e.tipo,
-      cortesia: { fim: e.cortesia.fim ? e.cortesia.fim.toISOString() : null, diasRestantes: e.cortesia.diasRestantes },
+      cortesia: {
+        fim: e.cortesia.fim ? e.cortesia.fim.toISOString() : null,
+        diasRestantes: e.cortesia.diasRestantes,
+        cobrancaVolta: e.cortesia.cobrancaVolta,
+      },
     };
   }
   return { tipo: e.tipo };
