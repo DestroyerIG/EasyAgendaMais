@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { planoDoCatalogo } from '@/lib/planCatalog';
 
 const usuario = vi.hoisted(() => ({ atual: null as null | Record<string, unknown> }));
 
-vi.mock('@/lib/billing', () => ({ billingApi: {} }));
-vi.mock('@/lib/businessProfile', () => ({ businessProfileApi: {} }));
+const cobranca = vi.hoisted(() => ({ getDescontoIndicacao: vi.fn(), createCheckoutSession: vi.fn() }));
+vi.mock('@/lib/billing', () => ({ billingApi: cobranca }));
+vi.mock('@/lib/businessProfile', () => ({ businessProfileApi: { getProfile: async () => ({ cpfCnpj: '52998224725' }) } }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: usuario.atual }) }));
 vi.mock('@/components/Toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -37,6 +38,16 @@ describe('cards de preço', () => {
     expect(screen.getByText('Até 5 profissionais')).toBeInTheDocument();
     expect(screen.getByText('Profissionais ilimitadas')).toBeInTheDocument();
     expect(screen.getByText('Várias unidades (em breve)')).toBeInTheDocument();
+  });
+
+  it('com indicação, avisa nos planos e mostra o total antes de gerar o Pix', async () => {
+    usuario.atual = { plan: 'basico', role: 'tenant_admin', email: 'a@b.c' };
+    cobranca.getDescontoIndicacao.mockResolvedValueOnce({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'], cartaoNaSegunda: true });
+    render(<PricingPlansSection />);
+    expect(await screen.findByText(/Indicação de Ana: 30%/)).toBeInTheDocument();
+    const solo = screen.getByRole('heading', { name: 'Solo' }).closest('article')!;
+    fireEvent.click(within(solo).getByRole('button', { name: 'Pagar com Pix' }));
+    expect(await screen.findByText(/esta cobrança sai por R\$\s34,93/)).toBeInTheDocument();
   });
 
   it('plano atual continua marcado', () => {

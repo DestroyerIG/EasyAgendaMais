@@ -14,6 +14,8 @@ import {
   type SubscriptionStatus,
 } from '@/lib/billing';
 import { businessProfileApi } from '@/lib/businessProfile';
+import { AvisoDescontoIndicacao } from '@/components/indicacao/AvisoDescontoIndicacao';
+import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/useDescontoIndicacao';
 import { PLAN_MAP, SAAS_PLANS, type PlanId, isPlanId } from '@/lib/plans';
 import { linkFalarSobreSalao, planoDoCatalogo, precoParaNegocio, rotuloEquipe } from '@/lib/planCatalog';
 import { formatCurrency } from '@/lib/formatters';
@@ -161,6 +163,7 @@ export function PricingPlansSection({
   const [generatingPixCharge, setGeneratingPixCharge] = useState(false);
   const { user } = useAuth();
   const { showToast } = useToast();
+  const indicacao = useDescontoIndicacao(user?.role === 'tenant_admin');
   const router = useRouter();
   const pixQrCodeSource = useMemo(() => normalizeQrCodeSource(pixCheckout?.qrCode || null), [pixCheckout?.qrCode]);
   const pixStatusLabel = pixCheckout ? STATUS_LABEL[pixCheckout.status] || pixCheckout.status : null;
@@ -301,6 +304,10 @@ export function PricingPlansSection({
     try {
       // 1. Valida o cupom (mostra o desconto ao usuário).
       const result = await billingApi.validateCoupon(pixCheckoutPlanId, code);
+      if (result.indicacaoMaior && pixCheckout?.indicacao) {
+        setPixCouponError('O desconto da indicação é maior e já está nesta cobrança.');
+        return;
+      }
       setPixAppliedCoupon(result);
 
       // 2. Regenera a cobrança Pix imediatamente para que o QR Code (e o valor
@@ -450,6 +457,9 @@ export function PricingPlansSection({
       setGeneratingPixCharge(false);
     }
   };
+
+  const precoNoPix = pixPreCheckoutPlanId ? precoParaNegocio(pixPreCheckoutPlanId, valorSalao) ?? 0 : 0;
+  const descontoNoPix = pixPreCheckoutPlanId ? valorDaIndicacao(indicacao, pixPreCheckoutPlanId, precoNoPix) : 0;
 
   const isCurrentPlan = (planId: PlanId) => {
     return currentPlan === planId && subscriptionStatus === 'active';
@@ -641,6 +651,8 @@ export function PricingPlansSection({
         </div>
       )}
 
+      {indicacao && <AvisoDescontoIndicacao desconto={indicacao} className="mb-6" />}
+
       <div className="grid gap-6 lg:grid-cols-3">
         {SAAS_PLANS.map((plan) => {
           const catalogo = planoDoCatalogo(plan.id);
@@ -786,6 +798,11 @@ export function PricingPlansSection({
               <p className="mt-0.5 text-xs text-gray-400">
                 {formatCurrency(precoParaNegocio(pixPreCheckoutPlanId, valorSalao) ?? 0)}/mês · pagamento único via Pix
               </p>
+              {!pixAppliedCoupon && indicacao && descontoNoPix > 0 && (
+                <p className="mt-2 text-sm font-semibold text-emerald-300">
+                  Indicação de {indicacao.nome}: esta cobrança sai por {formatCurrency(precoNoPix - descontoNoPix)}
+                </p>
+              )}
             </div>
           )}
 
@@ -796,7 +813,11 @@ export function PricingPlansSection({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-emerald-300 text-sm">
                   <Icon name="check_circle" size={14} />
-                  <span>Cupom validado: <strong>{pixCouponCode.toUpperCase()}</strong></span>
+                  {pixAppliedCoupon.indicacaoMaior ? (
+                    <span>O desconto da indicação é maior e vale no lugar deste cupom.</span>
+                  ) : (
+                    <span>Cupom validado: <strong>{pixCouponCode.toUpperCase()}</strong></span>
+                  )}
                 </div>
                 <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 space-y-1 text-sm">
                   <div className="flex justify-between text-gray-400">
@@ -882,6 +903,12 @@ export function PricingPlansSection({
             <p className="text-sm text-gray-300">
               Escaneie o QR Code no app do banco ou use o código copia e cola para concluir seu pagamento.
             </p>
+
+            {pixCheckout.indicacao && !!pixCheckout.discount && (
+              <p className="text-sm font-semibold text-emerald-300">
+                Indicação de {pixCheckout.indicacao.nome}: -{formatCurrency(pixCheckout.discount)} nesta cobrança
+              </p>
+            )}
 
             {/* ── Cupom de desconto ── */}
             <div className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-3">

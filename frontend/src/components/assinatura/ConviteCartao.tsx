@@ -6,6 +6,8 @@ import { CATALOGO_PLANOS } from '@/lib/planCatalog';
 import { TESTE_COM_CARTAO_DIAS, TESTE_SEM_CARTAO_DIAS } from '@/lib/constants';
 import { useToast } from '@/components/Toast';
 import { getApiErrorMessage } from '@/utils/handleApiError';
+import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/useDescontoIndicacao';
+import { formatCurrency } from '@/lib/formatters';
 import { Button, Icon, IconButton } from '@/components/ui';
 import { X } from 'lucide-react';
 import type { PlanId } from '@/lib/plans';
@@ -69,7 +71,12 @@ export function ConviteCartao({ dispensavel = false }: { dispensavel?: boolean }
     };
   }, []);
 
-  if (dispensado || !emTesteSemCartao(status)) return null;
+  const convidar = !dispensado && emTesteSemCartao(status);
+  const indicacao = useDescontoIndicacao(convidar);
+  if (!convidar) return null;
+
+  const preco = CATALOGO_PLANOS.planos.find((p) => p.id === plano)?.preco ?? null;
+  const valorIndicacao = valorDaIndicacao(indicacao, plano, preco);
 
   const cobrancaEm = diaMes(status?.cobrancaComCartaoEm);
 
@@ -131,6 +138,12 @@ export function ConviteCartao({ dispensavel = false }: { dispensavel?: boolean }
           ))}
         </div>
       </fieldset>
+      {indicacao && preco !== null && valorIndicacao > 0 && (
+        <p className="mt-3 text-[13px] font-semibold text-success-text">
+          Indicação de {indicacao.nome}: a primeira cobrança sai por {formatCurrency(preco - valorIndicacao)} em vez de{' '}
+          {formatCurrency(preco)}.
+        </p>
+      )}
       <Button className="mt-4" fullWidth onClick={cadastrar} loading={enviando}>
         Cadastrar cartão e ganhar mais 7 dias
       </Button>

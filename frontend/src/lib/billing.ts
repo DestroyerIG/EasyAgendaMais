@@ -40,6 +40,8 @@ export interface PixCheckoutSessionResponse {
   expiresAt: string | null;
   discount?: number;
   coupon?: AppliedCoupon | null;
+  /** Preenchido quando o desconto da cobrança é o da indicação. */
+  indicacao?: { nome: string; percentual: number } | null;
 }
 
 export interface FreeActivationResponse {
@@ -202,6 +204,17 @@ export interface CouponValidationResponse {
   discount: number;
   finalAmount: number;
   originalAmount: number;
+  /** O desconto da indicação é maior que o do cupom: os valores acima já são os da indicação. */
+  indicacaoMaior?: boolean;
+}
+
+export interface DescontoIndicacao {
+  /** Primeiro nome do embaixador. */
+  nome: string;
+  percentual: number;
+  planos: string[];
+  /** Fora do teste o cartão é cobrado na hora: o desconto fica para a segunda mensalidade. */
+  cartaoNaSegunda: boolean;
 }
 
 export const billingApi = {
@@ -220,6 +233,11 @@ export const billingApi = {
 
   async validateCoupon(plan: PlanId, code: string): Promise<CouponValidationResponse> {
     const response = await api.post('/billing/validate-coupon', { plan, code });
+    return response.data;
+  },
+
+  async getDescontoIndicacao(): Promise<DescontoIndicacao | null> {
+    const response = await api.get('/billing/desconto-indicacao');
     return response.data;
   },
 

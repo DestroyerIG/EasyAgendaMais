@@ -19,6 +19,8 @@ import { linkFalarSobreSalao, planoDoCatalogo, precoParaNegocio, rotuloEquipe } 
 import { getApiErrorCode, getApiErrorMessage } from '@/utils/handleApiError';
 import { businessProfileApi } from '@/lib/businessProfile';
 import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/cpfCnpj';
+import { AvisoDescontoIndicacao } from '@/components/indicacao/AvisoDescontoIndicacao';
+import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/useDescontoIndicacao';
 import { contaApi, type EstadoConta } from '@/lib/conta';
 
 const ACTIVE_STATUSES = new Set(['active', 'trialing']);
@@ -57,7 +59,7 @@ function PagamentoContent() {
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [couponState, setCouponState] = useState<'idle' | 'loading' | 'valid' | 'invalid'>('idle');
-  const [couponData, setCouponData] = useState<Pick<CouponValidationResponse, 'discount' | 'finalAmount'> | null>(null);
+  const [couponData, setCouponData] = useState<Pick<CouponValidationResponse, 'discount' | 'finalAmount' | 'indicacaoMaior'> | null>(null);
   const [cpfCnpjOpen, setCpfCnpjOpen] = useState(false);
   const [cpfCnpjInput, setCpfCnpjInput] = useState('');
   const [cpfCnpjError, setCpfCnpjError] = useState<string | null>(null);
@@ -76,11 +78,15 @@ function PagamentoContent() {
   const plan = PLAN_MAP[selectedPlan];
   const pixQrCodeSource = normalizeQrCodeSource(pixCheckout?.qrCode || null);
   const couponCodeNormalized = couponCode.trim().toUpperCase();
-  const appliedDiscount = couponData?.discount ?? pixCheckout?.discount ?? 0;
   // Salão sob consulta: sem valor combinado não há preço nem pagamento, só o contato.
   const precoPlano = precoParaNegocio(plan.id, billingStatus?.valorSalao);
   const sobConsulta = precoPlano === null;
   const originalAmount = precoPlano ?? 0;
+  const descontoIndicacao = useDescontoIndicacao(!authLoading && user?.role === 'tenant_admin');
+  const valorIndicacao = valorDaIndicacao(descontoIndicacao, plan.id, precoPlano);
+  const appliedDiscount = couponData?.discount ?? pixCheckout?.discount ?? valorIndicacao;
+  // Cupom e indicação não somam: com um cupom maior, o aviso da indicação sai.
+  const indicacaoVale = valorIndicacao > 0 && (couponData ? couponData.indicacaoMaior === true : !pixCheckout?.coupon);
   const finalAmount = couponData?.finalAmount
     ?? (appliedDiscount > 0
       ? Math.max(0, Number((originalAmount - appliedDiscount).toFixed(2)))
@@ -188,6 +194,7 @@ function PagamentoContent() {
       setCouponData({
         discount: result.discount,
         finalAmount: result.finalAmount,
+        indicacaoMaior: result.indicacaoMaior,
       });
       setCouponState('valid');
     } catch {
@@ -392,7 +399,7 @@ function PagamentoContent() {
                 ) : (
                   <p className="text-xl font-bold text-brand-text">
                     {formatCurrency(finalAmount)}
-                    <span className="text-[13px] font-normal text-muted">/mês</span>
+                    <span className="text-[13px] font-normal text-muted">{indicacaoVale ? ' na primeira' : '/mês'}</span>
                   </p>
                 )}
                 {hasDiscount && (
@@ -400,6 +407,7 @@ function PagamentoContent() {
                 )}
               </div>
             </div>
+            {indicacaoVale && descontoIndicacao && <AvisoDescontoIndicacao desconto={descontoIndicacao} className="mt-3" />}
           </div>
 
           <ul className="mt-6 space-y-3">
@@ -460,7 +468,9 @@ function PagamentoContent() {
                 <div>
                   <p className="text-[15px] font-medium text-success-text">{couponCode}</p>
                   <p className="text-[13px] text-muted">
-                    {couponData?.finalAmount === 0
+                    {couponData?.indicacaoMaior
+                      ? 'O desconto da indicação é maior e vale no lugar deste cupom'
+                      : couponData?.finalAmount === 0
                       ? 'Ativação gratuita aplicada'
                       : `Desconto de R$ ${couponData?.discount.toFixed(2).replace('.', ',')}`
                     }
@@ -519,7 +529,12 @@ function PagamentoContent() {
             <div className="mt-6 rounded-control border border-line bg-surface-2 p-4">
               <p className="text-[15px] font-semibold text-brand-text">Aguardando confirmação do pagamento</p>
 
-              {appliedCouponCode && hasDiscount && (
+              {pixCheckout.indicacao && hasDiscount && (
+                <p className="mt-2 text-[13px] text-muted">
+                  Indicação de {pixCheckout.indicacao.nome} - desconto de {formatCurrency(appliedDiscount)}
+                </p>
+              )}
+              {!pixCheckout.indicacao && appliedCouponCode && hasDiscount && (
                 <p className="mt-2 text-[13px] text-muted">
                   Cupom aplicado: <span className="font-semibold text-ink">{appliedCouponCode}</span> - desconto de {formatCurrency(appliedDiscount)}
                 </p>
