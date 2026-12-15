@@ -121,6 +121,16 @@ describe('checkout', () => {
       descontoPrimeiraMensalidade: { valor: 14.97, indicacao: true },
     }));
   });
+  it('desistiu do Solo e assinou o Salão: o desconto guardado sai', async () => {
+    usar(negocio({ metadata: { valorMensalCombinado: 450, descontoPrimeiraMensalidade: { valor: 14.97, indicacao: true } } }));
+    await billingService.createCheckoutSession(ID, 'premium', 'card');
+    expect(repo.mesclarMetadataCobranca).toHaveBeenCalledWith(ID, expect.objectContaining({ descontoPrimeiraMensalidade: null }));
+  });
+  it('desconto de cupom já guardado não é mexido por um checkout sem desconto', async () => {
+    usar(negocio({ metadata: { valorMensalCombinado: 450, descontoPrimeiraMensalidade: { valor: 10, cupom: 'DEZ' } } }));
+    await billingService.createCheckoutSession(ID, 'premium', 'card');
+    expect(repo.mesclarMetadataCobranca.mock.calls[0][1]).not.toHaveProperty('descontoPrimeiraMensalidade');
+  });
   it('falha ao consultar a indicação não impede o pagamento', async () => {
     ind.descontoDoNegocio.mockRejectedValue(new Error('caiu'));
     await billingService.createCheckoutSession(ID, 'basico', 'pix');

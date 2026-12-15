@@ -29,7 +29,7 @@ const beneficios = [
     texto: `A cortesia é renovada a cada período em que você trouxer ${PAGANTES} pagantes para o EasyAgenda+.`,
   },
   {
-    icone: 'redeem',
+    icone: 'percent',
     titulo: 'Desconto para quem você indica',
     texto: `Quem entra pelo seu link ou código ganha ${DESCONTO}% de desconto na primeira mensalidade dos planos Solo e Equipe.`,
   },

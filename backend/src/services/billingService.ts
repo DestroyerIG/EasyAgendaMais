@@ -668,6 +668,9 @@ const criarCheckoutCartao = async ({
     : anterior
       ? [anterior]
       : [];
+  // Checkout abandonado de um plano com desconto da indicação: não pode valer para este, que não tem.
+  const indicacaoGuardada =
+    (metadata.descontoPrimeiraMensalidade as { indicacao?: boolean } | null | undefined)?.indicacao === true;
   await subscriptionRepository.mesclarMetadataCobranca(business.id, {
     checkoutsCartao: [...lista.filter((id) => id !== checkout.checkoutId), checkout.checkoutId].slice(-10),
     checkoutCartao: { id: checkout.checkoutId, plano: plan, criadoEm: agora.toISOString() },
@@ -678,7 +681,9 @@ const criarCheckoutCartao = async ({
             ...(indicacao ? { indicacao: true } : { cupom: cupom?.code ?? couponCode }),
           },
         }
-      : {}),
+      : indicacaoGuardada
+        ? { descontoPrimeiraMensalidade: null }
+        : {}),
   });
   logger.info(
     { businessId: business.id, plan, emTeste, nextDueDate: nextDueDate.toISOString(), reason: 'card_checkout_created' },

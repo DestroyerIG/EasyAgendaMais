@@ -51,7 +51,7 @@ export function textoAvisoWhatsapp(
       `Olá, ${primeiro}! Sua candidatura ao programa de embaixadores do EasyAgenda+ foi aprovada. ` +
       `Seu link de indicação é ${e.link} e vale por 60 dias depois do clique. Quem preferir pode digitar o ` +
       `código "${e.apelido}" no cadastro. Quem entra por você ganha ${DESCONTO_INDICACAO_PERCENTUAL}% de desconto na ` +
-      `primeira mensalidade. Seu plano de cortesia é renovado a cada período em que você trouxer ` +
+      `primeira mensalidade dos planos Solo e Equipe. Seu plano de cortesia é renovado a cada período em que você trouxer ` +
       `${PAGANTES_PARA_RENOVAR} pagantes.`
     );
   }
