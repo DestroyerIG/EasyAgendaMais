@@ -59,6 +59,16 @@ describe('AuthForm', () => {
     expect(screen.queryByText(/14 dias grátis · acesso completo/)).not.toBeInTheDocument();
   });
 
+  it('cadastro leva o código de indicação digitado', async () => {
+    mockRegister.mockResolvedValueOnce({ verificationRequired: true, email: 'a@b.co' });
+    render(<AuthForm mode="register" />);
+    const preencher = (rotulo: RegExp, value: string) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value } });
+    preencher(/CPF\/CNPJ/, '529.982.247-25');
+    preencher(/Código de indicação/, 'ana');
+    fireEvent.submit(screen.getByRole('form', { name: 'Formulário de cadastro' }));
+    await waitFor(() => expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({ codigoIndicacao: 'ana' })));
+  });
+
   it('login não mostra a escolha do teste', () => {
     render(<AuthForm mode="login" />);
     expect(screen.queryByRole('radio', { name: /Testar 7 dias grátis/ })).not.toBeInTheDocument();

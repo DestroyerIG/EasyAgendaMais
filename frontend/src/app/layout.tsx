@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { MetaPixel } from '@/components/analytics/MetaPixel'
+import { CapturaIndicacao } from '@/components/indicacao/CapturaIndicacao'
 import { CookieBanner } from '@/components/cookies/CookieBanner'
 import { siteUrl } from '@/lib/siteUrl'
 import { SCRIPT_JA_ESCOLHEU } from '@/lib/cookieConsentBase'
@@ -67,6 +68,7 @@ export default function RootLayout({
           Pular para o conteúdo
         </a>
         <MetaPixel />
+        <CapturaIndicacao />
         <CookieBanner />
         <ThemeProvider>
           <ErrorBoundary>

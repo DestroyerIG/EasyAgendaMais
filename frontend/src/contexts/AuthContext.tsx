@@ -37,6 +37,8 @@ interface RegisterData {
   cpfCnpj: string;
   password: string;
   desiredPlan?: PlanId;
+  /** Ausente: vale o link de indicação guardado. Vazio: sem indicação. */
+  codigoIndicacao?: string;
 }
 
 interface RegisterResult {
