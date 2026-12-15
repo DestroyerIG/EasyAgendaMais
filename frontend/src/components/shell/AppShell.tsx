@@ -15,6 +15,7 @@ import { useVocabulario } from '@/hooks/useVocabulario';
 import { useEstadoConta } from '@/hooks/useEstadoConta';
 import { AvaliarSistemaModal } from '@/components/depoimentos/AvaliarSistemaModal';
 import { FaixaContingencia } from '@/components/assinatura/FaixaContingencia';
+import { FaixaCortesia } from '@/components/assinatura/FaixaCortesia';
 import { TourProvider } from '@/components/tour/TourProvider';
 
 const MARCA_CONTINGENCIA = 'easyagenda:contingenciaVista';
@@ -96,6 +97,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TopBar activeId={activeId} pageTitle={title} businessName={businessName} logoUrl={user?.logoUrl} roleLabel={roleLabel} onLogout={handleLogout} onAvaliar={onAvaliar} />
           <TrialBanner />
           {estado?.tipo === 'carencia' && <FaixaContingencia diasRestantes={estado.diasRestantes} />}
+          {estado?.tipo === 'ativa' && estado.cortesia && user?.role === 'tenant_admin' && (
+            <FaixaCortesia diasRestantes={estado.cortesia.diasRestantes} />
+          )}
           <main id="main-content" className="mx-auto max-w-7xl px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-8">
             {children}
           </main>

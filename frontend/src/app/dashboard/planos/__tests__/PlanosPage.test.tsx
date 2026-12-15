@@ -131,6 +131,28 @@ describe('Plano e cobrança', () => {
     expect(screen.getByText('Exibindo 5 de 5 lançamentos')).toBeInTheDocument();
   });
 
+  it('em cortesia mostra até quando vale e esconde pagar, trocar e cancelar', async () => {
+    api.getStatus.mockResolvedValue(status({ paymentMethod: 'pix', cortesia: { plano: 'profissional', fim: '2027-04-10T12:00:00.000Z' } }));
+    api.getPaymentMethod.mockResolvedValue({
+      tipo: 'pix',
+      cobrancaAberta: { paymentId: 'p1', valor: 99.9, vencimento: '2027-04-10', qrCode: null, pixCopyPaste: null },
+    } as unknown as FormaPagamento);
+    render(<PlanosPage />);
+    expect(await screen.findByText('Plano de cortesia (Equipe) até 10/04/2027')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Mudar de plano/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Pagar com Pix/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).toBeNull();
+    expect(screen.queryByText(/Próxima cobrança/)).toBeNull();
+  });
+
+  it('cortesia sem prazo e sem assinatura não abre o checkout', async () => {
+    api.getStatus.mockResolvedValue(status({ provider: null, paymentMethod: null, cortesia: { plano: 'premium', fim: null } }));
+    api.getPaymentMethod.mockResolvedValue(null);
+    render(<PlanosPage />);
+    expect(await screen.findByText('Plano de cortesia (Salão) sem prazo')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkout')).toBeNull();
+  });
+
   it('sem faturas mostra o vazio real', async () => {
     api.getInvoices.mockResolvedValue({ anos: [], itens: [] });
     render(<PlanosPage />);

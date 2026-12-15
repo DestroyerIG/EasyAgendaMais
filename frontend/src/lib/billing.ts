@@ -74,6 +74,8 @@ export interface SubscriptionStatusResponse {
   cobrancaComCartaoEm?: string | null;
   /** Salão sob consulta: valor mensal combinado com este negócio (null enquanto não houver). */
   valorSalao?: number | null;
+  /** Em cortesia (programa de embaixadores); fim null = sem prazo. */
+  cortesia?: { plano: string; fim: string | null } | null;
   // Plano e cobrança (2D)
   planoAgendado?: PlanId | null;
   planoAgendadoEm?: string | null;

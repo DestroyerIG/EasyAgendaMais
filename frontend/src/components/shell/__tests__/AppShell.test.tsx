@@ -240,6 +240,18 @@ describe('AppShell', () => {
       expect(mockReplace).not.toHaveBeenCalled();
     });
 
+    it('cortesia perto do fim: avisa a dona, mas não a equipe', async () => {
+      mockEstado.value = { tipo: 'ativa', cortesia: { fim: '2027-04-10T12:00:00.000Z', diasRestantes: 5 } };
+      const { unmount } = renderShell();
+      expect(await screen.findByText(/Sua cortesia termina em 5 dias/)).toBeInTheDocument();
+      expect(mockReplace).not.toHaveBeenCalled();
+      unmount();
+      mockUser.value = { ...mockUser.value, role: 'employee' };
+      renderShell();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(screen.queryByText(/Sua cortesia termina/)).toBeNull();
+    });
+
     it('bloqueada: redireciona sempre, menos nas páginas livres', async () => {
       mockEstado.value = { tipo: 'bloqueada', motivo: 'cobranca' };
       const { unmount } = renderShell();

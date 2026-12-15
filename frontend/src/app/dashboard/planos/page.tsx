@@ -29,7 +29,7 @@ import {
   type FormaPagamento,
   type SubscriptionStatusResponse,
 } from '@/lib/billing';
-import { formatCurrency } from '@/lib/formatters';
+import { formatCurrency, formatDataNegocio } from '@/lib/formatters';
 import {
   NOME_PLANO,
   SEM_PAGAMENTO,
@@ -136,10 +136,12 @@ export default function PlanosPage() {
   const provider = status?.provider ?? null;
   const fimPeriodo = status?.nextDueDate ?? status?.currentPeriodEnd ?? null;
   const noCartao = status?.paymentMethod === 'card';
-  const assinaturaPaga = statusAssinatura === 'active' && provider === 'asaas';
-  const canceladaNoFim = Boolean(status?.cancelAtPeriodEnd) && statusAssinatura === 'active';
-  const semPagamento = statusAssinatura ? SEM_PAGAMENTO.includes(statusAssinatura) : false;
-  const precisaEscolher = !assinaturaPaga && !semPagamento;
+  // Em cortesia quem cuida do plano é o EasyAgenda+: sem pagar, trocar nem cancelar (o servidor também barra).
+  const cortesia = status?.cortesia ?? null;
+  const assinaturaPaga = statusAssinatura === 'active' && provider === 'asaas' && !cortesia;
+  const canceladaNoFim = Boolean(status?.cancelAtPeriodEnd) && statusAssinatura === 'active' && !cortesia;
+  const semPagamento = statusAssinatura && !cortesia ? SEM_PAGAMENTO.includes(statusAssinatura) : false;
+  const precisaEscolher = !assinaturaPaga && !semPagamento && !cortesia;
   const suporte = linkSuporteWhatsapp(`Olá! Tenho uma dúvida sobre a cobrança do ${user?.businessName || 'meu negócio'}.`);
 
   const recursos = useMemo(() => {
@@ -247,7 +249,21 @@ export default function PlanosPage() {
 
       {/* Faixas de estado: pagamento, teste, mudança agendada, upgrade aguardando Pix. */}
       <div className="mb-6 space-y-3">
-        <ConviteCartao />
+        {cortesia ? (
+          <div role="status" className="flex items-start gap-2 rounded-card border border-brand/40 bg-brand/12 p-4 text-ink">
+            <Icon name="workspace_premium" size={20} className="mt-0.5 shrink-0 text-brand-text" />
+            <div className="text-[14px]">
+              <p className="font-semibold">
+                {`Plano de cortesia (${isPlanId(cortesia.plano) ? NOME_PLANO[cortesia.plano] : cortesia.plano}) ${
+                  cortesia.fim ? `até ${formatDataNegocio(cortesia.fim)}` : 'sem prazo'
+                }`}
+              </p>
+              <p className="text-muted">Você não paga nada durante a cortesia.</p>
+            </div>
+          </div>
+        ) : (
+          <ConviteCartao />
+        )}
         {voltouDoCartao && (
           <div role="status" className="flex items-start gap-2 rounded-card border border-line bg-surface p-4 text-ink">
             <Icon name="credit_card" size={20} className="mt-0.5 shrink-0 text-success-text" />
@@ -274,7 +290,7 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {statusAssinatura === 'trialing' && (
+        {statusAssinatura === 'trialing' && !cortesia && (
           <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-[14px] text-ink">
               <strong className="font-semibold">Período de teste</strong>
@@ -298,7 +314,7 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {upgrade && upgrade.plano && isPlanId(upgrade.plano) && (
+        {!cortesia && upgrade && upgrade.plano && isPlanId(upgrade.plano) && (
           <div className="flex flex-col gap-3 rounded-card border border-brand/40 bg-brand/12 p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="flex items-center gap-2 text-[14px] text-ink">
               <Icon name="qr_code_2" size={20} className="text-brand-text" />
@@ -392,13 +408,15 @@ export default function PlanosPage() {
               <Icon name="info" size={20} />
               Sem multas de fidelidade ou taxa de cancelamento.
             </div>
-            <Link
-              href="/planos/comparar"
-              className="inline-flex h-11 items-center gap-2 rounded-control bg-brand px-4 text-[15px] font-semibold text-on-brand hover:bg-brand/90"
-            >
-              Mudar de plano
-              <Icon name="arrow_forward" size={18} />
-            </Link>
+            {!cortesia && (
+              <Link
+                href="/planos/comparar"
+                className="inline-flex h-11 items-center gap-2 rounded-control bg-brand px-4 text-[15px] font-semibold text-on-brand hover:bg-brand/90"
+              >
+                Mudar de plano
+                <Icon name="arrow_forward" size={18} />
+              </Link>
+            )}
           </div>
         </Card>
 
@@ -462,7 +480,7 @@ export default function PlanosPage() {
             )}
           </div>
 
-          {forma?.tipo === 'card' && forma.urlFatura && (
+          {!cortesia && forma?.tipo === 'card' && forma.urlFatura && (
             <Button
               variant="secondary"
               fullWidth
@@ -472,7 +490,7 @@ export default function PlanosPage() {
               Pagar a fatura com outro cartão
             </Button>
           )}
-          {forma?.tipo === 'pix' && forma.cobrancaAberta && (
+          {!cortesia && forma?.tipo === 'pix' && forma.cobrancaAberta && (
             <Button
               fullWidth
               onClick={() =>
