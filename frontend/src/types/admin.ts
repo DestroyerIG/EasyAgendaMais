@@ -194,6 +194,8 @@ export interface DetalheNegocio {
   /** null quando as faturas não puderam ser lidas (ex.: negócio bloqueado pelo admin). */
   faturas: FaturaAdmin[] | null;
   cortesia: CortesiaNegocioAdmin;
+  /** Embaixador que trouxe o negócio. */
+  indicadoPor: { id: string; nome: string; situacao: IndicadoAdmin['situacao'] } | null;
   uso: {
     profissionaisAtivas: number;
     agendamentosMes: number;
@@ -340,4 +342,30 @@ export interface EmbaixadorAdmin {
   decididoEm: string | null;
   criadoEm: string;
   avisoWhatsapp: string | null;
+  link: string;
+  cadastros: number;
+  pagantes: number;
+  progresso: ProgressoIndicacoes | null;
+}
+
+/** Espelha Progresso de backend/src/modules/indicacoes/indicacoes.rules.ts. */
+export interface ProgressoIndicacoes {
+  inicio: string;
+  fim: string | null;
+  pagantes: number;
+  /** null = cortesia sem prazo. */
+  meta: number | null;
+  encerrado: boolean;
+  renovadaAte: string | null;
+}
+
+/** Espelha Indicado de backend/src/modules/indicacoes/indicacoes.types.ts. */
+export interface IndicadoAdmin {
+  negocioId: string;
+  negocio: string;
+  criadoEm: string;
+  origem: 'link' | 'codigo';
+  situacao: 'valida' | 'autoindicacao';
+  motivo: 'email' | 'whatsapp' | 'cpf_cnpj' | null;
+  primeiroPagamentoEm: string | null;
 }

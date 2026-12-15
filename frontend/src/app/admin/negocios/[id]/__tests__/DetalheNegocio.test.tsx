@@ -61,6 +61,7 @@ const detalhe = (negocio: Partial<Negocio> = {}, extra: Partial<DetalheNegocio> 
     ...negocio,
   },
   ltv: { total: 699.3, ciclos: 7, desde: '2026-03-15T12:00:00.000Z' },
+  indicadoPor: null,
   proximaCobranca: { data: '2026-11-15T12:00:00.000Z', valor: 99.9 },
   faturas: [
     {
@@ -294,6 +295,12 @@ describe('Detalhes do negócio', () => {
     abrir();
     expect(await screen.findByRole('button', { name: /Desbloquear acesso/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Bloquear acesso/ })).not.toBeInTheDocument();
+  });
+
+  it('mostra quem indicou o negócio', async () => {
+    adminApi.getTenantDetails.mockResolvedValue(detalhe({}, { indicadoPor: { id: 'e1', nome: 'Bia Nails', situacao: 'valida' } }));
+    abrir();
+    expect(await screen.findByText('Indicado por Bia Nails')).toBeInTheDocument();
   });
 
   it('não existem "Login como" nem "Aplicar cupom"', async () => {

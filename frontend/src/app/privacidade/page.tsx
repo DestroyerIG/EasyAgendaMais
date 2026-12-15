@@ -8,7 +8,7 @@ export const metadata = {
   description: 'Como o EasyAgenda+ coleta, usa e protege os seus dados pessoais, em conformidade com a LGPD.',
 };
 
-const LAST_UPDATE = '14 de dezembro de 2026';
+const LAST_UPDATE = '15 de dezembro de 2026';
 
 const sections = [
   {
@@ -83,6 +83,7 @@ const sections = [
       'Quem se candidata ao Programa de embaixadores informa nome, WhatsApp, e-mail, cidade, perfil profissional, segmento, rede social, número aproximado de seguidores, como pretende divulgar o EasyAgenda+ e o apelido desejado. Se a candidatura for feita pelo painel, ela também fica ligada ao negócio da conta.',
       'A finalidade é analisar a candidatura, entrar em contato pelo WhatsApp ou e-mail sobre o resultado e, para quem for aprovado, administrar a participação no programa. A base legal é o procedimento preliminar de um contrato pedido por você (art. 7º, V, da LGPD). Esses dados não são vendidos nem usados para publicidade de terceiros.',
       'Os dados ficam guardados enquanto a candidatura estiver em análise e durante a participação no programa. Candidaturas recusadas ou encerradas são mantidas para evitar reenvios repetidos e para registro das decisões, e você pode pedir a exclusão a qualquer momento pelo contato indicado abaixo.',
+      'Se você abrir o link de um embaixador, guardamos o apelido dele por 60 dias no cookie "indicacao". Se você criar uma conta com o link ou com o código dele, registramos quem indicou o seu negócio, para dar o desconto e contar a indicação. Para evitar que alguém indique a si mesmo, comparamos e-mail, WhatsApp e CPF/CNPJ da conta nova com os do embaixador. Só a equipe do EasyAgenda+ vê quais negócios foram indicados; o embaixador não recebe os seus dados.',
     ],
   },
   {

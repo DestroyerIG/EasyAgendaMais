@@ -13,7 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/embaixadores' },
 };
 
+// Espelham backend/src/modules/embaixadores/embaixadores.constantes.ts.
 const PAGANTES = 3;
+const DESCONTO = 30;
 
 const beneficios = [
   {
@@ -27,6 +29,11 @@ const beneficios = [
     texto: `A cortesia é renovada a cada período em que você trouxer ${PAGANTES} pagantes para o EasyAgenda+.`,
   },
   {
+    icone: 'redeem',
+    titulo: 'Desconto para quem você indica',
+    texto: `Quem entra pelo seu link ou código ganha ${DESCONTO}% de desconto na primeira mensalidade dos planos Solo e Equipe.`,
+  },
+  {
     icone: 'campaign',
     titulo: 'Material de divulgação',
     texto: 'Artes para stories, textos prontos para o WhatsApp e vídeos curtos para você compartilhar.',
@@ -36,7 +43,7 @@ const beneficios = [
 const passos = [
   { titulo: 'Candidatura', texto: 'Preencha o formulário abaixo contando como pretende divulgar.' },
   { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde pelo WhatsApp.' },
-  { titulo: 'Divulgação', texto: 'Aprovado, você recebe a cortesia e o material para começar a indicar.' },
+  { titulo: 'Divulgação', texto: 'Aprovado, você recebe por e-mail o seu link e o seu código para começar a indicar.' },
   { titulo: 'Renovação', texto: `Trouxe ${PAGANTES} pagantes no período? Sua cortesia é renovada.` },
 ];
 
@@ -49,8 +56,10 @@ const publico = [
 
 const regras = [
   `A cortesia vale por um período definido na aprovação e só é renovada se você trouxer ${PAGANTES} novos negócios pagantes nesse período.`,
-  'Conta como indicação o negócio que assina e paga a primeira mensalidade. Cadastros sem pagamento não contam.',
-  'Indicar o próprio negócio, ou contas da mesma pessoa, não conta como indicação.',
+  'Quem se cadastra em até 60 dias depois de abrir o seu link, ou digita o seu código no cadastro, conta como indicação sua. Vale o primeiro link aberto.',
+  `O desconto de ${DESCONTO}% vale uma vez por negócio, nos planos Solo e Equipe, e não soma com cupom: fica o maior desconto.`,
+  'Conta para a renovação o negócio que assina e paga a primeira mensalidade. Cadastros sem pagamento não contam.',
+  'Indicar o próprio negócio, ou contas da mesma pessoa, não conta como indicação nem dá desconto.',
   'A divulgação precisa ser honesta: nada de spam, promessas que o sistema não cumpre ou uso da marca como se fosse a empresa.',
   'O EasyAgenda+ pode pausar ou encerrar a participação de quem descumprir estas regras.',
 ];
@@ -86,7 +95,7 @@ export default function EmbaixadoresPage() {
               title="Benefícios de quem é embaixador"
               subtitle="Uma parceria simples: você divulga, nós cuidamos do resto."
             />
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {beneficios.map((b) => (
                 <div key={b.titulo} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6">
                   <Icon name={b.icone} size={28} className="text-brand" />

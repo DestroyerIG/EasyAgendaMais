@@ -39,7 +39,13 @@ export function TrilhaNegocio({ nome }: { nome: string }) {
   );
 }
 
-export function CabecalhoNegocio({ negocio: n }: { negocio: DetalheNegocio['negocio'] }) {
+export function CabecalhoNegocio({
+  negocio: n,
+  indicadoPor,
+}: {
+  negocio: DetalheNegocio['negocio'];
+  indicadoPor?: DetalheNegocio['indicadoPor'];
+}) {
   return (
     <div className="flex items-start gap-4">
       <span
@@ -69,6 +75,11 @@ export function CabecalhoNegocio({ negocio: n }: { negocio: DetalheNegocio['nego
           {n.email && <Dado icone="mail">{n.email}</Dado>}
           {n.whatsapp && <Dado icone="phone_iphone">{formatPhone(n.whatsapp)}</Dado>}
           {n.endereco && <Dado icone="location_on">{n.endereco}</Dado>}
+          {indicadoPor && (
+            <Dado icone="campaign">
+              {`Indicado por ${indicadoPor.nome}${indicadoPor.situacao === 'autoindicacao' ? ' (não conta: próprio negócio)' : ''}`}
+            </Dado>
+          )}
         </div>
         {n.status === 'bloqueado_admin' && n.suspensoMotivo && (
           <p className="text-[13px] text-danger">Motivo do bloqueio: {n.suspensoMotivo}</p>

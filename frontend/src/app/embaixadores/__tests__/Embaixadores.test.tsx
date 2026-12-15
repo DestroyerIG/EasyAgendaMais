@@ -19,9 +19,12 @@ describe('página /embaixadores', () => {
     expect(getByTestId('formulario').getAttribute('data-modo')).toBe('publico');
   });
 
-  it('não promete link de indicação nesta etapa', () => {
+  it('explica o link, os 60 dias e os 30% do indicado', () => {
     const { container } = render(<EmbaixadoresPage />);
-    expect(container.textContent?.toLowerCase()).not.toContain('seu link');
+    expect(container.textContent?.toLowerCase()).toContain('seu link');
+    expect(container.textContent).toContain('60 dias');
+    expect(container.textContent).toContain('30%');
+    expect(container.textContent).toContain('Indicar o próprio negócio');
   });
 
   it('fica no tema claro e tem metadados', () => {
