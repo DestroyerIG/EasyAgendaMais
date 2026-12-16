@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { MORE_MENU_IDS, getNavItem, type NavItemId } from '@/lib/navigation';
+import { EMBAIXADOR_ITEM, MORE_MENU_IDS, getNavItem, type NavItemId } from '@/lib/navigation';
 import { cn } from '@/lib/cn';
 import { Button, Icon, SidePanel, ThemeSelect } from '@/components/ui';
 
@@ -10,13 +10,15 @@ export interface MoreSheetProps {
   onOpenChange: (open: boolean) => void;
   activeId: NavItemId | null;
   onLogout: () => void;
+  embaixador?: boolean;
 }
 
-export function MoreSheet({ open, onOpenChange, activeId, onLogout }: MoreSheetProps) {
+export function MoreSheet({ open, onOpenChange, activeId, onLogout, embaixador }: MoreSheetProps) {
+  const ids = embaixador ? [...MORE_MENU_IDS, EMBAIXADOR_ITEM.id] : MORE_MENU_IDS;
   return (
     <SidePanel open={open} onOpenChange={onOpenChange} title="Mais" side="bottom">
       <ul className="flex flex-col gap-1">
-        {MORE_MENU_IDS.map((id) => {
+        {ids.map((id) => {
           const { label, href, icon } = getNavItem(id);
           const active = id === activeId;
           return (

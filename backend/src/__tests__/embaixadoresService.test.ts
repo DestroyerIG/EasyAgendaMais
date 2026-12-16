@@ -114,10 +114,54 @@ describe('apelidoDisponivel', () => {
 
 describe('minha', () => {
   it('acha a candidatura pelo negócio ou pelo e-mail da dona', async () => {
-    respostas.push(['OR lower(email)', [{ status: 'aprovado', apelido: 'bia' }]]);
+    respostas.push(['lower(email)', [{ id: ID, status: 'aprovado', apelido: 'bia' }]]);
     expect(await embaixadoresService.minha('biz-1', 'Bia@Ex.com')).toEqual({ status: 'aprovado', apelido: 'bia' });
     const chamada = prismaMock.$queryRaw.mock.calls[0] as unknown[];
     expect(chamada.slice(1)).toEqual(['biz-1', 'bia@ex.com']);
+  });
+
+  it('o e-mail só vale sem negócio ligado, e a candidatura ativa vem antes da mais recente', async () => {
+    await embaixadoresService.minha('biz-1', 'bia@ex.com');
+    const consulta = sql(prismaMock.$queryRaw.mock.calls[0][0] as TemplateStringsArray);
+    expect(consulta).toContain('business_id IS NULL AND lower(email)');
+    expect(consulta).toContain("ORDER BY (status IN ('aprovado', 'pausado')) DESC, criado_em DESC");
+  });
+});
+
+describe('painel', () => {
+  const progresso = { inicio: '2026-12-16T15:00:00.000Z', fim: '2027-03-16T15:00:00.000Z', pagantes: 2, meta: 3, encerrado: false, renovadaAte: null };
+  const candidatura = (status: string) => respostas.push(['lower(email)', [{ id: ID, status, apelido: 'bia' }]]);
+
+  it('aprovado vê link, totais e progresso, e nada sobre os indicados', async () => {
+    candidatura('aprovado');
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, progresso }]]));
+    expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toEqual({
+      status: 'aprovado',
+      apelido: 'bia',
+      link: 'https://site.test/?ref=bia',
+      cadastros: 7,
+      pagantes: 4,
+      progresso,
+      descontoPercentual: 30,
+      pagantesParaRenovar: 3,
+    });
+    expect(relatorioMock.relatorio).toHaveBeenCalledWith([ID]);
+  });
+
+  it('pausado vê os números, sem link nem código', async () => {
+    candidatura('pausado');
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, progresso: null }]]));
+    expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toMatchObject({ status: 'pausado', apelido: null, link: null, cadastros: 7 });
+  });
+
+  it.each(['pendente', 'recusado', 'encerrado'])('%s não tem painel', async (status) => {
+    candidatura(status);
+    expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toBeNull();
+    expect(relatorioMock.relatorio).not.toHaveBeenCalled();
+  });
+
+  it('sem candidatura não tem painel', async () => {
+    expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toBeNull();
   });
 });
 

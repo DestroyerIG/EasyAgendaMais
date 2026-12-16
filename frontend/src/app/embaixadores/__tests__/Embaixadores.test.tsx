@@ -32,4 +32,11 @@ describe('página /embaixadores', () => {
     expect(container.querySelector('.dark')).toBeNull();
     expect(String(metadata.title)).toContain('Embaixador');
   });
+
+  it('promete só o que o painel entrega: resultados, textos e artes', () => {
+    const { container } = render(<EmbaixadoresPage />);
+    expect(container.textContent).toContain('no menu "Embaixador" do seu painel');
+    expect(container.textContent).not.toMatch(/vídeo/i);
+    expect(container.textContent).toContain('também pode usar suas próprias fotos');
+  });
 });

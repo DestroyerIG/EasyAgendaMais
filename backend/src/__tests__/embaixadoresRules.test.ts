@@ -69,6 +69,8 @@ describe('aviso no WhatsApp', () => {
     expect(t).toContain('código "ana"');
     expect(t).toContain('3 pagantes');
     expect(t).toContain('30%');
+    expect(t).toContain('"Embaixador"');
+    expect(t).toContain('mesmo e-mail da candidatura');
   });
   it('recusa traz o motivo', () => {
     const t = textoAvisoWhatsapp({ nome: 'Ana', status: 'recusado', motivo: 'Perfil fora do setor' });

@@ -6,6 +6,7 @@ import { indicacoesService } from '../indicacoes/indicacoes.service.js';
 import type { ResumoIndicacoes } from '../indicacoes/indicacoes.types.js';
 import { embaixadoresRepository as repo } from './embaixadores.repository.js';
 import type { AdminLinha } from './embaixadores.repository.js';
+import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from './embaixadores.constantes.js';
 import {
   apelidoValido,
   linkIndicacao,
@@ -20,6 +21,7 @@ import type {
   CandidaturaInput,
   EmbaixadorAdmin,
   MinhaCandidatura,
+  PainelEmbaixador,
   StatusEmbaixador,
 } from './embaixadores.types.js';
 
@@ -156,8 +158,27 @@ export const embaixadoresService = {
     return { apelido, disponivel: !(await repo.apelidoReservado(apelido)) };
   },
 
-  minha(businessId: string, email: string): Promise<MinhaCandidatura | null> {
-    return repo.daEmpresa(businessId, email.trim().toLowerCase());
+  async minha(businessId: string, email: string): Promise<MinhaCandidatura | null> {
+    const c = await repo.daEmpresa(businessId, email.trim().toLowerCase());
+    return c && { status: c.status, apelido: c.apelido };
+  },
+
+  /** Painel da dona embaixadora: só totais, porque a Política de Privacidade não deixa mostrar os indicados. */
+  async painel(businessId: string, email: string): Promise<PainelEmbaixador | null> {
+    const c = await repo.daEmpresa(businessId, email.trim().toLowerCase());
+    if (c?.status !== 'aprovado' && c?.status !== 'pausado') return null;
+    const { cadastros, pagantes, progresso } = (await indicacoesService.relatorio([c.id])).get(c.id) ?? SEM_INDICACOES;
+    const ativo = c.status === 'aprovado';
+    return {
+      status: c.status,
+      apelido: ativo ? c.apelido : null,
+      link: ativo ? linkDe(c.apelido) : null,
+      cadastros,
+      pagantes,
+      progresso,
+      descontoPercentual: DESCONTO_INDICACAO_PERCENTUAL,
+      pagantesParaRenovar: PAGANTES_PARA_RENOVAR,
+    };
   },
 
   async listar(aba: Aba): Promise<EmbaixadorAdmin[]> {

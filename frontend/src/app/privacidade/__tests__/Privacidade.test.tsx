@@ -46,4 +46,9 @@ describe('Política de Privacidade', () => {
     expect(texto).toContain('Meta');
     expect(container.querySelector('.section-eyebrow')).toBeNull();
   });
+
+  it('o embaixador vê só os totais', () => {
+    const { container } = render(<PrivacidadePage />);
+    expect(container.textContent).toContain('o embaixador vê apenas os totais de cadastros e de pagantes');
+  });
 });

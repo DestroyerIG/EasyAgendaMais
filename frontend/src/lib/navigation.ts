@@ -7,7 +7,8 @@ export type NavItemId =
   | 'whatsapp'
   | 'relatorios'
   | 'minha-pagina'
-  | 'ajustes';
+  | 'ajustes'
+  | 'embaixador';
 
 export interface NavItem {
   id: NavItemId;
@@ -32,6 +33,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'ajustes', label: 'Configurações', href: '/configuracoes', icon: 'settings', matches: ['/configuracoes', '/servicos', '/planos'] },
 ];
 
+// Só para quem é embaixador (useEhEmbaixador): fica fora de NAV_ITEMS, que também alimenta o tour e a busca.
+export const EMBAIXADOR_ITEM: NavItem = {
+  id: 'embaixador', label: 'Embaixador', href: '/embaixador', icon: 'campaign', matches: ['/embaixador'],
+};
+const TODOS: readonly NavItem[] = [...NAV_ITEMS, EMBAIXADOR_ITEM];
+
 // Barra inferior do celular: Hoje, Agenda, [+], Clientes, [Mais] — hoje-mobile.html.
 export const BOTTOM_NAV_IDS: readonly NavItemId[] = ['hoje', 'agenda', 'clientes'];
 export const MORE_MENU_IDS: readonly NavItemId[] = ['caixa', 'clube', 'whatsapp', 'relatorios', 'minha-pagina', 'ajustes'];
@@ -48,14 +55,14 @@ export function normalizePath(pathname: string): string {
 
 export function getActiveNavItem(pathname: string): NavItemId | null {
   const path = normalizePath(pathname);
-  const found = NAV_ITEMS.find((item) =>
+  const found = TODOS.find((item) =>
     item.matches.some((match) => path === match || path.startsWith(`${match}/`)),
   );
   return found?.id ?? null;
 }
 
 export function getNavItem(id: NavItemId): NavItem {
-  const item = NAV_ITEMS.find((candidate) => candidate.id === id);
+  const item = TODOS.find((candidate) => candidate.id === id);
   if (!item) throw new Error(`Item de navegação desconhecido: ${id}`);
   return item;
 }

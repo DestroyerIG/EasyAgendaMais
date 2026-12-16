@@ -12,6 +12,7 @@ const DASHBOARD_ALIAS_ROUTES = [
   'clube',
   'relatorios',
   'minha-pagina',
+  'embaixador',
 ] as const;
 
 type DashboardAliasRoute = typeof DASHBOARD_ALIAS_ROUTES[number];
@@ -113,6 +114,7 @@ export const config = {
     '/clube/:path*',
     '/relatorios/:path*',
     '/minha-pagina/:path*',
+    '/embaixador/:path*',
     '/admin/:path*',
     '/bancada',
     '/bancada/:path*',

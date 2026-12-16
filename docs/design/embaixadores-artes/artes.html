@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!-- Artes do kit do embaixador. Gerar: node render.mjs (nesta pasta). As telas do sistema vêm de
+     output/ads (fora do git). O 30% é DESCONTO_INDICACAO_PERCENTUAL: se ele mudar, refazer as artes. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: 'Jakarta'; src: url('../../../frontend/src/assets/fonts/plus-jakarta-sans-latin.woff2') format('woff2'); font-weight: 200 800; }
+@font-face { font-family: 'Grotesk'; src: url('../../../frontend/src/assets/fonts/space-grotesk-latin.woff2') format('woff2'); font-weight: 300 700; }
+:root { --bg: #0c0c0e; --ink: #f4f1ec; --muted: #a39d94; --orange: #ff7a00; --orange2: #ffb000; --line: #26252a; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #333; font-family: 'Jakarta', sans-serif; }
+.arte { width: 1080px; position: relative; overflow: hidden; background: var(--bg); color: var(--ink); margin-bottom: 40px; }
+.post { height: 1350px; } .story { height: 1920px; }
+h1, h2 { font-family: 'Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+h2 { font-size: 70px; }
+.hl { color: var(--orange); }
+.lead { font-size: 36px; line-height: 1.35; color: var(--muted); font-weight: 500; }
+.tag { font-family: 'Grotesk'; font-size: 26px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--orange); }
+.bar { width: 96px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--orange2), var(--orange)); margin: 34px 0; }
+.texto { position: absolute; top: 96px; height: 950px; width: 430px; display: flex; flex-direction: column; justify-content: center; }
+.phone { position: absolute; top: 96px; width: 450px; height: 950px; border-radius: 48px; overflow: hidden; border: 10px solid #1c1b20; background: #fff; }
+.phone img { width: 100%; display: block; }
+.oferta { position: absolute; left: 0; right: 0; bottom: 0; height: 216px; padding: 0 70px; display: flex; align-items: center; justify-content: space-between; gap: 40px; background: linear-gradient(90deg, var(--orange), var(--orange2)); color: #17100a; }
+.oferta b { font-family: 'Grotesk'; font-size: 42px; line-height: 1.12; white-space: nowrap; letter-spacing: -.02em; display: block; }
+.oferta small { font-size: 25px; font-weight: 600; display: block; margin-top: 10px; }
+.marca { display: flex; align-items: center; gap: 14px; font-family: 'Grotesk'; font-weight: 700; font-size: 30px; white-space: nowrap; }
+.marca img { height: 60px; border-radius: 14px; }
+</style>
+</head>
+<body>
+
+<section class="arte post" id="post-agenda">
+  <div class="texto" style="left:70px">
+    <div class="tag">Agenda online</div>
+    <h2 style="margin-top:26px">A cliente marca sozinha.</h2>
+    <div class="bar"></div>
+    <p class="lead">Você manda o link da sua página. Ela escolhe o serviço, a profissional e um horário livre.</p>
+  </div>
+  <div class="phone" style="right:70px"><img src="../../../output/ads/easyagendamais/remotion/public/screens/publica-7-horario.png"></div>
+  <div class="oferta"><div><b>Peça meu código e ganhe<br>30% na primeira mensalidade</b><small>Planos Solo e Equipe · easyagendamais.com.br</small></div><span class="marca"><img src="../../../frontend/public/icons/icon-192.png">EasyAgenda+</span></div>
+</section>
+
+<section class="arte post" id="post-whatsapp">
+  <div class="phone" style="left:70px"><img src="../../../output/ads/easyagendamais/remotion/public/screens/whatsapp-conversa.png"></div>
+  <div class="texto" style="right:70px;width:440px">
+    <div class="tag">WhatsApp</div>
+    <h2 style="margin-top:26px;font-size:66px">Confirmação e lembrete saem sozinhos.</h2>
+    <div class="bar"></div>
+    <p class="lead">O robô agenda pelo WhatsApp, lembra do horário e avisa quando está na hora de voltar.</p>
+  </div>
+  <div class="oferta"><div><b>Peça meu código e ganhe<br>30% na primeira mensalidade</b><small>Planos Solo e Equipe · easyagendamais.com.br</small></div><span class="marca"><img src="../../../frontend/public/icons/icon-192.png">EasyAgenda+</span></div>
+</section>
+
+<section class="arte post" id="post-caixa">
+  <div class="texto" style="left:70px">
+    <div class="tag">Comanda e caixa</div>
+    <h2 style="margin-top:26px;font-size:64px">Fechou o atendimento, o caixa já sabe.</h2>
+    <div class="bar"></div>
+    <p class="lead">Serviço, produto e gorjeta na mesma comanda. Tudo conferido no fim do dia.</p>
+  </div>
+  <div class="phone" style="right:70px"><img src="../../../output/ads/easyagendamais/remotion/public/screens/caixa.png"></div>
+  <div class="oferta"><div><b>Peça meu código e ganhe<br>30% na primeira mensalidade</b><small>Planos Solo e Equipe · easyagendamais.com.br</small></div><span class="marca"><img src="../../../frontend/public/icons/icon-192.png">EasyAgenda+</span></div>
+</section>
+
+<section class="arte post" id="post-segmentos">
+  <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;height:700px;gap:6px">
+    <div style="background:url('../../../frontend/public/images/segmentos/barbearia-1.webp') center/cover"></div>
+    <div style="background:url('../../../frontend/public/images/segmentos/salao-1.webp') center/cover"></div>
+    <div style="background:url('../../../frontend/public/images/segmentos/cilios-1.webp') center/cover"></div>
+    <div style="background:url('../../../frontend/public/images/segmentos/estetica-1.webp') center/cover"></div>
+  </div>
+  <div style="padding:52px 70px 0">
+    <div class="tag">Para quem é</div>
+    <h2 style="margin-top:22px;font-size:74px">Barbearia, salão, nail, cílios e estética.</h2>
+    <p class="lead" style="margin-top:22px;font-size:33px">Agenda online, WhatsApp e caixa no jeito do seu negócio.</p>
+  </div>
+  <div class="oferta"><div><b>Peça meu código e ganhe<br>30% na primeira mensalidade</b><small>Planos Solo e Equipe · easyagendamais.com.br</small></div><span class="marca"><img src="../../../frontend/public/icons/icon-192.png">EasyAgenda+</span></div>
+</section>
+
+<!-- Stories: 250 px livres em cima e embaixo, onde o Instagram põe os controles. De 1330 a 1650 px fica livre para a figurinha de link. -->
+<section class="arte story" id="story-apresentacao">
+  <div style="position:absolute;left:90px;right:90px;top:270px">
+    <span class="marca" style="font-size:40px"><img src="../../../frontend/public/icons/icon-192.png" style="height:84px">EasyAgenda+</span>
+    <h1 style="margin-top:80px;font-size:118px">A agenda do seu <span class="hl">negócio de beleza</span> num lugar só.</h1>
+    <div class="bar" style="margin:54px 0"></div>
+    <p class="lead" style="font-size:44px">Agendamento online, lembrete no WhatsApp, comanda e caixa.</p>
+    <p class="lead" style="font-size:44px;margin-top:34px;color:var(--ink)">Barbearia, salão, nail, cílios e estética.</p>
+  </div>
+</section>
+
+<section class="arte story" id="story-desconto" style="background:linear-gradient(160deg,var(--orange),var(--orange2));color:#17100a">
+  <div style="position:absolute;left:90px;right:90px;top:270px">
+    <span class="marca" style="font-size:40px"><img src="../../../frontend/public/icons/icon-192.png" style="height:84px">EasyAgenda+</span>
+    <p style="font-family:'Grotesk';font-size:52px;font-weight:600;margin-top:90px">Entre com o meu código e ganhe</p>
+    <div style="font-family:'Grotesk';font-weight:700;font-size:430px;line-height:.9;letter-spacing:-.06em;margin:20px 0 24px -14px">30%</div>
+    <h1 style="font-size:84px">de desconto na primeira mensalidade</h1>
+    <p style="font-size:38px;font-weight:600;margin-top:40px">Vale para os planos Solo e Equipe.</p>
+  </div>
+</section>
+
+</body>
+</html>

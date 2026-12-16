@@ -84,11 +84,12 @@ export const embaixadoresRepository = {
   },
 
   /** Do negócio, ou com o e-mail da dona (quem se candidatou pela página pública antes). */
-  async daEmpresa(businessId: string, email: string): Promise<{ status: StatusEmbaixador; apelido: string } | null> {
-    const r = await prisma.$queryRaw<{ status: StatusEmbaixador; apelido: string }[]>`
-      SELECT status, apelido FROM embaixadores
-      WHERE business_id = ${businessId}::uuid OR lower(email) = ${email}
-      ORDER BY criado_em DESC LIMIT 1`;
+  /** Pelo negócio ou, se a candidatura não tem negócio ligado, pelo e-mail. A ativa vem antes da mais recente. */
+  async daEmpresa(businessId: string, email: string): Promise<{ id: string; status: StatusEmbaixador; apelido: string } | null> {
+    const r = await prisma.$queryRaw<{ id: string; status: StatusEmbaixador; apelido: string }[]>`
+      SELECT id, status, apelido FROM embaixadores
+      WHERE business_id = ${businessId}::uuid OR (business_id IS NULL AND lower(email) = ${email})
+      ORDER BY (status IN ('aprovado', 'pausado')) DESC, criado_em DESC LIMIT 1`;
     return r[0] ?? null;
   },
 

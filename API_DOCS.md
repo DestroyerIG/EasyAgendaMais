@@ -392,6 +392,7 @@ Mercado Pago e InfinitePay. Detalhes em `docs/FUNCIONALIDADES.md` › Recebiment
 | GET | `/apelido/:apelido` | Público (30 a cada 15 min por IP) | Apelido normalizado e se está livre |
 | GET | `/indicacao/:apelido` | Público (60 a cada 15 min por IP) | Confere o código: `{ apelido, nome }` (primeiro nome) ou `null` se não for de embaixador aprovado |
 | GET | `/minha` | Dona | Status e apelido da candidatura do negócio (ou `null`) |
+| GET | `/painel` | Dona | Painel de quem está aprovado ou pausado (senão `null`): `status`, `apelido`, `link`, `cadastros`, `pagantes`, `progresso`, `descontoPercentual`, `pagantesParaRenovar`. Pausado vem com `apelido` e `link` nulos. Só totais, nunca quem foi indicado |
 | POST | `/minha-candidatura` | Dona | Candidatura vinculada ao negócio |
 
 SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409). A lista traz `link`, `cadastros`, `pagantes` e `progresso` (período de cortesia de hoje); `GET /:id/indicados` lista quem veio por ele. `aprovar` envia o e-mail com link e código e responde `{ ok, emailEnviado }`.
