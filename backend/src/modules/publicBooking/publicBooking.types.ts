@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PERIODS } from '../waitlist/waitlist.types.js';
 import type { FormaSinal, GatewayId } from '../recebimentos/recebimentos.types.js';
 
 export const GetPublicAvailabilitySchema = z.object({
@@ -26,6 +27,13 @@ export const CreatePublicAppointmentSchema = z.object({
   whatsappConsent: z.boolean().optional(),
   formaPagamento: z.enum(['pix', 'cartao']).optional(),
 });
+
+export const EntrarListaEsperaSchema = GetPublicAvailabilitySchema.extend({
+  clientName: z.string().trim().min(2, 'Informe seu nome').max(255),
+  clientPhone: z.string().trim().max(20).refine((v) => v.replace(/\D/g, '').length >= 10, 'Informe o WhatsApp com DDD'),
+  period: z.enum(PERIODS).default('qualquer'),
+});
+export type EntrarListaEsperaInput = z.infer<typeof EntrarListaEsperaSchema>;
 
 export type GetPublicAvailabilityQuery = z.infer<typeof GetPublicAvailabilitySchema>;
 export type GetPublicDaysQuery = z.infer<typeof GetPublicDaysSchema>;

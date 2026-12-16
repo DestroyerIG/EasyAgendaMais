@@ -195,6 +195,8 @@ Limites: login 20 por 15 min, cadastro 50 por 15 min, reenvio 10 por 15 min.
 | POST | `/:id/offer` | Oferece a vaga pelo WhatsApp |
 | POST | `/:id/booked` | Marca como agendada |
 
+A própria cliente entra na lista pela rota sem login `POST /public/:slug/lista-espera` (`serviceId`, `professionalId`, `date`, `clientName`, `clientPhone`, `period`). Só em dia com atendimento (400) e sem horário livre (409). Limite de 5 pedidos a cada 15 minutos por IP.
+
 ## Relatórios e comissões (`/reports`), recurso `reports`, papel `tenant_admin`
 
 | Método | Rota | Descrição |

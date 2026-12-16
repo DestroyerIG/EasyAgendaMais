@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '@prisma/client';
 import { ACTIVE_STATUSES } from './waitlist.types.js';
-import type { WaitlistItemDto, WaitlistFilter, CreateWaitlistInput, UpdateWaitlistInput } from './waitlist.types.js';
+import type { WaitlistItemDto, WaitlistFilter, CreateWaitlistInput, UpdateWaitlistInput, InscricaoDaCliente } from './waitlist.types.js';
 
 const include = {
   client: { select: { id: true, name: true, phone: true } },
@@ -55,6 +55,17 @@ export const waitlistRepository = {
       include,
     });
     return toDto(r);
+  },
+  /** Pedido repetido: a inscrição ativa igual volta a aguardar, com o período novo. false se não havia nenhuma. */
+  async reativarIgual(businessId: string, d: InscricaoDaCliente): Promise<boolean> {
+    const r = await prisma.waitlistEntry.updateMany({
+      where: {
+        businessId, clientId: d.clientId, serviceId: d.serviceId, professionalId: d.professionalId,
+        desiredDate: toDate(d.desiredDate), status: { in: ACTIVE },
+      },
+      data: { status: 'aguardando', offeredAt: null, period: d.period },
+    });
+    return r.count > 0;
   },
   /** Edita/cancela só se ainda ativa; null quando nenhuma linha foi afetada. */
   async updateActive(id: string, businessId: string, d: UpdateWaitlistInput): Promise<WaitlistItemDto | null> {

@@ -3,11 +3,12 @@ import { publicBookingRepository } from './publicBooking.repository.js';
 import { appointmentsPrismaRepository } from '../appointments/appointments.repository.js';
 import { closesTodayAt, generateAvailableTimeSlots, getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
 import { notificationsService } from '../notifications/notifications.service.js';
+import { waitlistService } from '../waitlist/waitlist.service.js';
 import logger from '../../utils/logger.js';
 import { vocabularioDe } from '../../config/vocabulario.js';
 import { automacoesGatilhos } from '../whatsappAutomacoes/gatilhos.service.js';
 import { pagamentosService } from '../recebimentos/pagamentos.service.js';
-import type { ConfirmarInfinitePayInput, CreatePublicAppointmentInput, GetPublicAvailabilityQuery, GetPublicDaysQuery, Storefront } from './publicBooking.types.js';
+import type { ConfirmarInfinitePayInput, CreatePublicAppointmentInput, EntrarListaEsperaInput, GetPublicAvailabilityQuery, GetPublicDaysQuery, Storefront } from './publicBooking.types.js';
 import { DIAS_NA_FAIXA, diasAPartirDe, notaPublica, situacaoDaReserva } from './publicBooking.rules.js';
 import { estadoContaService } from '../conta/estadoConta.service.js';
 import { textoAgendaPausada } from '../conta/estadoConta.rules.js';
@@ -258,6 +259,24 @@ export const publicBookingService = {
       }
     }
     return { pixPayload: manual, forma: 'pix' as const, expiresAt };
+  },
+
+  /** A cliente viu o dia cheio e pediu para entrar na lista. Não grava consentimento de lembretes. */
+  async entrarNaListaDeEspera(slug: string, data: EntrarListaEsperaInput): Promise<{ inscrita: true }> {
+    const { business, service } = await consultaDeAgenda(slug, data);
+    if ((await estadoContaService.doNegocio(business.id)).tipo !== 'ativa') {
+      throw new ConflictError(textoAgendaPausada(business.name));
+    }
+    const grade = await publicBookingService.getAvailabilityGrid(slug, data);
+    if (grade.length === 0) throw new ValidationError('Não há atendimento nesta data');
+    if (grade.some((h) => h.livre)) throw new ConflictError('Abriu um horário neste dia. Escolha o seu abaixo.');
+
+    const client = await publicBookingRepository.findOrCreateClient(business.id, data.clientName, data.clientPhone);
+    await waitlistService.inscreverCliente(business.id, {
+      clientId: client.id, clientName: data.clientName, serviceId: data.serviceId, serviceName: service.name,
+      professionalId: data.professionalId, desiredDate: data.date, period: data.period,
+    });
+    return { inscrita: true };
   },
 
   /** Fora da transação da reserva: se gravar o consentimento falhar, a reserva continua valendo. */

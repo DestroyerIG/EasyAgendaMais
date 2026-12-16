@@ -110,6 +110,9 @@ vi.mock('../modules/whatsappAutomacoes/gatilhos.service.js', () => ({
   automacoesGatilhos: { aoCancelar: mockAoCancelar },
 }));
 
+const mockInscrever = vi.hoisted(() => vi.fn());
+vi.mock('../modules/waitlist/waitlist.service.js', () => ({ waitlistService: { inscreverCliente: mockInscrever } }));
+
 const mockPedirHumano = vi.hoisted(() => vi.fn());
 vi.mock('../modules/whatsappInbox/inbox.recorder.js', () => ({
   inboxRecorder: { pedirAtendimentoHumano: mockPedirHumano },
@@ -2007,6 +2010,118 @@ describe('whatsappFlowService guards', () => {
       mockGetSession.mockResolvedValue({ step: 'confirm_reschedule', data: { appointments: [A1] } });
       await real('1');
       expect(mockUpdateSession).toHaveBeenCalledWith(NUMERO, 'tenant-1', 'choose_date', expect.objectContaining({ rescheduleAppointmentId: 'apt-1' }));
+    });
+  });
+
+  describe('lista de espera no dia cheio', () => {
+    const NUMERO = '5511777777777';
+    const AGORA = new Date('2026-04-18T10:00:00-03:00');
+    const real = (texto: string) => handleIncomingMessage(NUMERO, texto, { now: AGORA });
+    const ultima = () => String(mockSendWhatsAppMessage.mock.calls.at(-1)?.[1]);
+    const dados = {
+      clientId: 'c1', clientName: 'Maria Silva', serviceId: 's1', serviceName: 'Corte', serviceDuration: 30,
+      professionalId: 'p1', professionalName: 'Joao', availableDates: ['2026-04-20', '2026-04-21'],
+    };
+    /** Primeira consulta: livres. Segunda: todos os horários do dia, sem as reservas. */
+    const dia = (livres: string[], todos: string[]) =>
+      mockGenerateAvailableTimeSlots.mockReturnValueOnce(livres).mockReturnValueOnce(todos);
+
+    beforeEach(() => {
+      process.env.WHATSAPP_DEFAULT_BUSINESS_ID = 'tenant-1';
+      mockGetWhatsAppStatus.mockReturnValue({ connectedNumber: null });
+      mockGetBotConfig.mockResolvedValue({ ...DEFAULT_BOT_CONFIG });
+      mockGenerateAvailableTimeSlots.mockReset().mockReturnValue([]);
+      mockInscrever.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('oferece a lista, com uma so linha de voltar', async () => {
+      mockGetSession.mockResolvedValue({ step: 'choose_date', data: dados });
+      dia([], ['09:00']);
+      await real('1');
+      expect(ultima()).toContain('Me avise se abrir vaga');
+      expect(ultima().match(/\*0\*/g)).toHaveLength(1);
+      expect(mockUpdateSession).toHaveBeenCalledWith(NUMERO, 'tenant-1', 'waitlist_offer', { ...dados, selectedDate: '2026-04-20' });
+    });
+
+    it('texto editado sem a linha de voltar continua inteiro', async () => {
+      mockGetBotConfig.mockResolvedValue({ ...DEFAULT_BOT_CONFIG, no_slots_message: 'Dia lotado, desculpe!' });
+      mockGetSession.mockResolvedValue({ step: 'choose_date', data: dados });
+      dia([], ['09:00']);
+      await real('1');
+      expect(ultima()).toContain('Dia lotado, desculpe!\n\n*1* •');
+    });
+
+    it.each([
+      ['expediente de hoje ja encerrado', dados, []],
+      ['remarcacao', { ...dados, rescheduleAppointmentId: 'apt-1' }, ['09:00']],
+    ])('nao oferece: %s', async (_caso, data, todos) => {
+      mockGetSession.mockResolvedValue({ step: 'choose_date', data });
+      dia([], todos);
+      await real('1');
+      expect(ultima()).toBe(DEFAULT_BOT_CONFIG.no_slots_message);
+      expect(mockUpdateSession).not.toHaveBeenCalled();
+    });
+
+    it('o ultimo horario foi tomado durante a escolha: oferece a lista', async () => {
+      mockGetSession.mockResolvedValue({ step: 'choose_time', data: { ...dados, selectedDate: '2026-04-20', availableSlots: ['10:00'] } });
+      mockPoolQuery.mockImplementation(async (q: string) => {
+        if (q.includes('SELECT id FROM appointments')) return { rows: [{ id: 'x' }] };
+        return { rows: q.includes('SELECT time FROM appointments') ? [{ time: '10:00' }] : [] };
+      });
+      await real('1');
+      expect(ultima()).toContain('Me avise se abrir vaga');
+      expect(mockUpdateSession).toHaveBeenCalledWith(NUMERO, 'tenant-1', 'waitlist_offer', expect.anything());
+    });
+
+    describe('resposta', () => {
+      beforeEach(() => {
+        mockGetSession.mockResolvedValue({ step: 'waitlist_offer', data: { ...dados, selectedDate: '2026-04-20' } });
+      });
+
+      it('1 inscreve e encerra a conversa', async () => {
+        await real('1');
+        expect(mockInscrever).toHaveBeenCalledWith('tenant-1', {
+          clientId: 'c1', clientName: 'Maria Silva', serviceId: 's1', serviceName: 'Corte',
+          professionalId: 'p1', desiredDate: '2026-04-20', period: 'qualquer',
+        });
+        expect(ultima()).toContain('Você está na lista de espera');
+        expect(mockDeleteSession).toHaveBeenCalledWith(NUMERO, 'tenant-1');
+      });
+
+      it('2 mostra as datas de novo', async () => {
+        await real('2');
+        expect(mockUpdateSession).toHaveBeenCalledWith(NUMERO, 'tenant-1', 'choose_date', expect.objectContaining({ availableDates: dados.availableDates }));
+        expect(ultima()).toContain('*2* • 📅');
+        expect(mockInscrever).not.toHaveBeenCalled();
+      });
+
+      it.each(['0', '0️⃣', 'menu'])('%s volta ao menu', async (texto) => {
+        await real(texto);
+        expect(ultima()).toContain('menu');
+        expect(ultima()).not.toContain('Opcao invalida');
+        expect(mockInscrever).not.toHaveBeenCalled();
+      });
+
+      it('resposta invalida repete as opcoes', async () => {
+        await real('7');
+        expect(ultima()).toContain('Opção inválida');
+        expect(ultima()).toContain('Me avise se abrir vaga');
+      });
+
+      it('falha ao gravar avisa e mantem a sessao', async () => {
+        mockInscrever.mockRejectedValue(new Error('banco fora'));
+        await real('1');
+        expect(ultima()).toBe(DEFAULT_BOT_CONFIG.waitlist_failed_message);
+        expect(mockDeleteSession).not.toHaveBeenCalled();
+      });
+
+      it('simulador nao grava e traz o aviso de teste', async () => {
+        await handleIncomingMessage(NUMERO, '1', {
+          simulationMode: true, businessId: 'tenant-1', businessContextSource: 'payload', now: AGORA,
+        });
+        expect(mockInscrever).not.toHaveBeenCalled();
+        expect(ultima()).toContain(AVISO_TESTE);
+      });
     });
   });
 

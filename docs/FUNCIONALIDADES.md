@@ -112,7 +112,7 @@ Os arquivos ficam em `frontend/src/app/dashboard/`, mas o endereço no navegador
 - "Ocupado (Google)" quando a profissional tem compromisso no Google Agenda. A recepção pode encaixar mesmo assim, com aviso.
 - Selo "Pronta para cobrar" quando a profissional mandou a comanda pela bancada.
 - **Hora de atender:** quando chega o horário de um agendamento confirmado, aparece a faixa "Chegou a hora de atender" com o botão Iniciar à vista. Uma rotina a cada minuto avisa no sino (sem push) e manda push só para a profissional daquele agendamento, uma vez por agendamento (`appointments.hora_avisada_em`).
-- **Lista de espera:** inscrever a cliente, oferecer a vaga pelo WhatsApp e marcar como agendada.
+- **Lista de espera:** inscrever a cliente, oferecer a vaga pelo WhatsApp e marcar como agendada. Com o dia cheio, a própria cliente também entra na lista pelo link de agendamento ("Me avise se abrir vaga") ou pelo robô, e o negócio recebe uma notificação.
 
 ### Comanda
 - Abre a partir do agendamento: serviço, produtos, desconto, gorjeta e forma de pagamento.

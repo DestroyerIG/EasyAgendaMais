@@ -65,6 +65,14 @@ export const createAppointment = async (req: Request, res: Response, next: NextF
   }
 };
 
+export const entrarNaListaDeEspera = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    sendCreated(res, await publicBookingService.entrarNaListaDeEspera(String(req.params['slug']), req.body));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getPixDaReserva = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const data = await publicBookingService.getPixDaReserva(String(req.params['slug']), String(req.params['id']));
