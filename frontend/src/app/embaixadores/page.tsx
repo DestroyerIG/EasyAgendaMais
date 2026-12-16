@@ -36,7 +36,7 @@ const beneficios = [
   {
     icone: 'campaign',
     titulo: 'Material de divulgação',
-    texto: 'Artes para posts e stories e textos prontos para o WhatsApp, já com o seu link e o seu código.',
+    texto: 'Artes para posts e stories e textos prontos para o WhatsApp, como inspiração. Você também pode usar suas próprias fotos.',
   },
 ];
 

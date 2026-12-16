@@ -33,7 +33,7 @@ export default function EmbaixadorPage() {
 
   return (
     <>
-      <PageHeader title="Embaixador" description="Seu link, seus resultados e o material para divulgar o EasyAgenda+." />
+      <PageHeader title="Embaixador" description="Acompanhe sua participação no programa de embaixadores." />
       {estado.tipo === 'carregando' ? (
         <Skeleton className="h-64" label="Carregando seu painel" />
       ) : estado.tipo === 'erro' ? (

@@ -37,5 +37,6 @@ describe('página /embaixadores', () => {
     const { container } = render(<EmbaixadoresPage />);
     expect(container.textContent).toContain('no menu "Embaixador" do seu painel');
     expect(container.textContent).not.toMatch(/vídeo/i);
+    expect(container.textContent).toContain('também pode usar suas próprias fotos');
   });
 });

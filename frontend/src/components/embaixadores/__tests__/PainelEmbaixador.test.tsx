@@ -126,6 +126,14 @@ describe('resultados e regras', () => {
 });
 
 describe('material de divulgação', () => {
+  it('é inspiração, não obrigação: incentiva fotos próprias', () => {
+    abrir();
+    const kit = within(screen.getByRole('region', { name: 'Material de divulgação' }));
+    expect(kit.getByText(/são inspirações, o uso não é obrigatório/i)).toBeInTheDocument();
+    expect(kit.getByText(/use suas próprias fotos/i)).toBeInTheDocument();
+    expect(kit.getByText(/autorização de quem aparece/i)).toBeInTheDocument();
+  });
+
   it('três textos com copiar e todas as artes para baixar', async () => {
     const escrever = vi.fn().mockResolvedValue(undefined);
     copiar(escrever);

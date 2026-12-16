@@ -65,7 +65,8 @@ A pessoa aprovada como embaixadora acompanha sozinha o próprio resultado e enco
 - Chamada "Peça meu código e ganhe 30% na primeira mensalidade". Nos stories, espaço livre para a figurinha de link.
 - Sem preço, sem promessa de resultado, poucos emojis e imagens do setor de beleza todo, não só de barbearia.
 - A arte com 30% depende do percentual atual: mudar o percentual exige refazê-la. O aviso fica ao lado da constante.
-- **As artes só entram depois de aprovadas pelo dono.**
+- **As artes só entram depois de aprovadas pelo dono.** Aprovadas em 2026-12-16.
+- Textos e artes são inspirações, não obrigação: a página incentiva o embaixador a usar as próprias fotos.
 
 ### Menu e tela Hoje
 - Item "Embaixador" no menu lateral e em "Mais" no celular, só para quem está aprovado ou pausado. Se a consulta falhar, o item não aparece e o resto do menu segue igual.

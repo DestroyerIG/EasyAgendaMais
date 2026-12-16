@@ -7,6 +7,11 @@ import { BotaoCopiar } from './BotaoCopiar';
 export function KitDivulgacao({ textos }: { textos: TextoDoKit[] }) {
   return (
     <div className="flex flex-col gap-6">
+      <p className="text-sm text-muted">
+        Os textos e as artes são inspirações, o uso não é obrigatório. Use suas próprias fotos e conte do seu jeito: mostre
+        o seu espaço, o seu trabalho e como você usa o EasyAgenda+. Se aparecer alguma cliente, peça antes a autorização de
+        quem aparece.
+      </p>
       <ul className="grid gap-4 lg:grid-cols-3">
         {textos.map((t) => (
           <li key={t.id} className="flex flex-col gap-3 rounded-control border border-line p-4">

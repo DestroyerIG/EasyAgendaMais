@@ -33,6 +33,13 @@ describe('página do embaixador', () => {
     expect(await screen.findByRole('region', { name: 'Seu link e seu código' })).toBeInTheDocument();
   });
 
+  it('pausado: nem o subtítulo fala em link ou material', async () => {
+    api.painel.mockResolvedValue({ ...painel, status: 'pausado', apelido: null, link: null });
+    const { container } = render(<EmbaixadorPage />);
+    await screen.findByText(/sua participação está pausada/i);
+    expect(container.querySelector('header')?.textContent).not.toMatch(/link|material/i);
+  });
+
   it('quem não é embaixador vê o convite', async () => {
     api.painel.mockResolvedValue(null);
     api.minha.mockResolvedValue(null);
