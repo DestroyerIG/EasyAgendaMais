@@ -63,7 +63,7 @@ function CardAtivo({ onFechar }: { onFechar?: () => void }) {
   }, []);
 
   return (
-    <Card className={cn('relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', onFechar && 'pr-14')}>
+    <Card className={cn('relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', onFechar && 'pr-14 sm:pr-14')}>
       <BotaoFechar onFechar={onFechar} />
       <div className="flex items-start gap-3">
         <Icon name="workspace_premium" size={24} className="mt-0.5 shrink-0 text-brand" />
@@ -129,7 +129,7 @@ export function CardEmbaixador({ nome, email, dispensavel = false }: CardEmbaixa
   const situacao = estado.minha ? SITUACAO[estado.minha.status] : undefined;
   if (situacao) {
     return (
-      <Card className={cn('relative flex items-start gap-3', onFechar && 'pr-14')}>
+      <Card className={cn('relative flex items-start gap-3', onFechar && 'pr-14 sm:pr-14')}>
         <BotaoFechar onFechar={onFechar} />
         <Icon name={situacao.icone} size={24} className="mt-0.5 shrink-0 text-brand" />
         <div className="flex flex-col gap-1">
@@ -142,7 +142,7 @@ export function CardEmbaixador({ nome, email, dispensavel = false }: CardEmbaixa
 
   return (
     <>
-      <Card className={cn('relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', onFechar && 'pr-14')}>
+      <Card className={cn('relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', onFechar && 'pr-14 sm:pr-14')}>
         <BotaoFechar onFechar={onFechar} />
         <div className="flex items-start gap-3">
           <Icon name="campaign" size={24} className="mt-0.5 shrink-0 text-brand" />
