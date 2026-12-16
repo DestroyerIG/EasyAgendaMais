@@ -61,6 +61,17 @@ export interface CreatePublicAppointmentPayload {
   formaPagamento?: FormaSinal;
 }
 
+export type PeriodoListaEspera = 'qualquer' | 'manha' | 'tarde' | 'noite';
+
+export interface EntrarListaEsperaPayload {
+  serviceId: string;
+  professionalId: string;
+  date: string;
+  clientName: string;
+  clientPhone: string;
+  period: PeriodoListaEspera;
+}
+
 export interface CreatePublicAppointmentResponse {
   appointmentId: string;
   depositAmount: number;
@@ -132,6 +143,10 @@ export const publicBookingApi = {
   async createAppointment(slug: string, payload: CreatePublicAppointmentPayload): Promise<CreatePublicAppointmentResponse> {
     const response = await api.post(`/public/${slug}/appointments`, payload);
     return response.data;
+  },
+
+  async entrarNaListaDeEspera(slug: string, payload: EntrarListaEsperaPayload): Promise<void> {
+    await api.post(`/public/${slug}/lista-espera`, payload);
   },
 
   async trocarParaPix(slug: string, appointmentId: string): Promise<{ pixPayload: string; forma: 'pix'; expiresAt: string }> {

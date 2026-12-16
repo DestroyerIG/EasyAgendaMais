@@ -16,8 +16,8 @@
 - Simulador não grava.
 
 ## Tarefas
-- [ ] 1. Serviço: `inscreverCliente(businessId, { clientId, clientName, serviceId, serviceName, professionalId, desiredDate, period })` em `waitlist.service.ts`; `reativarIgual` no repositório; tipo de notificação `lista_espera` no backend e no painel. Teste: `waitlist.test.ts`.
-- [ ] 2. Rota pública: `EntrarListaEsperaSchema`, `publicBookingService.entrarNaListaDeEspera`, rota com limite. Teste: `publicBookingListaEspera.test.ts`.
-- [ ] 3. Página: `EntrarListaEspera.tsx`, usado por `EscolhaHorario` no dia cheio. Teste: `PublicBookingFlow.test.tsx`.
-- [ ] 4. Robô: passo `waitlist_offer` e três textos editáveis. Teste: `whatsappListaEspera.test.ts`.
-- [ ] 5. Documentação (`FUNCIONALIDADES.md`, `API_DOCS.md`, `WHATSAPP_BOT.md`) e conferência: typecheck e testes dos dois lados.
+- [x] 1. Serviço: `inscreverCliente(businessId, { clientId, clientName, serviceId, serviceName, professionalId, desiredDate, period })` em `waitlist.service.ts`; `reativarIgual` no repositório; tipo de notificação `lista_espera` no backend e no painel. Teste: `waitlist.test.ts`.
+- [x] 2. Rota pública: `EntrarListaEsperaSchema`, `publicBookingService.entrarNaListaDeEspera`, rota com limite. Teste: `publicBookingListaEspera.test.ts`.
+- [x] 3. Página: `EntrarListaEspera.tsx`, usado por `EscolhaHorario` no dia cheio. Teste: `PublicBookingFlow.test.tsx`.
+- [x] 4. Robô: passo `waitlist_offer` e três textos editáveis. Teste: `whatsappFlowService.test.ts`.
+- [x] 5. Documentação (`FUNCIONALIDADES.md`, `API_DOCS.md`, `WHATSAPP_BOT.md`) e conferência: typecheck e testes dos dois lados.

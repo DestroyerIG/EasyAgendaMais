@@ -17,6 +17,7 @@ import {
   CabecalhoPublico, CascaPublica, MarcaPlataforma, NavegacaoPublica, ProgressoEtapas, type AbaPublica,
 } from './CascaPublica';
 import { ConfirmacaoReserva, ReservaEncerrada } from './ConfirmacaoReserva';
+import { EntrarListaEspera } from './EntrarListaEspera';
 import { EscolhaFormaPagamento } from './EscolhaFormaPagamento';
 import { EscolhaHorario } from './EscolhaHorario';
 import { PerfilNegocio } from './PerfilNegocio';
@@ -584,6 +585,21 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
               vagas={vagasPorDia}
               carregando={loadingSlots}
               horario={time}
+              listaEspera={serviceId && professionalId && (
+                <EntrarListaEspera
+                  key={`${serviceId}-${professionalId}-${date}`}
+                  slug={slug}
+                  serviceId={serviceId}
+                  professionalId={professionalId}
+                  data={date}
+                  negocio={vitrine.name}
+                  nome={clientName}
+                  telefone={clientPhone}
+                  onNome={setClientName}
+                  onTelefone={setClientPhone}
+                  onAbriuVaga={(mensagem) => void loadAvailability(date).then(() => setError(mensagem))}
+                />
+              )}
               onData={(dia) => void loadAvailability(dia)}
               onHorario={setTime}
             />

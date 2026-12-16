@@ -45,6 +45,17 @@ export type CreateWaitlistInput = z.input<typeof CreateWaitlistSchema>;
 export type UpdateWaitlistInput = z.infer<typeof UpdateWaitlistSchema>;
 export type OfferInput = z.infer<typeof OfferSchema>;
 
+/** Inscrição feita pela própria cliente (link público ou robô): sempre para o dia que ela viu cheio. */
+export interface InscricaoDaCliente {
+  clientId: string;
+  clientName: string;
+  serviceId: string;
+  serviceName: string;
+  professionalId: string;
+  desiredDate: string;
+  period: (typeof PERIODS)[number];
+}
+
 export interface WaitlistItemDto {
   id: string;
   cliente: { id: string; name: string; phone: string };

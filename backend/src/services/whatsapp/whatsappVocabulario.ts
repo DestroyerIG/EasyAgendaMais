@@ -19,6 +19,7 @@ export function mensagensPadrao(v: Vocabulario): BotConfig {
     ...base,
     confirmation_message: rotulo(base.confirmation_message),
     reminder_message: rotulo(base.reminder_message),
+    waitlist_joined_message: rotulo(base.waitlist_joined_message),
     reschedule_success_message: rotulo(base.reschedule_success_message),
     no_slots_message: base.no_slots_message
       .replace('com este profissional', `com ${pelo(p, 'esta', 'este')} ${p.singular}`)

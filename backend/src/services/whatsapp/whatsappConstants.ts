@@ -23,6 +23,8 @@ export const STEPS = {
   MANAGE_ACTION: 'manage_action',
   /** Pré-reserva criada: espera o pagamento do sinal (Pix ou link). */
   AWAITING_DEPOSIT: 'awaiting_deposit',
+  /** Dia cheio: entrar na lista de espera, escolher outra data ou voltar ao menu. */
+  WAITLIST_OFFER: 'waitlist_offer',
 } as const;
 
 export type StepKey = keyof typeof STEPS;
@@ -98,6 +100,9 @@ export interface BotConfig {
   deposit_waiting_message: string;
   deposit_expired_message: string;
   deposit_cancelled_message: string;
+  waitlist_options_message: string;
+  waitlist_joined_message: string;
+  waitlist_failed_message: string;
 }
 
 /**
@@ -175,6 +180,9 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
   deposit_waiting_message: 'Ainda estamos aguardando o pagamento do sinal. Sua vaga fica reservada por até {prazo} min. Se você já pagou, é só aguardar a confirmação, que chega por aqui.\n\n*0* • ❌ Cancelar a pré-reserva',
   deposit_expired_message: '⏰ O prazo para pagar o sinal acabou e o horário foi liberado. Se você já fez o pagamento, responda aqui que {nome_negocio} confere para você. Quer agendar de novo? É só mandar um oi.',
   deposit_cancelled_message: 'Pré-reserva cancelada. Quando quiser, é só mandar um oi.',
+  waitlist_options_message: '*1* • 🔔 Me avise se abrir vaga\n*2* • 📅 Escolher outra data\n\n*0* • ↩️ Voltar ao menu',
+  waitlist_joined_message: '✅ Pronto! Você está na lista de espera.\n\n📋 Serviço: {servico}\n👤 Profissional: {profissional}\n📅 Data: {data}\n\nSeu pedido ficou registrado com {nome_negocio}.',
+  waitlist_failed_message: '⚠️ Não consegui colocar você na lista de espera agora. Por favor, tente novamente em instantes.',
 };
 
 /** Fecha as respostas de agendamento do simulador: nada foi gravado de verdade. */

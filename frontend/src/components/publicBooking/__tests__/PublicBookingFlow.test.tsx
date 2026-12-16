@@ -15,6 +15,7 @@ vi.mock('@/lib/publicBooking', () => ({
     getAvailabilityDays: vi.fn(),
     getAppointmentStatus: vi.fn(),
     createAppointment: vi.fn(),
+    entrarNaListaDeEspera: vi.fn(),
   },
 }));
 
@@ -535,5 +536,70 @@ describe('PublicBookingFlow', () => {
       expect(await screen.findByRole('button', { name: 'Agendar horário' })).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Agendamento confirmado!' })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('lista de espera no dia cheio', () => {
+  const CHEIO = HORARIOS.map((h) => ({ ...h, livre: false }));
+  const abrirDia = async (user: ReturnType<typeof userEvent.setup>, grade: typeof HORARIOS) => {
+    api.getAvailabilityGrid.mockResolvedValue(grade);
+    await goToTimeStep(user);
+    fireEvent.change(screen.getByLabelText('Data do agendamento'), { target: { value: '2099-12-17' } });
+    await screen.findByText(`Horários para ${dataPorExtenso('2099-12-17')}`);
+  };
+  const preencher = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Me avise se abrir vaga' }));
+    await user.type(screen.getByPlaceholderText('Seu nome'), 'Mariana');
+    await user.type(screen.getByPlaceholderText('Seu WhatsApp'), '83999990000');
+    await user.selectOptions(screen.getByLabelText('Melhor período'), 'tarde');
+    await user.click(screen.getByRole('button', { name: 'Entrar na lista' }));
+  };
+
+  it('inscreve a cliente no serviço, profissional, dia e período', async () => {
+    const user = userEvent.setup();
+    api.entrarNaListaDeEspera.mockResolvedValue(undefined);
+    await abrirDia(user, CHEIO);
+    await preencher(user);
+
+    expect(await screen.findByText(/você está na lista de espera/i)).toBeInTheDocument();
+    expect(api.entrarNaListaDeEspera).toHaveBeenCalledWith('studio-aurora', {
+      serviceId: 'srv-1', professionalId: 'prof-1', date: '2099-12-17',
+      clientName: 'Mariana', clientPhone: '83999990000', period: 'tarde',
+    });
+  });
+
+  it('não oferece a lista em dia sem atendimento nem em dia com vaga', async () => {
+    const user = userEvent.setup();
+    await abrirDia(user, []);
+    expect(await screen.findByText(/nenhum horário livre/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Me avise se abrir vaga' })).not.toBeInTheDocument();
+
+    api.getAvailabilityGrid.mockResolvedValue(HORARIOS);
+    fireEvent.change(screen.getByLabelText('Data do agendamento'), { target: { value: '2099-12-18' } });
+    expect(await screen.findByRole('button', { name: '14:00' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Me avise se abrir vaga' })).not.toBeInTheDocument();
+  });
+
+  it('se abriu vaga enquanto preenchia, avisa e mostra os horários', async () => {
+    const user = userEvent.setup();
+    api.entrarNaListaDeEspera.mockImplementation(async () => {
+      api.getAvailabilityGrid.mockResolvedValue(HORARIOS);
+      throw axiosError(409, 'Abriu um horário neste dia. Escolha o seu abaixo.');
+    });
+    await abrirDia(user, CHEIO);
+    await preencher(user);
+
+    expect(await screen.findByRole('button', { name: '14:00' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Abriu um horário neste dia');
+  });
+
+  it('mostra o erro e mantém o formulário quando a inscrição falha', async () => {
+    const user = userEvent.setup();
+    api.entrarNaListaDeEspera.mockRejectedValue(axiosError(400, 'Informe o WhatsApp com DDD'));
+    await abrirDia(user, CHEIO);
+    await preencher(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe o WhatsApp com DDD');
+    expect(screen.getByPlaceholderText('Seu nome')).toHaveValue('Mariana');
   });
 });
