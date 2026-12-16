@@ -20,7 +20,7 @@ vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
   },
 }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({
-  appointmentsPrismaRepository: { getBookedSlots: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
+  appointmentsPrismaRepository: { getBookedRanges: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
 }));
 vi.mock('../services/scheduleSettingsService.js', async (original) => ({
   ...(await original<typeof import('../services/scheduleSettingsService.js')>()),
@@ -45,7 +45,7 @@ beforeEach(() => {
   repo.findServiceForBusiness.mockResolvedValue({ id: 's1', name: 'Corte', durationMinutes: 60 } as never);
   repo.findProfessionalForBusiness.mockResolvedValue({ id: 'p1' } as never);
   repo.findOrCreateClient.mockResolvedValue({ id: 'c1' });
-  agenda.getBookedSlots.mockResolvedValue(['09:00', '10:00', '11:00'] as never);
+  agenda.getBookedRanges.mockResolvedValue([{ start: '09:00', end: '12:00' }] as never);
 });
 
 const entrar = (over = {}) => publicBookingService.entrarNaListaDeEspera('studio', { ...pedido, ...over });
@@ -65,7 +65,7 @@ describe('entrar na lista de espera pelo link', () => {
   });
 
   it('com horário livre responde 409', async () => {
-    agenda.getBookedSlots.mockResolvedValue(['09:00'] as never);
+    agenda.getBookedRanges.mockResolvedValue([{ start: '09:00', end: '10:00' }] as never);
     await expect(entrar()).rejects.toMatchObject({ statusCode: 409 });
     ninguemEntrou();
   });

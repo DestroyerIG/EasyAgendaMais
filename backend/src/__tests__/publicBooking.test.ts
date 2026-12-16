@@ -30,7 +30,7 @@ const TX = { __tx: true };
 vi.mock('../modules/appointments/appointments.repository.js', () => ({
   appointmentsPrismaRepository: {
     hasConflict: vi.fn(),
-    getBookedSlots: vi.fn(),
+    getBookedRanges: vi.fn(),
     getProfessionalBreak: vi.fn().mockResolvedValue(null),
   },
 }));
@@ -76,7 +76,7 @@ const mockHappyPathDependencies = (): void => {
   (publicBookingRepository.findServiceForBusiness as ReturnType<typeof vi.fn>).mockResolvedValue(SERVICE);
   (publicBookingRepository.findProfessionalForBusiness as ReturnType<typeof vi.fn>).mockResolvedValue(PROFESSIONAL);
   (getBusinessScheduleSettings as ReturnType<typeof vi.fn>).mockResolvedValue({});
-  (appointmentsPrismaRepository.getBookedSlots as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  (appointmentsPrismaRepository.getBookedRanges as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   (generateAvailableTimeSlots as ReturnType<typeof vi.fn>).mockReturnValue(['14:00', '14:30']);
   (appointmentsPrismaRepository.hasConflict as ReturnType<typeof vi.fn>).mockResolvedValue(false);
   (publicBookingRepository.findOrCreateClient as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'client-1' });
@@ -274,7 +274,9 @@ describe('publicBookingService — corrida entre reservas simultâneas (advisory
 
     expect(calls).toEqual(['lock-acquired', 'hasConflict', 'create', 'lock-released']);
     expect(publicBookingRepository.withProfessionalDayLock).toHaveBeenCalledWith('prof-1', '2099-10-24', expect.any(Function));
-    expect(appointmentsPrismaRepository.hasConflict).toHaveBeenCalledWith('biz-1', 'prof-1', '2099-10-24', '14:00:00', undefined, TX);
+    expect(appointmentsPrismaRepository.hasConflict).toHaveBeenCalledWith({
+      businessId: 'biz-1', professionalId: 'prof-1', serviceId: VALID_INPUT.serviceId, date: '2099-10-24', time: '14:00',
+    }, TX);
     expect((publicBookingRepository.createPendingAppointment as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe(TX);
   });
 
@@ -302,7 +304,7 @@ describe('publicBookingService — datas passadas', () => {
         serviceId: 'srv-1', professionalId: 'prof-1', date: '2020-01-01',
       })
     ).rejects.toThrow(ValidationError);
-    expect(appointmentsPrismaRepository.getBookedSlots).not.toHaveBeenCalled();
+    expect(appointmentsPrismaRepository.getBookedRanges).not.toHaveBeenCalled();
   });
 
   it('createPendingAppointment rejeita data anterior a hoje sem criar reserva', async () => {

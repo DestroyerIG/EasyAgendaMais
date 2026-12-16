@@ -57,15 +57,14 @@ const slotsLivres = async (
     throw new ValidationError('Não é possível agendar em uma data que já passou');
   }
 
-  const bookedTimes = await appointmentsPrismaRepository.getBookedSlots(businessId, professionalId, date);
+  const ocupados = await appointmentsPrismaRepository.getBookedRanges(businessId, professionalId, date);
 
   const pausa = await appointmentsPrismaRepository.getProfessionalBreak(professionalId, businessId);
   const doGoogle = await googleAgendaService.bloqueiosDoDia(businessId, professionalId, date);
 
   return generateAvailableTimeSlots(businessSettings, date, {
     serviceDurationMinutes,
-    bookedTimes,
-    blockedRanges: [...(pausa ? [pausa] : []), ...doGoogle],
+    blockedRanges: [...ocupados, ...(pausa ? [pausa] : []), ...doGoogle],
   });
 };
 

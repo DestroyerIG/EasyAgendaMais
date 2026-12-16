@@ -40,6 +40,7 @@ import { carregarMenuVisivel, resolverEscolha } from './whatsappMenu.js';
 import { STEPS, AVISO_TESTE } from './whatsappConstants.js';
 import type { BotConfig } from './whatsappConstants.js';
 import { formatTimeHm } from './utils/timeUtils.js';
+import { cruzaAlgum, paraMinutos } from '../../utils/periodos.js';
 import { agoraNoFuso, proximosDiasAgendaveis } from './utils/diasAgendaveis.js';
 import {
   handleCancelAppointment,
@@ -1600,19 +1601,10 @@ const handleChooseDateStep = async (
     return { ok: true };
   }
 
-  const bookedRows = await prisma.$queryRaw<Array<{ time: string }>>(
-    Prisma.sql`
-      SELECT time FROM appointments
-       WHERE business_id = ${businessId}::uuid
-         AND professional_id = ${professionalId}::uuid
-         AND date = ${selectedDate}::date
-         AND (
-           status IN ('confirmado', 'em_atendimento')
-           OR (status = 'aguardando_pagamento' AND expires_at > NOW())
-         )
-    `
+  // Na remarcação o próprio agendamento não pode bloquear o horário que ele já ocupa.
+  const ocupados = await appointmentsPrismaRepository.getBookedRanges(
+    businessId, professionalId, selectedDate, agendamentoSendoRemarcado(sessionData, sendContext),
   );
-  const bookedTimes = bookedRows.map((row) => formatTimeHm(row.time));
   const serviceDuration = (sessionData.serviceDuration as number) || (businessSettings.slotIntervalMinutes ?? 30);
 
   const pausa = await appointmentsPrismaRepository.getProfessionalBreak(professionalId, businessId);
@@ -1623,8 +1615,7 @@ const handleChooseDateStep = async (
     selectedDate,
     {
       serviceDurationMinutes: serviceDuration,
-      bookedTimes,
-      blockedRanges: [...(pausa ? [pausa] : []), ...doGoogle],
+      blockedRanges: [...ocupados, ...(pausa ? [pausa] : []), ...doGoogle],
       currentDate: options?.now || new Date(),
     }
   );
@@ -1658,6 +1649,16 @@ const handleChooseDateStep = async (
   await sendWhatsAppMessage(phone, msg, sendContext);
   return { ok: true };
 };
+
+/** Id do agendamento que está mudando de horário; nada numa marcação nova ou no simulador. */
+const agendamentoSendoRemarcado = (
+  sessionData: Record<string, unknown>,
+  sendContext: SendWhatsAppMessageContext,
+): string | undefined =>
+  sendContext.simulate === true
+    ? undefined
+    // Sessão aberta antes do deploy guardava o agendamento em `appointmentId`.
+    : (sessionData.rescheduleAppointmentId ?? sessionData.appointmentId) as string | undefined;
 
 const handleChooseTimeStep = async (
   phone: string,
@@ -1696,39 +1697,19 @@ const handleChooseTimeStep = async (
   const rescheduleAppointmentId = (sessionData.rescheduleAppointmentId ?? sessionData.appointmentId) as string | undefined;
   const simulado = sendContext.simulate === true;
 
-  // Na remarcação o próprio agendamento não pode bloquear o horário que ele já ocupa.
-  const conflictRows = await prisma.$queryRaw<Array<{ id: string }>>(
-    Prisma.sql`
-      SELECT id FROM appointments
-       WHERE business_id = ${businessId}::uuid
-         AND professional_id = ${professionalId}::uuid
-         AND date = ${selectedDate}::date
-         AND time = ${(selectedTime + ':00')}::time
-         ${rescheduleAppointmentId && !simulado ? Prisma.sql`AND id <> ${rescheduleAppointmentId}::uuid` : Prisma.empty}
-         AND (
-           status IN ('confirmado', 'em_atendimento')
-           OR (status = 'aguardando_pagamento' AND expires_at > NOW())
-         )
-    `
-  );
+  const conflito = await appointmentsPrismaRepository.hasConflict({
+    businessId, professionalId, serviceId: sessionData.serviceId as string,
+    date: selectedDate, time: selectedTime, excludeId: agendamentoSendoRemarcado(sessionData, sendContext),
+  });
 
   const oferecerOutrosHorarios = async (): Promise<{ ok: boolean }> => {
     await sendWhatsAppMessage(phone, config.slot_taken_message, sendContext);
 
-    const bookedRows = await prisma.$queryRaw<Array<{ time: string }>>(
-      Prisma.sql`
-        SELECT time FROM appointments
-         WHERE business_id = ${businessId}::uuid
-           AND professional_id = ${professionalId}::uuid
-           AND date = ${selectedDate}::date
-           AND (
-             status IN ('confirmado', 'em_atendimento')
-             OR (status = 'aguardando_pagamento' AND expires_at > NOW())
-           )
-      `
+    const ocupados = await appointmentsPrismaRepository.getBookedRanges(
+      businessId, professionalId, selectedDate, agendamentoSendoRemarcado(sessionData, sendContext),
     );
-    const bookedTimes = new Set(bookedRows.map((r) => formatTimeHm(r.time)));
-    const newSlots = availableSlots.filter((s) => !bookedTimes.has(s));
+    const duracao = (sessionData.serviceDuration as number) || 1;
+    const newSlots = availableSlots.filter((s) => !cruzaAlgum(paraMinutos(s), duracao, ocupados));
 
     if (!newSlots.length) {
       return responderSemHorarios(phone, businessId, sessionData, config, sendContext, businessSettings, selectedDate, true);
@@ -1749,7 +1730,7 @@ const handleChooseTimeStep = async (
     return { ok: true };
   };
 
-  if (conflictRows.length > 0) return oferecerOutrosHorarios();
+  if (conflito) return oferecerOutrosHorarios();
 
   if (rescheduleAppointmentId) {
     try {

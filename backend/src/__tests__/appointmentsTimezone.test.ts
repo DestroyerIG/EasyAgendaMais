@@ -5,7 +5,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
  * horário na tela. Causa raiz: `time` é uma coluna @db.Time (sem fuso) e o repositório
  * construía o Date sem sufixo "Z" — `new Date('1970-01-01T12:00:00')` é interpretado em
  * hora LOCAL do processo Node, então em qualquer fuso diferente de UTC o valor gravado já
- * saía deslocado. `getBookedSlots` lia de volta com getters locais (compensava o próprio
+ * saía deslocado. `getBookedRanges` lia de volta com getters locais (compensava o próprio
  * deslocamento, por acidente) mas o serializer sempre leu em UTC — por isso a tela exibia
  * um horário diferente do que foi digitado.
  */
@@ -64,22 +64,14 @@ describe('appointmentsPrismaRepository — horário gravado independe do fuso do
     expect(argumentoTime.getUTCMinutes()).toBe(30);
   });
 
-  it('hasConflict monta o filtro de horário em UTC literal', async () => {
-    await appointmentsPrismaRepository.hasConflict('b1', 'p1', '2026-04-15', '09:00:00');
-
-    const argumentoTime = mockAppointmentFindFirst.mock.calls[0]?.[0]?.where?.time as Date;
-    expect(argumentoTime.getUTCHours()).toBe(9);
-    expect(argumentoTime.getUTCMinutes()).toBe(0);
-  });
-
-  it('getBookedSlots lê o horário gravado em UTC — nunca em hora local do processo', async () => {
+  it('getBookedRanges lê o horário gravado em UTC — nunca em hora local do processo', async () => {
     mockAppointmentFindMany.mockResolvedValue([
-      { time: new Date('1970-01-01T12:00:00.000Z') },
+      { time: new Date('1970-01-01T12:00:00.000Z'), service: { durationMinutes: 30 } },
     ]);
 
-    const horarios = await appointmentsPrismaRepository.getBookedSlots('b1', 'p1', '2026-04-15');
+    const horarios = await appointmentsPrismaRepository.getBookedRanges('b1', 'p1', '2026-04-15');
 
-    expect(horarios).toEqual(['12:00']);
+    expect(horarios).toEqual([{ start: '12:00', end: '12:30' }]);
   });
 });
 

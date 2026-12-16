@@ -30,7 +30,7 @@ vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
   },
 }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({
-  appointmentsPrismaRepository: { hasConflict: vi.fn(), getBookedSlots: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
+  appointmentsPrismaRepository: { hasConflict: vi.fn(), getBookedRanges: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
 }));
 vi.mock('../services/scheduleSettingsService.js', () => ({
   getBusinessScheduleSettings: vi.fn(), generateAvailableTimeSlots: vi.fn(), closesTodayAt: vi.fn().mockReturnValue(null),
@@ -83,7 +83,7 @@ beforeEach(() => {
   pubRepo.createPendingAppointment.mockResolvedValue({ id: 'appt-1', client: { name: 'Maria', phone: '83999990000' }, service: { name: 'Corte', price: 100 } });
   fn(getBusinessScheduleSettings).mockResolvedValue({});
   fn(generateAvailableTimeSlots).mockReturnValue(['14:00']);
-  fn(appointmentsPrismaRepository.getBookedSlots).mockResolvedValue([]);
+  fn(appointmentsPrismaRepository.getBookedRanges).mockResolvedValue([]);
   fn(appointmentsPrismaRepository.hasConflict).mockResolvedValue(false);
   fn(conexaoService.formas).mockResolvedValue(['pix', 'cartao']);
   fn(conexaoService.tokenAtivo).mockResolvedValue(TOKEN);

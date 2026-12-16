@@ -23,7 +23,7 @@ vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
   },
 }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({
-  appointmentsPrismaRepository: { getBookedSlots: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
+  appointmentsPrismaRepository: { getBookedRanges: vi.fn(), getProfessionalBreak: vi.fn().mockResolvedValue(null) },
 }));
 vi.mock('../services/scheduleSettingsService.js', async (original) => ({
   ...(await original<typeof import('../services/scheduleSettingsService.js')>()),
@@ -51,7 +51,7 @@ beforeEach(() => {
   ]);
   repo.findServiceForBusiness.mockResolvedValue({ id: 's1', durationMinutes: 60 });
   repo.findProfessionalForBusiness.mockResolvedValue({ id: 'p1' });
-  agenda.getBookedSlots.mockResolvedValue([]);
+  agenda.getBookedRanges.mockResolvedValue([]);
 });
 
 describe('notaPublica', () => {
@@ -125,7 +125,7 @@ describe('vitrine pública', () => {
 
 describe('grade de horários', () => {
   it('marca como ocupado o horário reservado e mantém os livres', async () => {
-    agenda.getBookedSlots.mockResolvedValue(['10:00']);
+    agenda.getBookedRanges.mockResolvedValue([{ start: '10:00', end: '11:00' }]);
 
     expect(await publicBookingService.getAvailabilityGrid('studio', CONSULTA)).toEqual([
       { horario: '09:00', livre: true },

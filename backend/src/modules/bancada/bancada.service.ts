@@ -9,6 +9,7 @@ import { comandasService } from '../comandas/comandas.service.js';
 import type { ComandaDetailDto, SaveComandaInput } from '../comandas/comandas.types.js';
 import { appointmentsService } from '../appointments/appointments.service.js';
 import { appointmentsPrismaRepository } from '../appointments/appointments.repository.js';
+import { publicBookingRepository } from '../publicBooking/publicBooking.repository.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 import { filaEnvios } from '../whatsappFila/fila.service.js';
 import { comissoesService } from '../reports/comissoes.service.js';
@@ -170,7 +171,7 @@ export const bancadaService = {
     const a = await exigirAgendamento(businessId, p, appointmentId);
     const { hoje, agora } = await relogio(businessId);
     if (data < hoje) return [];
-    const slots = await appointmentsService.getAvailableSlots(businessId, { professionalId: p.id, date: data, serviceId: a.serviceId }) as string[];
+    const slots = await appointmentsService.getAvailableSlots(businessId, { professionalId: p.id, date: data, serviceId: a.serviceId, excludeAppointmentId: appointmentId }) as string[];
     return (Array.isArray(slots) ? slots : []).filter((h) => data > hoje || h > agora);
   },
 
@@ -224,10 +225,14 @@ export const bancadaService = {
     const { hoje, agora } = await relogio(businessId);
     const bloqueio = motivoParaNaoReagendar(a, hoje, agora) ?? novoHorarioValido(input.data, input.hora, hoje, agora);
     if (bloqueio) throw new ConflictError(bloqueio);
-    if (await appointmentsPrismaRepository.hasConflict(businessId, p.id, input.data, `${input.hora}:00`, id)) {
-      throw new ConflictError('Este horário já está ocupado na sua agenda');
-    }
-    if (!(await repo.reagendar(businessId, id, input.data, input.hora))) {
+    const mudou = await publicBookingRepository.withProfessionalDayLock(p.id, input.data, async (tx) => {
+      const ocupado = await appointmentsPrismaRepository.hasConflict({
+        businessId, professionalId: p.id, serviceId: a.serviceId, date: input.data, time: input.hora, excludeId: id,
+      }, tx);
+      if (ocupado) throw new ConflictError('Este horário já está ocupado na sua agenda');
+      return repo.reagendar(businessId, id, input.data, input.hora, tx);
+    });
+    if (!mudou) {
       throw new ConflictError('Este agendamento mudou enquanto você reagendava. Atualize a tela');
     }
     await notificationsService.notify(businessId, {

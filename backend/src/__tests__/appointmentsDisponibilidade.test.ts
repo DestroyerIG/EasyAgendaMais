@@ -9,6 +9,9 @@ const repo = vi.hoisted(() => ({
   findById: vi.fn(), updateStatus: vi.fn(), update: vi.fn(), validateOwnership: vi.fn(), hasConflict: vi.fn(), create: vi.fn(), softDelete: vi.fn(),
 }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({ appointmentsPrismaRepository: repo }));
+vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
+  publicBookingRepository: { withProfessionalDayLock: async (_p: string, _d: string, fn: (tx: unknown) => unknown) => fn('tx') },
+}));
 vi.mock('../services/whatsapp/index.js', () => ({ sendWhatsAppMessage: vi.fn().mockResolvedValue(true) }));
 vi.mock('../modules/notifications/notifications.service.js', () => ({ notificationsService: { notify: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock('../modules/push/push.service.js', () => ({ pushService: { paraProfissional: vi.fn().mockResolvedValue(0) } }));

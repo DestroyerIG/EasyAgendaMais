@@ -1,5 +1,6 @@
 import { businessSettingsRepository } from '../repositories/businessSettingsRepository.js';
 import logger from '../utils/logger.js';
+import { cruzaAlgum, type Periodo } from '../utils/periodos.js';
 import { BUSINESS_SCHEDULE_DEFAULTS } from '../config/scheduleDefaults.js';
 
 const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
@@ -183,19 +184,6 @@ const getDiaSemanaFromDate = (dateValue: Date | string): DiaSemana | null => {
   return ((['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'] as DiaSemana[])[date.getDay()]) ?? null;
 };
 
-const normalizeBookedTimes = (bookedTimes: unknown[] = []): Set<string> => {
-  const normalized = new Set<string>();
-
-  for (const bookedTime of bookedTimes) {
-    const time = normalizeTime(String(bookedTime || ''), '');
-    if (time) {
-      normalized.add(time);
-    }
-  }
-
-  return normalized;
-};
-
 export const normalizeScheduleSettings = (settings: ScheduleSettings = {}): NormalizedScheduleSettings => {
   const openingTime = normalizeTime(settings.openingTime, DEFAULT_SCHEDULE_SETTINGS.openingTime);
   const closingTime = normalizeTime(settings.closingTime, DEFAULT_SCHEDULE_SETTINGS.closingTime);
@@ -294,9 +282,9 @@ export const closesTodayAt = (settings: ScheduleSettings = {}, currentDate: Date
 
 interface GenerateSlotsOptions {
   serviceDurationMinutes?: number;
-  bookedTimes?: unknown[];
   currentDate?: Date;
-  blockedRanges?: Array<{ start: string; end: string }>;
+  /** Agendamentos, almoço e compromissos do Google: nada é oferecido cruzando estes períodos. */
+  blockedRanges?: Periodo[];
 }
 
 export const generateAvailableTimeSlots = (
@@ -304,7 +292,6 @@ export const generateAvailableTimeSlots = (
   selectedDate: string | null | undefined,
   {
     serviceDurationMinutes,
-    bookedTimes = [],
     currentDate = new Date(),
     blockedRanges = [],
   }: GenerateSlotsOptions = {}
@@ -320,8 +307,6 @@ export const generateAvailableTimeSlots = (
     ? serviceDurationMinutes as number
     : DEFAULT_SCHEDULE_SETTINGS.slotIntervalMinutes;
   const slotStep = normalized.slotIntervalMinutes > 0 ? normalized.slotIntervalMinutes : duration;
-
-  const normalizedBookedTimes = normalizeBookedTimes(bookedTimes);
 
   let firstSlotMinute = openingMinutes;
 
@@ -339,14 +324,8 @@ export const generateAvailableTimeSlots = (
   const availableSlots: string[] = [];
 
   for (let minute = firstSlotMinute; minute + duration <= closingMinutes; minute += slotStep) {
-    const slot = fromMinutes(minute);
-    const cruzaBloqueio = blockedRanges.some(({ start, end }) => {
-      const ini = toMinutes(start);
-      const fim = toMinutes(end);
-      return minute < fim && minute + duration > ini;
-    });
-    if (!normalizedBookedTimes.has(slot) && !cruzaBloqueio) {
-      availableSlots.push(slot);
+    if (!cruzaAlgum(minute, duration, blockedRanges)) {
+      availableSlots.push(fromMinutes(minute));
     }
   }
 

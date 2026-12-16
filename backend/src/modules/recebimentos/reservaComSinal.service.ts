@@ -58,9 +58,9 @@ export const reservaComSinalService = {
   async criarSemSinal(e: EntradaReservaSemSinal) {
     const appointment = await publicBookingRepository.withProfessionalDayLock(
       e.professionalId, e.date, async (tx) => {
-        const conflict = await appointmentsPrismaRepository.hasConflict(
-          e.businessId, e.professionalId, e.date, `${e.time}:00`, undefined, tx,
-        );
+        const conflict = await appointmentsPrismaRepository.hasConflict({
+          businessId: e.businessId, professionalId: e.professionalId, serviceId: e.serviceId, date: e.date, time: e.time,
+        }, tx);
         if (conflict) throw new ConflictError('Este horário acabou de ser reservado por outra pessoa');
 
         return publicBookingRepository.createPendingAppointment({
@@ -103,9 +103,9 @@ export const reservaComSinalService = {
     // serializadas, e a segunda enxerga a reserva da primeira e recebe 409.
     const appointment = await publicBookingRepository.withProfessionalDayLock(
       e.professionalId, e.date, async (tx) => {
-        const conflict = await appointmentsPrismaRepository.hasConflict(
-          business.id, e.professionalId, e.date, `${e.time}:00`, undefined, tx,
-        );
+        const conflict = await appointmentsPrismaRepository.hasConflict({
+          businessId: business.id, professionalId: e.professionalId, serviceId: e.serviceId, date: e.date, time: e.time,
+        }, tx);
         if (conflict) throw new ConflictError('Este horário acabou de ser reservado por outra pessoa');
 
         return publicBookingRepository.createPendingAppointment({

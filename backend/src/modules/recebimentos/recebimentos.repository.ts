@@ -377,7 +377,7 @@ export const recebimentosRepository = {
           where: { id: cobrancaId },
           select: {
             situacao: true,
-            appointment: { select: { id: true, status: true, time: true } },
+            appointment: { select: { id: true, status: true, time: true, serviceId: true } },
           },
         });
         if (!c) return 'sem_efeito';
@@ -393,7 +393,9 @@ export const recebimentosRepository = {
 
         const hora = reserva.time.toISOString().slice(11, 19);
         const ocupado = horarioJaPassou(dia, hora, new Date(), timezone)
-          || await appointmentsPrismaRepository.hasConflict(businessId, professionalId, dia, hora, reserva.id, tx);
+          || await appointmentsPrismaRepository.hasConflict({
+            businessId, professionalId, serviceId: reserva.serviceId, date: dia, time: hora, excludeId: reserva.id,
+          }, tx);
         if (ocupado) return 'ocupado';
 
         await tx.cobrancaSinal.updateMany({

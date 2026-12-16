@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 
 // Consultas do app da profissional: tudo filtrado pela profissional do login.
@@ -135,8 +136,10 @@ export const bancadaRepository = {
   },
 
   /** Compare-and-set no status: só muda se ainda estiver confirmado. */
-  async reagendar(businessId: string, id: string, data: string, hora: string): Promise<boolean> {
-    const r = await prisma.appointment.updateMany({
+  async reagendar(
+    businessId: string, id: string, data: string, hora: string, db: Prisma.TransactionClient = prisma,
+  ): Promise<boolean> {
+    const r = await db.appointment.updateMany({
       where: { id, businessId, status: 'confirmado' },
       data: { date: new Date(data), time: new Date(`1970-01-01T${hora}:00Z`) },
     });

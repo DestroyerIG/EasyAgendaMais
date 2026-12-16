@@ -724,7 +724,7 @@ describe('AppointmentModule: painel de detalhes do agendamento', () => {
     await user.click(await screen.findByRole('button', { name: 'Remarcar' }));
 
     expect(await screen.findByText('Remarcar agendamento')).toBeInTheDocument();
-    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith('/appointments/available-slots', { params: { professionalId: 'p1', date: '2026-09-17', serviceId: 's1' } }));
+    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith('/appointments/available-slots', { params: { professionalId: 'p1', date: '2026-09-17', serviceId: 's1', excludeAppointmentId: 'a1' } }));
     await user.click(await screen.findByRole('button', { name: '11:00' }));
     await user.click(screen.getByRole('button', { name: /Salvar/ }));
     await waitFor(() => expect(mockApiPut).toHaveBeenCalledWith('/appointments/a1', expect.objectContaining({ clientId: 'c1', serviceId: 's1', professionalId: 'p1', date: '2026-09-17', time: '11:00' })));
