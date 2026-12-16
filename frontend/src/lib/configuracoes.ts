@@ -119,6 +119,20 @@ export const GRUPOS_CONFIGURACAO: readonly GrupoConfiguracao[] = [
   },
 ];
 
+/** Só para a dona que ainda não é embaixadora; fora da lista acima, que também alimenta a busca. */
+export const GRUPO_EMBAIXADOR: GrupoConfiguracao = {
+  rotulo: 'Indique e ganhe',
+  cartoes: [
+    {
+      id: 'embaixador',
+      titulo: 'Seja embaixador',
+      descricao: 'Indique outros negócios de beleza e use o EasyAgenda+ de cortesia.',
+      icone: 'campaign',
+      href: '/embaixador',
+    },
+  ],
+};
+
 export const CARTOES_CONFIGURACAO: readonly CartaoConfiguracao[] = GRUPOS_CONFIGURACAO.flatMap((g) => g.cartoes);
 
 export const SECOES_CONFIGURACAO: readonly SecaoConfiguracao[] = [

@@ -5,8 +5,8 @@ import { authMiddleware } from '../../middleware/auth.js';
 import { requireRole } from '../../middleware/rbac.js';
 import { validate } from '../../middleware/validate.js';
 import { ipDoCliente } from '../authProprio/limites.js';
-import { ApelidoParamsSchema, CandidaturaSchema } from './embaixadores.types.js';
-import { apelido, candidatar, candidatarComoDono, indicacao, minha, painel } from './embaixadores.controller.js';
+import { ApelidoParamsSchema, CandidaturaSchema, FecharAvisoSchema } from './embaixadores.types.js';
+import { apelido, aviso, candidatar, candidatarComoDono, fecharAviso, indicacao, minha, painel } from './embaixadores.controller.js';
 
 // Programa de embaixadores: candidatura pública (landing) e pelo painel da dona.
 const router = express.Router();
@@ -32,6 +32,9 @@ router.get('/indicacao/:apelido', indicacaoLimiter, validate({ params: ApelidoPa
 
 router.get('/minha', ...dona, minha);
 router.get('/painel', ...dona, painel);
+// Aviso do programa na tela Hoje: o que a dona já fechou.
+router.get('/aviso', ...dona, aviso);
+router.post('/aviso/fechar', ...dona, validate({ body: FecharAvisoSchema }), fecharAviso);
 router.post('/minha-candidatura', ...dona, envioLimiter, validate({ body: CandidaturaSchema }), candidatarComoDono);
 
 export default router;

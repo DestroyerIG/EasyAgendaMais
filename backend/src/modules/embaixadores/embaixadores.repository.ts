@@ -1,5 +1,5 @@
 import { prisma } from '../../config/prisma.js';
-import type { StatusEmbaixador } from './embaixadores.types.js';
+import type { SituacaoAviso, StatusEmbaixador } from './embaixadores.types.js';
 
 // SQL cru, no molde de depoimentos. atualizado_em não tem gatilho: todo UPDATE grava.
 
@@ -91,6 +91,19 @@ export const embaixadoresRepository = {
       WHERE business_id = ${businessId}::uuid OR (business_id IS NULL AND lower(email) = ${email})
       ORDER BY (status IN ('aprovado', 'pausado')) DESC, criado_em DESC LIMIT 1`;
     return r[0] ?? null;
+  },
+
+  async avisoFechado(businessId: string): Promise<SituacaoAviso | null> {
+    const r = await prisma.$queryRaw<{ fechado: SituacaoAviso | null }[]>`
+      SELECT metadata->>'avisoEmbaixadorFechado' AS fechado FROM businesses WHERE id = ${businessId}::uuid`;
+    return r[0]?.fechado ?? null;
+  },
+
+  async fecharAviso(businessId: string, situacao: SituacaoAviso): Promise<void> {
+    await prisma.$executeRaw`
+      UPDATE businesses
+      SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('avisoEmbaixadorFechado', ${situacao}::text)
+      WHERE id = ${businessId}::uuid`;
   },
 
   async paraDecidir(id: string): Promise<LinhaDecisao | null> {

@@ -6,6 +6,8 @@ const serviceMock = vi.hoisted(() => ({
   apelidoDisponivel: vi.fn(),
   minha: vi.fn(),
   painel: vi.fn(),
+  aviso: vi.fn(),
+  fecharAviso: vi.fn(),
   listar: vi.fn(),
   decidir: vi.fn(),
 }));
@@ -103,6 +105,25 @@ describe('rotas da dona', () => {
     expect(r.status).toBe(200);
     expect(r.body.data).toEqual({ status: 'aprovado' });
     expect(serviceMock.painel).toHaveBeenCalledWith('biz-1', 'bia@ex.com');
+  });
+
+  it('lê e fecha o aviso do próprio negócio', async () => {
+    serviceMock.aviso.mockResolvedValue({ fechado: 'convite' });
+    expect((await request.get('/api/v1/embaixadores/aviso')).body.data).toEqual({ fechado: 'convite' });
+    const r = await request.post('/api/v1/embaixadores/aviso/fechar').send({ situacao: 'pendente', businessId: 'biz-2' });
+    expect(r.status).toBe(200);
+    expect(serviceMock.fecharAviso).toHaveBeenCalledWith('biz-1', 'pendente');
+  });
+
+  it('situação desconhecida no aviso vira 400', async () => {
+    expect((await request.post('/api/v1/embaixadores/aviso/fechar').send({ situacao: 'x' })).status).toBe(400);
+    expect(serviceMock.fecharAviso).not.toHaveBeenCalled();
+  });
+
+  it('só a dona mexe no aviso', async () => {
+    usuario.atual = { userId: 'u2', businessId: 'biz-1', role: 'employee' };
+    expect((await request.get('/api/v1/embaixadores/aviso')).status).toBe(403);
+    expect((await request.post('/api/v1/embaixadores/aviso/fechar').send({ situacao: 'convite' })).status).toBe(403);
   });
 
   it.each(['professional', 'employee'])('%s não acessa o painel', async (role) => {

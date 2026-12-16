@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 
-const api = vi.hoisted(() => ({ minha: vi.fn(), painel: vi.fn(), candidatar: vi.fn(), candidatarComoDono: vi.fn(), apelidoDisponivel: vi.fn() }));
+const api = vi.hoisted(() => ({ minha: vi.fn(), painel: vi.fn(), aviso: vi.fn(), fecharAviso: vi.fn(), candidatar: vi.fn(), candidatarComoDono: vi.fn(), apelidoDisponivel: vi.fn() }));
 vi.mock('@/lib/embaixadores', () => ({ embaixadoresApi: api }));
 const formulario = vi.hoisted(() => vi.fn());
 vi.mock('../FormularioEmbaixador', () => ({
@@ -75,6 +75,73 @@ describe('CardEmbaixador', () => {
     api.minha.mockResolvedValue({ status: 'recusado', apelido: 'bia' });
     render(<CardEmbaixador />);
     expect(await screen.findByRole('button', { name: /quero ser embaixador/i })).toBeInTheDocument();
+  });
+
+  describe('na tela Hoje (dispensável)', () => {
+    const fechar = () => screen.findByRole('button', { name: 'Fechar aviso' });
+    beforeEach(() => {
+      api.aviso.mockResolvedValue({ fechado: null });
+      api.fecharAviso.mockResolvedValue(undefined);
+      api.painel.mockResolvedValue(null);
+    });
+
+    it.each([
+      [null, 'convite'],
+      ['pendente', 'pendente'],
+      ['recusado', 'recusado'],
+      ['pausado', 'pausado'],
+      ['encerrado', 'encerrado'],
+    ])('situação %s: o X fecha e guarda na conta', async (status, situacao) => {
+      api.minha.mockResolvedValue(status && { status, apelido: 'bia' });
+      const { container } = render(<CardEmbaixador dispensavel />);
+      const x = await fechar();
+      expect(api.fecharAviso).not.toHaveBeenCalled();
+      fireEvent.click(x);
+      expect(api.fecharAviso).toHaveBeenCalledWith(situacao);
+      expect(container.textContent).toBe('');
+    });
+
+    it('fechado não volta enquanto a situação for a mesma', async () => {
+      api.minha.mockResolvedValue({ status: 'pendente', apelido: 'bia' });
+      api.aviso.mockResolvedValue({ fechado: 'pendente' });
+      const { container } = render(<CardEmbaixador dispensavel />);
+      await waitFor(() => expect(api.aviso).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(container.textContent).toBe('');
+    });
+
+    it('a situação mudou: o aviso volta', async () => {
+      api.minha.mockResolvedValue({ status: 'encerrado', apelido: 'bia' });
+      api.aviso.mockResolvedValue({ fechado: 'aprovado' });
+      render(<CardEmbaixador dispensavel />);
+      expect(await screen.findByText(/embaixador encerrada/i)).toBeInTheDocument();
+    });
+
+    it('aprovado aparece uma vez só: já fica guardado ao ser mostrado', async () => {
+      api.minha.mockResolvedValue({ status: 'aprovado', apelido: 'bia' });
+      const { container } = render(<CardEmbaixador dispensavel />);
+      expect(await screen.findByText(/você é embaixador/i)).toBeInTheDocument();
+      await waitFor(() => expect(api.fecharAviso).toHaveBeenCalledWith('aprovado'));
+      fireEvent.click(await fechar());
+      expect(container.textContent).toBe('');
+    });
+
+    it('falha ao guardar não traz o aviso de volta nesta visita', async () => {
+      api.minha.mockResolvedValue(null);
+      api.fecharAviso.mockRejectedValue(new Error('fora'));
+      const { container } = render(<CardEmbaixador dispensavel />);
+      fireEvent.click(await fechar());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(container.textContent).toBe('');
+    });
+  });
+
+  it('fora da tela Hoje não tem X nem consulta o aviso', async () => {
+    api.minha.mockResolvedValue(null);
+    render(<CardEmbaixador />);
+    await screen.findByRole('button', { name: /quero ser embaixador/i });
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull();
+    expect(api.aviso).not.toHaveBeenCalled();
   });
 
   it('erro ao carregar esconde o card', async () => {

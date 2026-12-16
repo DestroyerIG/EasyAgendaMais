@@ -44,6 +44,9 @@ export interface MinhaCandidatura {
   apelido: string;
 }
 
+/** Situação mostrada no aviso da tela Hoje: 'convite' é quem ainda não se candidatou. */
+export type SituacaoAviso = 'convite' | StatusEmbaixador;
+
 /** Período de cortesia de hoje. `meta` nula = cortesia sem prazo. */
 export interface ProgressoCortesia {
   inicio: string;

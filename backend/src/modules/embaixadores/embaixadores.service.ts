@@ -18,10 +18,12 @@ import {
 import type {
   Aba,
   AcaoAdmin,
+  AvisoHoje,
   CandidaturaInput,
   EmbaixadorAdmin,
   MinhaCandidatura,
   PainelEmbaixador,
+  SituacaoAviso,
   StatusEmbaixador,
 } from './embaixadores.types.js';
 
@@ -59,13 +61,12 @@ function aviso(l: AdminLinha): string | null {
   return null;
 }
 
-/** False se não saiu: a aprovação vale, e o admin avisa pelo WhatsApp. */
-async function avisarAprovacao(id: string, e: { nome: string; email: string; apelido: string }): Promise<boolean> {
+/** False se não saiu: a decisão vale, e o admin avisa pelo WhatsApp. */
+async function avisarPorEmail(id: string, envio: () => Promise<{ delivered: boolean }>): Promise<boolean> {
   try {
-    const r = await emailService.sendAprovacaoEmbaixador({ to: e.email, nome: e.nome, link: linkDe(e.apelido), codigo: e.apelido });
-    return r.delivered;
+    return (await envio()).delivered;
   } catch (err) {
-    logger.error({ err, embaixadorId: id }, 'Falha ao enviar o e-mail de aprovação do embaixador');
+    logger.error({ err, embaixadorId: id }, 'Falha ao enviar o e-mail da decisão sobre o embaixador');
     return false;
   }
 }
@@ -163,6 +164,14 @@ export const embaixadoresService = {
     return c && { status: c.status, apelido: c.apelido };
   },
 
+  async aviso(businessId: string): Promise<AvisoHoje> {
+    return { fechado: await repo.avisoFechado(businessId) };
+  },
+
+  async fecharAviso(businessId: string, situacao: SituacaoAviso): Promise<void> {
+    await repo.fecharAviso(businessId, situacao);
+  },
+
   /** Painel da dona embaixadora: só totais, porque a Política de Privacidade não deixa mostrar os indicados. */
   async painel(businessId: string, email: string): Promise<PainelEmbaixador | null> {
     const c = await repo.daEmpresa(businessId, email.trim().toLowerCase());
@@ -226,12 +235,21 @@ export const embaixadoresService = {
       logger.error({ err, acao, resourceId: id }, 'Falha ao registrar auditoria de embaixador');
     }
 
+    if (acao === 'recusar') {
+      return {
+        emailEnviado: await avisarPorEmail(id, () =>
+          emailService.sendRecusaEmbaixador({ to: atual.email, nome: atual.nome, motivo: motivoLimpo })),
+      };
+    }
     if (acao !== 'aprovar') return { emailEnviado: null };
     try {
       await repo.ligarNegocioPeloEmail(id);
     } catch (err) {
       logger.error({ err, embaixadorId: id }, 'Falha ao ligar o embaixador ao negócio de mesmo e-mail');
     }
-    return { emailEnviado: await avisarAprovacao(id, atual) };
+    return {
+      emailEnviado: await avisarPorEmail(id, () =>
+        emailService.sendAprovacaoEmbaixador({ to: atual.email, nome: atual.nome, link: linkDe(atual.apelido), codigo: atual.apelido })),
+    };
   },
 };

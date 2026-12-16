@@ -42,6 +42,16 @@ export const ListaAdminQuerySchema = z.object({ aba: z.enum(ABAS) });
 export const AcaoParamsSchema = z.object({ id: z.string().uuid(), acao: z.enum(ACOES) });
 export const IdParamsSchema = z.object({ id: z.string().uuid() });
 export const AcaoBodySchema = z.object({ motivo: z.string().trim().max(500).optional() });
+
+// Aviso na tela Hoje: 'convite' é quem ainda não se candidatou; as demais são o status da candidatura.
+export const SITUACOES_AVISO = ['convite', ...STATUS] as const;
+export type SituacaoAviso = (typeof SITUACOES_AVISO)[number];
+export const FecharAvisoSchema = z.object({ situacao: z.enum(SITUACOES_AVISO) });
+export interface AvisoHoje {
+  /** Última situação fechada pela dona. O aviso só volta quando a situação for outra. */
+  fechado: SituacaoAviso | null;
+}
+
 export const ApelidoParamsSchema = z.object({ apelido: z.string().min(1).max(60) });
 
 export interface EmbaixadorAdmin {

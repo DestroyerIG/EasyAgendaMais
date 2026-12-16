@@ -37,6 +37,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export const EMBAIXADOR_ITEM: NavItem = {
   id: 'embaixador', label: 'Embaixador', href: '/embaixador', icon: 'campaign', matches: ['/embaixador'],
 };
+
+/** Encaixa o Embaixador logo acima de Configurações, que fecha a lista. */
+export function comEmbaixador<T>(itens: readonly T[], item: T): readonly T[] {
+  return [...itens.slice(0, -1), item, ...itens.slice(-1)];
+}
+
 const TODOS: readonly NavItem[] = [...NAV_ITEMS, EMBAIXADOR_ITEM];
 
 // Barra inferior do celular: Hoje, Agenda, [+], Clientes, [Mais] — hoje-mobile.html.

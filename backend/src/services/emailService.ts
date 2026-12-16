@@ -335,6 +335,38 @@ export const emailService = {
     return { delivered: true, mode: 'smtp' };
   },
 
+  /** Recusa no programa de embaixadores, com o motivo. Lança se o envio falhar. */
+  async sendRecusaEmbaixador({ to, nome, motivo }: { to: string; nome: string; motivo: string }): Promise<EmailDeliveryResult> {
+    const primeiro = nome.trim().split(/\s+/)[0] || nome;
+    const subject = 'Sua candidatura ao programa de embaixadores do EasyAgenda+';
+    const paragrafos = [
+      'Obrigado pelo interesse no programa de embaixadores. Desta vez não conseguimos aprovar sua candidatura.',
+      `Motivo: ${motivo}`,
+      'Você pode se candidatar de novo quando quiser.',
+    ];
+    const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="margin: 0 0 16px; color: #111827;">Programa de embaixadores</h2>
+      <p style="margin: 0 0 12px;">Olá, ${escaparHtml(primeiro)}.</p>
+      ${paragrafos.map((p) => `<p style="margin: 0 0 12px;">${escaparHtml(p)}</p>`).join('\n      ')}
+    </div>
+  `;
+    const text = [`Olá, ${primeiro}.`, '', ...paragrafos].join('\n');
+
+    if (resendConfigurado()) {
+      await enviarPeloResend({ to, subject, html, text });
+      return { delivered: true, mode: 'smtp' };
+    }
+    const config = getSmtpConfig();
+    const mailTransport = config.isConfigured ? getTransporter() : null;
+    if (!mailTransport) {
+      logger.warn({ email: maskEmail(to) }, 'E-mail não configurado: recusa do embaixador não enviada');
+      return { delivered: false, mode: 'log' };
+    }
+    await mailTransport.sendMail({ from: config.from, to, subject, html, text });
+    return { delivered: true, mode: 'smtp' };
+  },
+
   /**
    * Convite da profissional para o app. Nunca lança: a dona também recebe o link para copiar,
    * então um SMTP fora do ar não impede o convite.

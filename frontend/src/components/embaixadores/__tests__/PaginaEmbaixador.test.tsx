@@ -33,6 +33,13 @@ describe('página do embaixador', () => {
     expect(await screen.findByRole('region', { name: 'Seu link e seu código' })).toBeInTheDocument();
   });
 
+  it('no computador o título fica só para leitores de tela: a barra do topo já mostra', async () => {
+    api.painel.mockResolvedValue(painel);
+    render(<EmbaixadorPage />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Embaixador' })).toHaveClass('lg:sr-only');
+    expect(screen.getByText('Acompanhe sua participação no programa de embaixadores.')).toBeInTheDocument();
+  });
+
   it('pausado: nem o subtítulo fala em link ou material', async () => {
     api.painel.mockResolvedValue({ ...painel, status: 'pausado', apelido: null, link: null });
     const { container } = render(<EmbaixadorPage />);

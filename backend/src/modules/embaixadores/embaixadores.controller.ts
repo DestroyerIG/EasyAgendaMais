@@ -29,3 +29,16 @@ export const painel: H = async (req, res, next) => {
     sendSuccess(res, businessId ? await service.painel(businessId, req.user.email ?? '') : null);
   } catch (e) { next(e); }
 };
+export const aviso: H = async (req, res, next) => {
+  try {
+    const businessId = req.user.businessId;
+    sendSuccess(res, businessId ? await service.aviso(businessId) : { fechado: null });
+  } catch (e) { next(e); }
+};
+export const fecharAviso: H = async (req, res, next) => {
+  try {
+    const businessId = req.user.businessId;
+    if (businessId) await service.fecharAviso(businessId, req.body.situacao);
+    sendSuccess(res, null);
+  } catch (e) { next(e); }
+};

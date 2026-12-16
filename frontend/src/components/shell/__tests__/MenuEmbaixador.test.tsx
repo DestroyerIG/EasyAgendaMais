@@ -32,8 +32,13 @@ describe('item Embaixador no menu', () => {
     minha.mockResolvedValue({ status, apelido: 'bia' });
     abrir();
     expect(await menu().findByRole('link', { name: 'Embaixador' })).toHaveAttribute('href', '/embaixador');
+    const fim = ['Minha página', 'Embaixador', 'Configurações'];
+    expect(menu().getAllByRole('link').slice(-3).map((l) => l.querySelector('span:last-child')?.textContent)).toEqual(fim);
     await userEvent.click(screen.getByRole('button', { name: /mais/i }));
-    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Embaixador' })).toBeInTheDocument();
+    const links = within(await screen.findByRole('dialog')).getAllByRole('link').map((l) => l.textContent ?? '');
+    const posicoes = fim.map((nome) => links.findIndex((t) => t.endsWith(nome)));
+    expect(posicoes[0]).toBeGreaterThanOrEqual(0);
+    expect(posicoes).toEqual([posicoes[0], posicoes[0] + 1, posicoes[0] + 2]);
   });
 
   it.each([null, { status: 'pendente', apelido: 'bia' }, { status: 'encerrado', apelido: 'bia' }])('%j não vê o item', async (c) => {

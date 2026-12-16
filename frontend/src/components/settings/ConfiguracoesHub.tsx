@@ -2,14 +2,20 @@
 
 import Link from 'next/link';
 import { Icon, PageHeader } from '@/components/ui';
-import { GRUPOS_CONFIGURACAO } from '@/lib/configuracoes';
+import { useAuth } from '@/contexts/AuthContext';
+import { useEhEmbaixador } from '@/hooks/useEhEmbaixador';
+import { GRUPOS_CONFIGURACAO, GRUPO_EMBAIXADOR } from '@/lib/configuracoes';
 
 export function ConfiguracoesHub() {
+  const { user } = useAuth();
+  const ehEmbaixador = useEhEmbaixador();
+  // Quem já participa usa o item Embaixador do menu.
+  const grupos = user?.role === 'tenant_admin' && !ehEmbaixador ? [...GRUPOS_CONFIGURACAO, GRUPO_EMBAIXADOR] : GRUPOS_CONFIGURACAO;
   return (
     <>
       <PageHeader title="Configurações" description="Sua conta, os dados da empresa e como o painel funciona." />
       <div className="flex flex-col gap-8 pb-6">
-        {GRUPOS_CONFIGURACAO.map((grupo) => (
+        {grupos.map((grupo) => (
           <section key={grupo.rotulo} aria-label={grupo.rotulo}>
             <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-muted">{grupo.rotulo}</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
