@@ -155,7 +155,7 @@ describe('webhook', () => {
     await webhook('PAYMENT_CREATED', cartao);
     expect(ind.gastarDesconto).toHaveBeenCalledWith(ID);
     expect(asaas.atualizarCobranca).toHaveBeenCalledWith('pay_1', { value: 34.93 });
-    expect(repo.mesclarMetadataCobranca).toHaveBeenCalledWith(ID, { descontoPrimeiraMensalidade: null });
+    expect(repo.mesclarMetadataCobranca).toHaveBeenCalledWith(ID, expect.objectContaining({ descontoPrimeiraMensalidade: null }));
   });
   it('direito já gasto (pagou um Pix com desconto): não baixa e limpa o aviso', async () => {
     ind.gastarDesconto.mockResolvedValue(false);

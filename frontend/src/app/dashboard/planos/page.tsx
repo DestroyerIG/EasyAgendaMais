@@ -213,6 +213,11 @@ export default function PlanosPage() {
     void recarregarTudo();
   };
 
+  // Com mudança de plano agendada o valor da próxima cobrança é outro.
+  const descontoProxima =
+    assinaturaPaga && !canceladaNoFim && !status?.planoAgendado && preco !== null ? status?.descontoProximaCobranca ?? null : null;
+  // Mesma conta do servidor: deixa no mínimo R$ 5 a pagar.
+  const valorProxima = preco !== null && descontoProxima ? Math.max(5, preco - descontoProxima.valor) : preco;
   const proximaCobranca = dataLonga(fimPeriodo);
   const diasProxima = diasAte(fimPeriodo);
   const faturasVisiveis = faturas ? (verTodas ? faturas.itens : faturas.itens.slice(0, FATURAS_INICIAIS)) : [];
@@ -379,6 +384,12 @@ export default function PlanosPage() {
                   {diasProxima !== null && <span className="font-normal text-muted">(em {diasProxima} dias)</span>}
                 </div>
               )}
+              {descontoProxima && preco !== null && valorProxima !== null && (
+                <p className="mt-1 text-[13px] font-semibold text-success-text">
+                  Próxima mensalidade: {formatCurrency(valorProxima)} ({formatCurrency(preco - valorProxima)} de{' '}
+                  {descontoProxima.indicacao ? 'desconto da indicação' : 'desconto do cupom'})
+                </p>
+              )}
             </div>
           </div>
 
@@ -446,12 +457,12 @@ export default function PlanosPage() {
                     <div className="font-mono text-[17px] tracking-wider text-ink">•••• •••• •••• {forma.final ?? '••••'}</div>
                   </div>
                 </div>
-                {assinaturaPaga && !canceladaNoFim && preco !== null && (
+                {assinaturaPaga && !canceladaNoFim && valorProxima !== null && (
                   <div className="flex items-start gap-2.5 rounded-lg bg-success/12 p-3 text-ink">
                     <Icon name="verified_user" size={18} className="mt-0.5 shrink-0 text-success-text" />
                     <p className="text-[13px] leading-relaxed">
                       <strong className="font-semibold text-success-text">Débito automático ativo.</strong> A cobrança de{' '}
-                      {formatCurrency(preco)} será processada automaticamente no vencimento, sem interrupção dos serviços.
+                      {formatCurrency(valorProxima)} será processada automaticamente no vencimento, sem interrupção dos serviços.
                     </p>
                   </div>
                 )}

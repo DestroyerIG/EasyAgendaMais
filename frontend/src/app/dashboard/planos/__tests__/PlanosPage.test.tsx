@@ -107,6 +107,24 @@ describe('Plano e cobrança', () => {
     expect(screen.queryByText(/Stripe/)).not.toBeInTheDocument();
   });
 
+  it('desconto na próxima mensalidade: mostra o valor que será cobrado', async () => {
+    api.getStatus.mockResolvedValue(status({ descontoProximaCobranca: { valor: 29.97, indicacao: true } }));
+    render(<PlanosPage />);
+    expect(await screen.findByText(/desconto da indicação/)).toHaveTextContent(/R\$\s*69,93.*R\$\s*29,97 de desconto da indicação/);
+    expect(screen.getByText(/será processada automaticamente/)).toHaveTextContent(/A cobrança de R\$\s*69,93 será/);
+  });
+
+  it('desconto de cupom não fala em indicação; com mudança de plano agendada não promete valor', async () => {
+    api.getStatus.mockResolvedValue(status({ descontoProximaCobranca: { valor: 10, indicacao: false } }));
+    const { unmount } = render(<PlanosPage />);
+    expect(await screen.findByText(/desconto do cupom/)).toHaveTextContent(/R\$\s*89,90/);
+    unmount();
+    api.getStatus.mockResolvedValue(status({ planoAgendado: 'basico', planoAgendadoEm: futuro, descontoProximaCobranca: { valor: 10, indicacao: false } }));
+    render(<PlanosPage />);
+    expect(await screen.findByText(/Seu plano muda para Solo/)).toBeInTheDocument();
+    expect(screen.queryByText(/desconto do cupom/)).toBeNull();
+  });
+
   it('cartão: "Pagar a fatura com outro cartão" abre a fatura do Asaas', async () => {
     const abrir = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<PlanosPage />);

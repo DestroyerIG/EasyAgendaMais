@@ -17,6 +17,7 @@ const subs = vi.hoisted(() => ({
   getBusinessBillingContext: vi.fn(),
   upsertBillingPayment: vi.fn(),
   setAsaasCustomerId: vi.fn(),
+  mesclarMetadataCobranca: vi.fn(),
 }));
 
 const asaas = vi.hoisted(() => ({
@@ -218,6 +219,15 @@ describe('downgrade', () => {
     await planChangeService.trocar('b1', 'profissional');
     expect(asaas.atualizarAssinatura).toHaveBeenCalledWith('sub_1', { value: 99.9, updatePendingPayments: true });
     expect(repo.agendarPlano).toHaveBeenCalledWith('b1', 'profissional', ctx.current_period_end);
+    expect(subs.mesclarMetadataCobranca).not.toHaveBeenCalled();
+  });
+
+  it('cartão com desconto na cobrança pendente: ela volta ao valor cheio, e o aviso do desconto sai', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue(
+      ctxCartao({ plan: 'premium', metadata: { valorMensalCombinado: 199.9, descontoAplicado: { cobranca: 'pay_2' } } })
+    );
+    await planChangeService.trocar('b1', 'profissional');
+    expect(subs.mesclarMetadataCobranca).toHaveBeenCalledWith('b1', { descontoAplicado: null });
   });
 });
 
