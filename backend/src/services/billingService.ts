@@ -472,13 +472,54 @@ const dataOuNull = (valor: unknown): Date | null => {
 const metadataDe = (business: BusinessBillingContext): Record<string, unknown> =>
   business.metadata && typeof business.metadata === 'object' ? (business.metadata as Record<string, unknown>) : {};
 
+type DescontoGuardado = { valor: number; indicacao?: boolean; cupom?: string | null };
+/** O que a pessoa viu ao abrir cada checkout. Podem existir vários abertos, e só o pago vale. */
+type DetalheCheckout = { plano: string; desconto: DescontoGuardado | null };
+
+const detalhesDosCheckouts = (metadata: Record<string, unknown>): Record<string, DetalheCheckout> =>
+  (metadata.detalhesCheckout as Record<string, DetalheCheckout> | null | undefined) ?? {};
+
+const ehAssinaturaNova = (business: BusinessBillingContext, payload: NormalizedWebhookPayload): boolean =>
+  !!payload.subscriptionId && payload.subscriptionId !== business.provider_subscription_id;
+
+/** Checkout que deu origem a uma assinatura ainda não ligada à conta. */
+const checkoutPago = (business: BusinessBillingContext, payload: NormalizedWebhookPayload): DetalheCheckout | null =>
+  (payload.checkoutSession &&
+    ehAssinaturaNova(business, payload) &&
+    detalhesDosCheckouts(metadataDe(business))[payload.checkoutSession]) ||
+  null;
+
+/**
+ * Plano e desconto da conta passam a ser os do checkout pago, que pode não ser o último aberto. Muda também
+ * o `business` em memória: o resto do webhook lê dali.
+ */
+const adotarCheckoutPago = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<void> => {
+  const detalhe = checkoutPago(business, payload);
+  if (!detalhe) return;
+  const metadata = metadataDe(business);
+  const atual = metadata.checkoutCartao as { id?: string } | undefined;
+  const parcial = {
+    ...(atual?.id === payload.checkoutSession
+      ? {}
+      : { checkoutCartao: { id: payload.checkoutSession, plano: detalhe.plano } }),
+    ...(JSON.stringify(metadata.descontoPrimeiraMensalidade ?? null) === JSON.stringify(detalhe.desconto)
+      ? {}
+      : { descontoPrimeiraMensalidade: detalhe.desconto }),
+  };
+  if (Object.keys(parcial).length === 0) return;
+  await subscriptionRepository.mesclarMetadataCobranca(business.id, parcial);
+  business.metadata = { ...metadata, ...parcial };
+};
+
 /**
  * Plano da cobrança de cartão. A 1ª cobrança (no teste, ou a do checkout que ainda não virou assinatura
- * ativa) é do plano escolhido no checkout; nas renovações vale o plano atual, que o upgrade e o
+ * ativa) é do plano escolhido no checkout pago; nas renovações vale o plano atual, que o upgrade e o
  * downgrade já mudaram. O externalReference não serve: o checkout não o repassa, e na assinatura
  * recriada com o token ele guarda o plano da época.
  */
 const planoDoCartao = (business: BusinessBillingContext, payload: NormalizedWebhookPayload): string => {
+  const pago = checkoutPago(business, payload);
+  if (pago) return pago.plano;
   const checkout = metadataDe(business).checkoutCartao as { id?: string; plano?: string } | undefined;
   const status = normalizeInternalSubscriptionStatus(business.subscription_status);
   const primeira =
@@ -554,7 +595,6 @@ const tratarCobrancaCartao = async (
   payload: NormalizedWebhookPayload
 ): Promise<boolean> => {
   const payment = payload.payment as AsaasWebhookPayment & { deleted?: boolean };
-  const metadata = metadataDe(business);
   const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
   const vencimentoDia = typeof payment.dueDate === 'string' ? payment.dueDate.slice(0, 10) : null;
   const pendente = String(payment.status ?? '').toUpperCase() === 'PENDING';
@@ -563,8 +603,7 @@ const tratarCobrancaCartao = async (
     payment.deleted === true ||
     payload.eventType === 'PAYMENT_DELETED' ||
     ['DELETED', 'CANCELED'].includes(String(payment.status ?? '').toUpperCase());
-  const assinaturaNova =
-    !!payload.subscriptionId && payload.subscriptionId !== business.provider_subscription_id;
+  const assinaturaNova = ehAssinaturaNova(business, payload);
 
   if (apagada) {
     await guardarSoACobranca(business, payload);
@@ -588,6 +627,9 @@ const tratarCobrancaCartao = async (
     }
   }
 
+  await adotarCheckoutPago(business, payload);
+  const metadata = metadataDe(business);
+
   if (payload.subscriptionId && (!metadata.cartao || assinaturaNova)) {
     try {
       const assinatura = await asaasService.buscarAssinatura(payload.subscriptionId);
@@ -606,24 +648,48 @@ const tratarCobrancaCartao = async (
     await removerAssinaturaCartao(business.id, String(business.provider_subscription_id));
   }
 
-  const desconto = metadata.descontoPrimeiraMensalidade as { valor?: number; indicacao?: boolean } | null | undefined;
+  let cobranca = payload;
+  const desconto = metadata.descontoPrimeiraMensalidade as DescontoGuardado | null | undefined;
   if (desconto?.valor && pendenteFutura && payment.id && typeof payment.value === 'number') {
     const valor = Number(Math.max(5, payment.value - desconto.valor).toFixed(2));
+    let aplicado = false;
     // O da indicação vale uma vez só: quem já usou no Pix não ganha de novo no cartão.
     if (!desconto.indicacao) {
       await asaasService.atualizarCobranca(payment.id, { value: valor });
+      aplicado = true;
     } else if (await indicacoesService.gastarDesconto(business.id)) {
       try {
         // Pix pago cujo aviso ainda não chegou: o desconto foi nele, e o cartão fica com o valor cheio.
         if (!(await cancelarPixAbertos(business.id))) {
           await asaasService.atualizarCobranca(payment.id, { value: valor });
+          aplicado = true;
         }
       } catch (error) {
         await indicacoesService.devolverDesconto(business.id);
         throw error;
       }
     }
-    await subscriptionRepository.mesclarMetadataCobranca(business.id, { descontoPrimeiraMensalidade: null });
+    const detalhes = Object.entries(detalhesDosCheckouts(metadata));
+    await subscriptionRepository.mesclarMetadataCobranca(business.id, {
+      descontoPrimeiraMensalidade: null,
+      // Usado uma vez, não volta por outro checkout nem por um aviso repetido.
+      ...(detalhes.length > 0
+        ? { detalhesCheckout: Object.fromEntries(detalhes.map(([id, d]) => [id, { ...d, desconto: null }])) }
+        : {}),
+      // A tela de plano mostra até a cobrança ser paga.
+      ...(aplicado
+        ? {
+            descontoAplicado: {
+              cobranca: payment.id,
+              vencimento: vencimentoDia,
+              valorCheio: payment.value,
+              valor: Number((payment.value - valor).toFixed(2)),
+              indicacao: desconto.indicacao === true,
+            },
+          }
+        : {}),
+    });
+    if (aplicado) cobranca = { ...payload, payment: { ...payload.payment, value: valor } };
   }
 
   if (pendenteFutura) {
@@ -646,7 +712,7 @@ const tratarCobrancaCartao = async (
       estadoContaService.invalidar(business.id);
     }
     // Cobrança gerada antes do vencimento: quem segue valendo é o período atual.
-    await guardarSoACobranca(business, payload);
+    await guardarSoACobranca(business, cobranca);
     return true;
   }
 
@@ -659,6 +725,34 @@ const cobrancaComCartaoEm = (data: Record<string, unknown>): string | null => {
     return null;
   }
   return fimDoTesteComCartao(dataOuNull(data.created_at) ?? new Date(), fim).toISOString();
+};
+
+/**
+ * Desconto que ainda vai entrar numa mensalidade do cartão: o guardado, enquanto o Asaas não gera a cobrança,
+ * ou o já posto na cobrança gerada, até ela ser paga. Se o valor do plano mudou, a cobrança mudou junto: null.
+ */
+const descontoDaProximaCobranca = (data: Record<string, unknown>): { valor: number; indicacao: boolean } | null => {
+  if (
+    data.payment_method !== 'card' ||
+    data.subscription_cancel_at_period_end ||
+    normalizeInternalSubscriptionStatus(data.subscription_status) !== 'active'
+  ) {
+    return null;
+  }
+  const metadata = (data.metadata ?? {}) as {
+    descontoPrimeiraMensalidade?: DescontoGuardado | null;
+    descontoAplicado?: { cobranca: string; vencimento: string; valorCheio: number; valor: number; indicacao: boolean } | null;
+  };
+  const guardado = metadata.descontoPrimeiraMensalidade;
+  if (guardado?.valor) return { valor: guardado.valor, indicacao: guardado.indicacao === true };
+  const aplicado = metadata.descontoAplicado;
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  return aplicado &&
+    aplicado.vencimento >= hoje &&
+    aplicado.cobranca !== data.provider_payment_id &&
+    aplicado.valorCheio === valorMensal({ plan: data.plan, metadata: data.metadata }, data.plan as PlanName)
+    ? { valor: aplicado.valor, indicacao: aplicado.indicacao }
+    : null;
 };
 
 /**
@@ -707,26 +801,39 @@ const criarCheckoutCartao = async ({
 
   // Os checkouts anteriores continuam achando o negócio (dois cliques, voltar antes do webhook).
   const metadata = metadataDe(business);
-  const anterior = (metadata.checkoutCartao as { id?: string } | undefined)?.id;
+  const ultimo = metadata.checkoutCartao as { id?: string; plano?: string } | undefined;
+  const anterior = ultimo?.id;
   const lista = Array.isArray(metadata.checkoutsCartao)
     ? (metadata.checkoutsCartao as string[])
     : anterior
       ? [anterior]
       : [];
-  // Checkout abandonado de um plano com desconto da indicação: não pode valer para este, que não tem.
-  const indicacaoGuardada =
-    (metadata.descontoPrimeiraMensalidade as { indicacao?: boolean } | null | undefined)?.indicacao === true;
+  const ids = [...lista.filter((id) => id !== checkout.checkoutId), checkout.checkoutId].slice(-10);
+  const guardado = metadata.descontoPrimeiraMensalidade as DescontoGuardado | null | undefined;
+  const anteriores: Record<string, DetalheCheckout> = {
+    // Checkout aberto antes de o plano e o desconto serem guardados por checkout.
+    ...(anterior && ultimo?.plano ? { [anterior]: { plano: ultimo.plano, desconto: guardado ?? null } } : {}),
+    ...detalhesDosCheckouts(metadata),
+  };
+  // Mesmo plano aberto de novo sem o cupom: o uso dele já foi consumido, então continua valendo.
+  const doUltimo = anterior ? anteriores[anterior] : undefined;
+  const cupomDoMesmoPlano = doUltimo?.plano === plan && !doUltimo.desconto?.indicacao ? doUltimo.desconto : null;
+  const descontoDeste: DescontoGuardado | null =
+    desconto > 0
+      ? { valor: desconto, ...(indicacao ? { indicacao: true } : { cupom: cupom?.code ?? couponCode }) }
+      : cupomDoMesmoPlano;
+  const detalhes: Record<string, DetalheCheckout> = {
+    ...anteriores,
+    [checkout.checkoutId]: { plano: plan, desconto: descontoDeste },
+  };
   await subscriptionRepository.mesclarMetadataCobranca(business.id, {
-    checkoutsCartao: [...lista.filter((id) => id !== checkout.checkoutId), checkout.checkoutId].slice(-10),
+    checkoutsCartao: ids,
     checkoutCartao: { id: checkout.checkoutId, plano: plan, criadoEm: agora.toISOString() },
+    detalhesCheckout: Object.fromEntries(Object.entries(detalhes).filter(([id]) => ids.includes(id))),
     ...(desconto > 0
-      ? {
-          descontoPrimeiraMensalidade: {
-            valor: desconto,
-            ...(indicacao ? { indicacao: true } : { cupom: cupom?.code ?? couponCode }),
-          },
-        }
-      : indicacaoGuardada
+      ? { descontoPrimeiraMensalidade: descontoDeste }
+      : // Checkout abandonado de um plano com desconto da indicação: não pode valer para este, que não tem.
+        guardado?.indicacao === true
         ? { descontoPrimeiraMensalidade: null }
         : {}),
   });
@@ -1078,6 +1185,8 @@ export const billingService = {
       // Salão sob consulta: o valor que vale para este negócio no Salão (combinado, ou o legado de quem
       // já está no Salão); null = sob consulta.
       valorSalao: valorMensal({ plan: data.plan, metadata: data.metadata }, 'premium'),
+      // Cartão fora do teste: a 1ª foi cheia e o desconto (indicação ou cupom) entra na mensalidade seguinte.
+      descontoProximaCobranca: descontoDaProximaCobranca(data),
       // Programa de embaixadores: em cortesia, a tela de planos mostra o plano e até quando vale.
       cortesia: data.cortesia_id && data.cortesia_plano && cortesiaVigente({ situacao: 'ativa', fim: fimCortesia }, new Date())
         ? { plano: String(data.cortesia_plano), fim: fimCortesia ? fimCortesia.toISOString() : null }
@@ -1551,9 +1660,11 @@ export const billingService = {
         ) {
           // Cartão cadastrado no teste: a cobrança fica para o fim do teste e o status continua trialing.
         } else {
+          const planoDaCobranca =
+            normalizedPayload.formaPagamento === 'card' ? planoDoCartao(business, normalizedPayload) : resolvedPlan;
           await updateBusinessFromAsaasPayment({
             business,
-            plan: normalizedPayload.formaPagamento === 'card' ? planoDoCartao(business, normalizedPayload) : resolvedPlan,
+            plan: planoDaCobranca,
             payment: normalizedPayload.payment as unknown as AsaasPayment,
             subscriptionId:
               normalizedPayload.subscriptionId ||
@@ -1578,7 +1689,7 @@ export const billingService = {
               null,
             internalStatus: normalizedPayload.internalStatus,
             pixData: asaasMapper.mapAsaasPaymentToPixData(normalizedPayload.payment),
-            plano: resolvedPlan,
+            plano: planoDaCobranca,
             paymentMethod: normalizedPayload.formaPagamento,
             client: null,
           });

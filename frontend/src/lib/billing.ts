@@ -76,6 +76,8 @@ export interface SubscriptionStatusResponse {
   cobrancaComCartaoEm?: string | null;
   /** Salão sob consulta: valor mensal combinado com este negócio (null enquanto não houver). */
   valorSalao?: number | null;
+  /** Cartão: desconto em reais que entra na próxima mensalidade (da indicação ou de um cupom). */
+  descontoProximaCobranca?: { valor: number; indicacao: boolean } | null;
   /** Em cortesia (programa de embaixadores); fim null = sem prazo. */
   cortesia?: { plano: string; fim: string | null } | null;
   // Plano e cobrança (2D)

@@ -113,6 +113,10 @@ const valorDaAssinaturaCartao = async (ctx: Contexto, plano: PlanId): Promise<vo
     value: valorMensal(ctx, plano) ?? PLAN_PRICES[plano],
     updatePendingPayments: true,
   });
+  // A cobrança pendente voltou ao valor cheio: a tela não pode continuar anunciando o desconto que estava nela.
+  if ((ctx.metadata as { descontoAplicado?: unknown } | null | undefined)?.descontoAplicado) {
+    await subscriptionRepository.mesclarMetadataCobranca(ctx.id, { descontoAplicado: null });
+  }
 };
 
 const cancelarCobrancaAsaas = async (paymentId: string) => {
