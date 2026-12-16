@@ -70,7 +70,7 @@ export default function EmbaixadoresPage() {
       <div className="min-h-screen bg-bg">
         <PublicNavbar />
         <main>
-          <section className="mx-auto flex max-w-4xl flex-col items-center gap-5 px-4 pb-12 pt-16 text-center sm:px-6 lg:pt-24">
+          <section className="mx-auto flex max-w-4xl flex-col items-center gap-5 px-4 pb-6 pt-10 text-center sm:px-6 lg:pt-12">
             <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-text">
               Programa de embaixadores
             </span>
