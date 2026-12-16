@@ -254,6 +254,36 @@ const buildAsaasMetadata = (payload: {
   };
 };
 
+const PAGO_NO_ASAAS = new Set(['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH']);
+
+/**
+ * Desconto da indicação vale uma vez: quando uma cobrança o usa, os Pix da mensalidade que ficaram abertos
+ * (cada um já nasceu com o desconto) saem do Asaas. Devolve true se algum deles já tinha sido pago.
+ */
+const cancelarPixAbertos = async (businessId: string, menosEste: string | null = null): Promise<boolean> => {
+  let algumPago = false;
+  for (const c of await subscriptionRepository.cobrancasAbertas(businessId)) {
+    const id = c.provider_payment_id;
+    if (c.tipo !== 'mensalidade' || c.payment_method === 'card' || id === menosEste) continue;
+    try {
+      await asaasService.cancelarCobranca(id);
+    } catch (error) {
+      // 404: o Asaas não tem mais a cobrança. Outro erro pode ser um Pix pago cujo aviso ainda não chegou.
+      if ((error as { statusCode?: number } | null)?.statusCode !== 404) {
+        const cobranca = await asaasService.getPayment(id);
+        if (PAGO_NO_ASAAS.has(String(cobranca?.status ?? '').toUpperCase())) {
+          algumPago = true;
+          continue;
+        }
+        if (cobranca?.deleted !== true) throw error;
+      }
+    }
+    await subscriptionRepository.marcarCobrancasCanceladas([id]);
+    logger.info({ businessId, paymentId: id }, 'Pix aberto cancelado: o desconto da indicação foi usado em outra cobrança');
+  }
+  return algumPago;
+};
+
 const saveAsaasPaymentSnapshot = async ({
   businessId,
   payment,
@@ -347,7 +377,16 @@ const updateBusinessFromAsaasPayment = async ({
   // Webhook ou "Já paguei": o status mudou, então o estado da conta em cache cai na hora.
   estadoContaService.invalidar(business.id);
   if (internalStatus === 'active' && paymentMethod === 'pix') {
-    await indicacoesService.descontoPagoNoPix(business.id);
+    if (await indicacoesService.descontoPagoNoPix(business.id)) {
+      try {
+        if (await cancelarPixAbertos(business.id, payment?.id ?? null)) {
+          logger.warn({ businessId: business.id }, 'Dois Pix com o desconto da indicação foram pagos');
+        }
+      } catch (err) {
+        // O dinheiro deste Pix já entrou: falhar aqui não pode desfazer a confirmação.
+        logger.error({ err, businessId: business.id }, 'Não foi possível cancelar o outro Pix com desconto');
+      }
+    }
   }
   return atualizado;
 };
@@ -490,6 +529,9 @@ const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: 
   const avulsa = payload.formaPagamento !== 'card' || ehReferenciaUpgrade(payload.externalReference);
   if (!apagada || !avulsa || !payload.paymentId) return false;
   if (business.cortesia_id) return true;
+  // Sobra de Pix de quem assinou no cartão ou pagou outro Pix: não é a cobrança que vale para a conta.
+  if (business.payment_method === 'card') return true;
+  if (business.provider_payment_id && business.provider_payment_id !== payload.paymentId) return true;
   const registro = (await subscriptionRepository.findBillingPaymentByProviderPaymentId('asaas', payload.paymentId)) as
     | { internal_status?: string }
     | null;
@@ -572,7 +614,10 @@ const tratarCobrancaCartao = async (
       await asaasService.atualizarCobranca(payment.id, { value: valor });
     } else if (await indicacoesService.gastarDesconto(business.id)) {
       try {
-        await asaasService.atualizarCobranca(payment.id, { value: valor });
+        // Pix pago cujo aviso ainda não chegou: o desconto foi nele, e o cartão fica com o valor cheio.
+        if (!(await cancelarPixAbertos(business.id))) {
+          await asaasService.atualizarCobranca(payment.id, { value: valor });
+        }
       } catch (error) {
         await indicacoesService.devolverDesconto(business.id);
         throw error;
@@ -1336,6 +1381,28 @@ export const billingService = {
 
     const resolvedPlan =
       resolvePlanFromExternalReference(payment?.externalReference) || business.plan || 'basico';
+
+    const pixApagado =
+      (payment as { deleted?: boolean } | null)?.deleted === true &&
+      payment?.billingType !== 'CREDIT_CARD' &&
+      internalStatus !== 'active' &&
+      !ehReferenciaUpgrade(payment?.externalReference);
+    if (pixApagado) {
+      // Cobrança cancelada (o Asaas mantém o status PENDING): a tela avisa e a conta não muda.
+      await subscriptionRepository.marcarCobrancasCanceladas([paymentId]);
+      return {
+        provider: 'asaas',
+        paymentId,
+        subscriptionId: null,
+        status: 'canceled',
+        externalStatus: 'DELETED',
+        qrCode: null,
+        pixCopyPaste: null,
+        expiresAt: null,
+        dueDate: null,
+        confirmedDate: null,
+      };
+    }
 
     if (ehReferenciaUpgrade(payment?.externalReference)) {
       // Diferença de upgrade (2D): a consulta não pode tratar como mensalidade (reiniciaria

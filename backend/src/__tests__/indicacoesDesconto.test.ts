@@ -17,12 +17,16 @@ const repo = vi.hoisted(() => ({
   ligarCartaoNoTeste: vi.fn(),
   setDesiredPlan: vi.fn(),
   setAsaasCustomerId: vi.fn(),
+  cobrancasAbertas: vi.fn(),
+  marcarCobrancasCanceladas: vi.fn(),
 }));
 const asaas = vi.hoisted(() => ({
   resolveBillingPeriodFromPayment: vi.fn(() => ({ periodStart: null, periodEnd: null })),
   buscarAssinatura: vi.fn(),
   atualizarCobranca: vi.fn(),
   cancelSubscription: vi.fn(),
+  cancelarCobranca: vi.fn(),
+  getPayment: vi.fn(),
   criarCheckoutCartao: vi.fn(),
 }));
 const cupons = vi.hoisted(() => ({ validate: vi.fn(), reserve: vi.fn(), release: vi.fn() }));
@@ -68,6 +72,8 @@ beforeEach(() => {
   cupons.validate.mockImplementation(async (_c: string, base: number) => ({ discount: 0, finalAmount: base, coupon: null }));
   asaas.criarCheckoutCartao.mockResolvedValue({ checkoutId: 'chk-1', url: 'https://asaas.test/chk-1' });
   asaas.atualizarCobranca.mockResolvedValue({});
+  asaas.cancelarCobranca.mockResolvedValue(undefined);
+  repo.cobrancasAbertas.mockResolvedValue([]);
   repo.findBillingPaymentByProviderPaymentId.mockResolvedValue(null);
   criarPix.mockResolvedValue({ payment: { id: 'pay_1', status: 'PENDING', value: 34.93 }, pixData: null });
   const original = billingProviderFactory.getProvider('asaas');
@@ -177,6 +183,113 @@ describe('webhook', () => {
     expect(ind.gastarDesconto).not.toHaveBeenCalled();
     await webhook('PAYMENT_RECEIVED', { ...pix, status: 'RECEIVED', confirmedDate: '2026-11-03' });
     expect(ind.gastarDesconto).toHaveBeenCalledWith(ID);
+  });
+});
+
+describe('um desconto só, com mais de uma cobrança aberta', () => {
+  const webhook = (event: string, payment: Record<string, unknown>) =>
+    billingService.handleAsaasWebhook({ id: `evt_${event}`, event, payment });
+  const cartao = { id: 'pay_1', customer: 'cus_1', subscription: 'sub_1', billingType: 'CREDIT_CARD', status: 'PENDING', value: 49.9, dueDate: '2026-11-15' };
+  const pix = { id: 'pix_1', customer: 'cus_1', billingType: 'PIX', status: 'RECEIVED', value: 34.93, dueDate: '2026-11-03', confirmedDate: '2026-11-03', externalReference: `business:${ID}:plan:basico` };
+  const aberta = (id: string, extra: Record<string, unknown> = {}) => ({ provider_payment_id: id, payment_method: 'pix', tipo: 'mensalidade', provider_subscription_id: null, ...extra });
+  const noCartao = () => usar(negocio({
+    provider_subscription_id: 'sub_1', payment_method: 'card',
+    metadata: { descontoPrimeiraMensalidade: { valor: 14.97, indicacao: true }, cartao: { token: 't' } },
+  }));
+  const ordem = (f: { mock: { invocationCallOrder: number[] } }) => f.mock.invocationCallOrder[0];
+
+  it('cartão usa o desconto: cancela antes o Pix aberto, e só ele', async () => {
+    noCartao();
+    repo.cobrancasAbertas.mockResolvedValue([
+      aberta('pix_1'), aberta('pay_1', { payment_method: 'card' }), aberta('up_1', { tipo: 'upgrade' }),
+    ]);
+    await webhook('PAYMENT_CREATED', cartao);
+    expect(asaas.cancelarCobranca.mock.calls).toEqual([['pix_1']]);
+    expect(repo.marcarCobrancasCanceladas).toHaveBeenCalledWith(['pix_1']);
+    expect(asaas.atualizarCobranca).toHaveBeenCalledWith('pay_1', { value: 34.93 });
+    expect(ordem(asaas.cancelarCobranca)).toBeLessThan(ordem(asaas.atualizarCobranca));
+  });
+
+  it('o Pix já tinha sido pago e o aviso ainda não chegou: o cartão fica com o valor cheio', async () => {
+    noCartao();
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_1')]);
+    asaas.cancelarCobranca.mockRejectedValue(new Error('cobrança recebida não pode ser removida'));
+    asaas.getPayment.mockResolvedValue({ id: 'pix_1', status: 'RECEIVED' });
+    await webhook('PAYMENT_CREATED', cartao);
+    expect(asaas.atualizarCobranca).not.toHaveBeenCalled();
+    expect(ind.devolverDesconto).not.toHaveBeenCalled();
+    expect(repo.marcarCobrancasCanceladas).not.toHaveBeenCalled();
+    expect(repo.mesclarMetadataCobranca).toHaveBeenCalledWith(ID, { descontoPrimeiraMensalidade: null });
+  });
+
+  it('não deu para cancelar o Pix: devolve o direito e falha, para o webhook ser repetido', async () => {
+    noCartao();
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_1')]);
+    asaas.cancelarCobranca.mockRejectedValue(new Error('asaas fora'));
+    asaas.getPayment.mockResolvedValue({ id: 'pix_1', status: 'PENDING' });
+    await expect(webhook('PAYMENT_CREATED', cartao)).rejects.toThrow('asaas fora');
+    expect(ind.devolverDesconto).toHaveBeenCalledWith(ID);
+    expect(asaas.atualizarCobranca).not.toHaveBeenCalled();
+  });
+
+  it('Pix que o Asaas não tem mais (404) conta como cancelado', async () => {
+    noCartao();
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_1')]);
+    asaas.cancelarCobranca.mockRejectedValue(Object.assign(new Error('não existe'), { statusCode: 404 }));
+    await webhook('PAYMENT_CREATED', cartao);
+    expect(repo.marcarCobrancasCanceladas).toHaveBeenCalledWith(['pix_1']);
+    expect(asaas.atualizarCobranca).toHaveBeenCalled();
+  });
+
+  it('Pix já apagado no Asaas não trava o desconto do cartão', async () => {
+    noCartao();
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_1')]);
+    asaas.cancelarCobranca.mockRejectedValue(new Error('cobrança já removida'));
+    asaas.getPayment.mockResolvedValue({ id: 'pix_1', status: 'PENDING', deleted: true });
+    await webhook('PAYMENT_CREATED', cartao);
+    expect(repo.marcarCobrancasCanceladas).toHaveBeenCalledWith(['pix_1']);
+    expect(asaas.atualizarCobranca).toHaveBeenCalledWith('pay_1', { value: 34.93 });
+  });
+
+  it('dois Pix com desconto: pagar um cancela o outro', async () => {
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_1'), aberta('pix_2')]);
+    await webhook('PAYMENT_RECEIVED', pix);
+    expect(asaas.cancelarCobranca.mock.calls).toEqual([['pix_2']]);
+  });
+
+  it('Pix pago sem desconto a gastar não mexe nas outras cobranças', async () => {
+    ind.gastarDesconto.mockResolvedValue(false);
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_2')]);
+    await webhook('PAYMENT_RECEIVED', pix);
+    expect(asaas.cancelarCobranca).not.toHaveBeenCalled();
+  });
+
+  it('falha ao cancelar o outro Pix não derruba o pagamento que entrou', async () => {
+    repo.cobrancasAbertas.mockResolvedValue([aberta('pix_2')]);
+    asaas.cancelarCobranca.mockRejectedValue(new Error('asaas fora'));
+    asaas.getPayment.mockRejectedValue(new Error('asaas fora'));
+    await expect(webhook('PAYMENT_RECEIVED', pix)).resolves.toMatchObject({ processed: true });
+  });
+
+  it('aviso de Pix apagado não muda a conta de quem está no cartão nem de quem pagou outro Pix', async () => {
+    const apagado = { ...pix, status: 'PENDING', confirmedDate: undefined, deleted: true };
+    noCartao();
+    repo.getBusinessBillingContext.mockResolvedValue(negocio({ payment_method: 'card' }));
+    await webhook('PAYMENT_DELETED', apagado);
+    repo.getBusinessBillingContext.mockResolvedValue(negocio({ payment_method: 'pix', provider_payment_id: 'pix_2' }));
+    await webhook('PAYMENT_DELETED', apagado);
+    expect(repo.updateSubscriptionState).not.toHaveBeenCalled();
+    expect(repo.marcarCobrancasCanceladas).toHaveBeenCalledTimes(2);
+  });
+
+  it('tela do Pix aberta numa cobrança apagada: mostra cancelada, sem mexer na conta', async () => {
+    vi.spyOn(billingProviderFactory, 'getProvider').mockReturnValue({
+      getPaymentStatus: vi.fn().mockResolvedValue({ payment: { ...pix, status: 'PENDING', deleted: true }, pixData: null }),
+      mapExternalStatusToInternalStatus: () => 'pending',
+    } as never);
+    expect(await billingService.getPixPaymentStatus(ID, 'pix_1')).toMatchObject({ status: 'canceled', qrCode: null });
+    expect(repo.updateSubscriptionState).not.toHaveBeenCalled();
+    expect(repo.upsertBillingPayment).not.toHaveBeenCalled();
   });
 });
 

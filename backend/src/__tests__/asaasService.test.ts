@@ -489,3 +489,15 @@ describe('asaasService', () => {
     expect(mockAsaasClient.post).not.toHaveBeenCalled();
   });
 });
+
+describe('atualizarCobranca', () => {
+  it('manda sempre os campos que o Asaas exige, trocando só o pedido', async () => {
+    mockAsaasClient.get.mockResolvedValue({ id: 'pay_1', billingType: 'CREDIT_CARD', value: 49.9, dueDate: '2026-12-20', status: 'PENDING' });
+    mockAsaasClient.put.mockResolvedValue({});
+    await asaasService.atualizarCobranca('pay_1', { dueDate: '2027-03-20' });
+    expect(mockAsaasClient.get).toHaveBeenCalledWith('/payments/pay_1');
+    expect(mockAsaasClient.put).toHaveBeenLastCalledWith('/payments/pay_1', { billingType: 'CREDIT_CARD', value: 49.9, dueDate: '2027-03-20' });
+    await asaasService.atualizarCobranca('pay_1', { value: 34.93 });
+    expect(mockAsaasClient.put).toHaveBeenLastCalledWith('/payments/pay_1', { billingType: 'CREDIT_CARD', value: 34.93, dueDate: '2026-12-20' });
+  });
+});

@@ -9,6 +9,7 @@ const navItems = [
   { href: '/#recursos', label: 'Recursos' },
   { href: '/#planos', label: 'Planos' },
   { href: '/blog', label: 'Blog' },
+  { href: '/embaixadores', label: 'Seja embaixador' },
   { href: '/#contato', label: 'Contato' },
 ];
 
