@@ -613,6 +613,25 @@ describe('AppointmentModule: a grade do computador também é do dia', () => {
   });
 });
 
+it('depois de uma ação a grade continua na tela enquanto recarrega, para a hora abrir ou fechar no lugar', async () => {
+  mockSearch.value = '';
+  mockApiPut.mockResolvedValue({ data: {} });
+  responder([agendamento({ id: 'a1', time: '10:00:00' })]);
+  render(<AppointmentModule />);
+  const [iniciar] = await screen.findAllByRole('button', { name: 'Iniciar atendimento de Mariana Souza' });
+
+  let responderRecarga!: (r: unknown) => void;
+  mockApiGet.mockImplementation((url: string) =>
+    url === '/appointments' ? new Promise((resolve) => { responderRecarga = resolve; }) : Promise.resolve({ data: [] }));
+  await userEvent.click(iniciar);
+  await waitFor(() => expect(responderRecarga).toBeDefined());
+
+  expect(screen.queryByText('Carregando agendamentos...')).not.toBeInTheDocument();
+  expect(screen.getAllByText('Mariana Souza').length).toBeGreaterThan(0);
+  responderRecarga({ data: [agendamento({ id: 'a1', time: '10:00:00', status: 'em_atendimento' })] });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Iniciar atendimento de Mariana Souza' })).not.toBeInTheDocument());
+});
+
 describe('AppointmentModule: aba Aguardando Pix', () => {
   beforeEach(() => {
     mockSearch.value = '';

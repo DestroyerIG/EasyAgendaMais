@@ -20,22 +20,15 @@
  * Fora da tela: "encaixe inteligente"/"encaixe rápido" e faixa de "ação química" do
  * arquivo de referência, que dependem de dados e funções que não existem.
  *
- * A referência desenha os blocos em pixels fixos; aqui a posição é sempre calculada:
- * top = (minutos desde o início da faixa / 60) × alturaHora e
- * height = (duração / 60) × alturaHora — mas alturaHora não é uma constante fixa. Ela se
- * ajusta por dia (calcularAlturaHora), a partir do atendimento real mais curto que a tela
- * vai desenhar naquele dia: no chão (ALTURA_HORA = 80px, o valor do arquivo) quando todos
- * os atendimentos do dia são de 60min ou mais, e só estica o suficiente para o mais curto
- * caber sem cortar texto quando existe um atendimento menor que isso. Uma escala fixa e
- * grande o bastante para qualquer atendimento curto (240px/h) deixava um dia comum (só
- * atendimentos de 60min+) com buracos enormes entre os horários — pior para o usuário do
- * que o problema original (achado do usuário: "ficou muito grande"). E uma altura mínima
- * dissociada do horário (tentada antes) fazia o bloco curto encostar no seguinte. Ajustar
- * a própria régua por dia resolve as duas coisas: nunca corta texto, nunca sobrepõe, e só
- * fica maior que o necessário quando o dia realmente tem um atendimento curto.
+ * A régua se abre conforme o dia é marcado (calcularRegua): hora vazia fica recolhida em
+ * ALTURA_HORA_VAZIA; hora com atendimento, em qualquer coluna, abre em ALTURA_HORA; e só a
+ * hora de um serviço muito curto abre mais, o suficiente para uma linha de texto. A posição
+ * de tudo sai da mesma régua, sempre crescente no tempo: horários que não se cruzam nunca
+ * se sobrepõem na tela. Os que se cruzam (marcações antigas, ou um cancelado e quem entrou
+ * no lugar) dividem a coluna lado a lado (organizarLadoALado).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/formatters';
 import { Avatar, Icon, StatusChip, STATUS_STRIPE_CLASS } from '@/components/ui';
@@ -67,29 +60,23 @@ export const bloqueioDoIntervalo = (intervalo?: { inicio: string; fim: string })
   return fim > inicio ? { inicio, fim } : null;
 };
 
-/** Altura de uma hora na grade quando nenhum atendimento do dia precisa de mais espaço — o valor do arquivo de referência. */
+/** Altura de uma hora com atendimento — o valor do arquivo de referência. */
 export const ALTURA_HORA = 80;
 
-/**
- * Altura mínima do bloco cheio, em pixels — medida ao vivo (horário+ícone, cliente,
- * serviço, preço+selo, com o padding do arquivo). É o piso que calcularAlturaHora usa para
- * decidir o quanto esticar a régua do dia.
- */
-export const ALTURA_MINIMA_BLOCO_PX = 110;
+/** Altura de uma hora sem nenhum atendimento: cabe o rótulo da régua e uma linha de texto. */
+export const ALTURA_HORA_VAZIA = 28;
+
+/** Altura mínima do bloco de um atendimento: uma linha de texto e os botões rápidos. */
+export const ALTURA_MINIMA_BLOCO_PX = 28;
+
+/** A partir desta altura o serviço desce para baixo do nome da cliente. */
+const ALTURA_DUAS_LINHAS_PX = 38;
 
 /**
- * Altura de uma hora para o dia sendo desenhado: ALTURA_HORA (compacta) quando todo
- * atendimento do dia já cabe cheio nela, ou o suficiente para o atendimento mais curto do
- * dia não cortar texto, o que for maior. Cancelado conta igual aos outros porque o bloco
- * dele também é desenhado nessa régua (calcularFaixaHoras também não discrimina status).
+ * Abrir e fechar uma hora move tudo junto. Anima sempre, por decisão de produto: o "!" vence a
+ * regra geral de globals.css que zera as transições com prefers-reduced-motion.
  */
-export function calcularAlturaHora(agendamentos: Appointment[], duracaoPadraoMinutos: number): number {
-  if (agendamentos.length === 0) return ALTURA_HORA;
-  const duracaoMinima = Math.min(...agendamentos.map((a) => duracaoReal(a, duracaoPadraoMinutos)));
-  if (duracaoMinima <= 0) return ALTURA_HORA;
-  const necessaria = Math.ceil((ALTURA_MINIMA_BLOCO_PX * 60) / duracaoMinima);
-  return Math.max(ALTURA_HORA, necessaria);
-}
+const ANIMACAO_REGUA = 'transition-[top,height] !duration-300 ease-out';
 
 /** Faixa mínima desenhada, também do arquivo de referência: 08:00 às 20:00. */
 export const HORA_INICIO_PADRAO = 8;
@@ -223,17 +210,128 @@ export function calcularFaixaHoras(
   return { horaInicio, horaFim, inicioMinutos: horaInicio * 60, fimMinutos: horaFim * 60, horas };
 }
 
-/** Posição do bloco na grade, em pixels, a partir do horário, da duração e da altura de uma hora nesse dia (calcularAlturaHora). */
+export interface HoraDaRegua {
+  hora: number;
+  topo: number;
+  altura: number;
+  aberta: boolean;
+}
+
+/** Régua do dia: cada hora com a sua altura, e a conversão entre minuto e pixel. */
+export interface Regua {
+  horas: HoraDaRegua[];
+  alturaTotal: number;
+  /** Minuto do dia → pixels a partir do topo da grade. */
+  paraPixel: (minutos: number) => number;
+  /** Pixels a partir do topo da grade → minuto do dia. */
+  paraMinuto: (pixels: number) => number;
+}
+
+/**
+ * Altura de cada hora do dia. Cancelado também abre a hora, porque o bloco dele é desenhado.
+ * `agoraMinutos` (só no dia de hoje) mantém a hora atual aberta para a linha "Agora".
+ */
+export function calcularRegua(
+  agendamentos: Appointment[],
+  faixa: FaixaHoras,
+  duracaoPadraoMinutos: number,
+  agoraMinutos?: number | null,
+): Regua {
+  let alturaTotal = 0;
+  const horas = faixa.horas.slice(0, -1).map((hora): HoraDaRegua => {
+    const inicioHora = hora * 60;
+    const fimHora = inicioHora + 60;
+    const duracoes = agendamentos
+      .map((a) => ({ inicio: paraMinutos(a.time), duracao: duracaoReal(a, duracaoPadraoMinutos) }))
+      .filter(({ inicio, duracao }) => inicio < fimHora && inicio + duracao > inicioHora)
+      .map(({ duracao }) => duracao);
+    const ehAgora = agoraMinutos != null && agoraMinutos >= inicioHora && agoraMinutos < fimHora;
+    const aberta = duracoes.length > 0 || ehAgora;
+    const altura = aberta
+      ? Math.max(ALTURA_HORA, ...duracoes.map((d) => Math.ceil((ALTURA_MINIMA_BLOCO_PX * 60) / d)))
+      : ALTURA_HORA_VAZIA;
+    const topo = alturaTotal;
+    alturaTotal += altura;
+    return { hora, topo, altura, aberta };
+  });
+
+  return {
+    horas,
+    alturaTotal,
+    paraPixel: (minutos) => {
+      if (minutos <= faixa.inicioMinutos) return 0;
+      const h = horas[Math.floor((minutos - faixa.inicioMinutos) / 60)];
+      return h ? h.topo + ((minutos - h.hora * 60) / 60) * h.altura : alturaTotal;
+    },
+    paraMinuto: (pixels) => {
+      const h = horas.find(({ topo, altura }) => pixels < topo + altura);
+      return h ? h.hora * 60 + (Math.max(pixels - h.topo, 0) / h.altura) * 60 : faixa.fimMinutos;
+    },
+  };
+}
+
+/** Posição do bloco na grade, em pixels, a partir do horário, da duração e da régua do dia. */
 export function posicaoDoBloco(
   inicioMinutos: number,
   duracaoMinutos: number,
-  faixaInicioMinutos: number,
-  alturaHora: number = ALTURA_HORA,
+  regua: Regua,
 ): { top: number; altura: number } {
-  return {
-    top: ((inicioMinutos - faixaInicioMinutos) / 60) * alturaHora,
-    altura: (duracaoMinutos / 60) * alturaHora,
-  };
+  const top = regua.paraPixel(inicioMinutos);
+  return { top, altura: regua.paraPixel(inicioMinutos + duracaoMinutos) - top };
+}
+
+/** Em qual faixa vertical da coluna o bloco fica, e em quantas ela foi dividida. */
+export interface LugarNaColuna {
+  indice: number;
+  total: number;
+}
+
+/**
+ * Atendimentos que se cruzam dividem a coluna em vez de um cobrir o outro. Cancelado fica
+ * sempre à direita e nunca ocupa a coluna inteira: o horário dele está livre para agendar.
+ */
+export function organizarLadoALado(
+  agendamentos: Appointment[],
+  duracaoPadraoMinutos: number,
+): Map<string, LugarNaColuna> {
+  const blocos = agendamentos
+    .map((a) => {
+      const inicio = paraMinutos(a.time);
+      return { id: a.id, inicio, fim: inicio + duracaoReal(a, duracaoPadraoMinutos), cancelado: a.status === 'cancelado' };
+    })
+    .sort((a, b) => a.inicio - b.inicio);
+
+  // Grupos de blocos ligados por cruzamento: só eles dividem o espaço entre si.
+  const grupos: Array<{ fim: number; blocos: typeof blocos }> = [];
+  blocos.forEach((bloco) => {
+    const grupo = grupos[grupos.length - 1];
+    if (grupo && bloco.inicio < grupo.fim) {
+      grupo.blocos.push(bloco);
+      grupo.fim = Math.max(grupo.fim, bloco.fim);
+    } else {
+      grupos.push({ fim: bloco.fim, blocos: [bloco] });
+    }
+  });
+
+  const lugares = new Map<string, LugarNaColuna>();
+  grupos.forEach((grupo) => {
+    /** Põe cada bloco na primeira faixa livre, a partir de `primeira`; devolve quantas faixas há. */
+    const distribuir = (lista: typeof blocos, primeira: number): number => {
+      const fins: number[] = [];
+      lista.forEach((bloco) => {
+        const livre = fins.findIndex((fim) => fim <= bloco.inicio);
+        const faixa = livre >= 0 ? livre : fins.length;
+        fins[faixa] = bloco.fim;
+        lugares.set(bloco.id, { indice: primeira + faixa, total: 1 });
+      });
+      return primeira + fins.length;
+    };
+    const ativos = distribuir(grupo.blocos.filter((b) => !b.cancelado), 0);
+    const cancelados = grupo.blocos.filter((b) => b.cancelado);
+    const total = cancelados.length > 0 ? distribuir(cancelados, Math.max(ativos, 1)) : ativos;
+    grupo.blocos.forEach((b) => { lugares.get(b.id)!.total = total; });
+  });
+  return lugares;
 }
 
 export interface VagaLivre {
@@ -330,8 +428,10 @@ export const fusoTexto = (minutosDeOffset: number): string => {
 interface BlocoAgendamentoProps {
   agendamento: Appointment;
   duracaoMinutos: number;
-  faixaInicioMinutos: number;
-  alturaHora: number;
+  regua: Regua;
+  lugar: LugarNaColuna;
+  /** Quantas colunas a grade tem: com o lugar, diz quanta largura sobra para o texto. */
+  totalColunas: number;
   actionLoading: string | null;
   onAcao: (agendamento: Appointment, acao: AcaoAgendamento) => void;
   /** Abre o painel de detalhes (agendamento-detalhes.html). Sem ela o bloco só informa. */
@@ -341,29 +441,43 @@ interface BlocoAgendamentoProps {
 function BlocoAgendamento({
   agendamento,
   duracaoMinutos,
-  faixaInicioMinutos,
-  alturaHora,
+  regua,
+  lugar,
+  totalColunas,
   actionLoading,
   onAcao,
   onAbrirDetalhes,
 }: BlocoAgendamentoProps) {
   const inicioMinutos = paraMinutos(agendamento.time);
-  const { top, altura } = posicaoDoBloco(inicioMinutos, duracaoMinutos, faixaInicioMinutos, alturaHora);
+  const { top, altura } = posicaoDoBloco(inicioMinutos, duracaoMinutos, regua);
   const cancelado = agendamento.status === 'cancelado';
   const acoes = acoesDoBloco(agendamento.status);
   const carregando = actionLoading === agendamento.id;
   const cliente = agendamento.client_name || 'Cliente';
+  const horario = faixaHorariaTexto(inicioMinutos, duracaoMinutos);
+  const duasLinhas = altura >= ALTURA_DUAS_LINHAS_PX;
+  // Sem largura, sai primeiro o texto do status (ficam a faixa de cor e o ícone), depois o
+  // preço e o fim do horário. O que sai da vista continua para leitor de tela.
+  const divisoes = totalColunas * lugar.total;
+  const mostrarStatus = divisoes <= 2;
+  const mostrarPreco = divisoes <= 5;
 
   return (
     <div
       className={cn(
-        'group absolute left-1 right-1 flex overflow-hidden rounded-control border transition-shadow',
+        'group absolute flex overflow-hidden rounded-control border',
+        'transition-[top,height,box-shadow] !duration-300 ease-out',
         cancelado ? 'border-line/50 bg-surface-2/40 opacity-60' : 'border-line bg-surface hover:shadow-md',
       )}
-      style={{ top, height: altura }}
+      style={{
+        top,
+        height: altura,
+        left: `calc(${(lugar.indice / lugar.total) * 100}% + 4px)`,
+        width: `calc(${100 / lugar.total}% - 8px)`,
+      }}
     >
       <div className={cn('w-1 shrink-0', STATUS_STRIPE_CLASS[agendamento.status])} />
-      <div className="relative flex w-full min-w-0 flex-col justify-between p-2.5">
+      <div className={cn('relative flex w-full min-w-0 gap-2.5 px-2.5', altura >= ALTURA_HORA ? 'items-start py-2' : 'items-center')}>
         {/* Alvo de clique do bloco inteiro: cobre o texto (que não é interativo) e fica
             por baixo das ações rápidas, que são absolutas com z-10. Sem ele o bloco
             precisaria virar um botão com botões dentro. */}
@@ -371,28 +485,23 @@ function BlocoAgendamento({
           <button
             type="button"
             aria-label={`Ver detalhes do agendamento de ${cliente}`}
+            title={[horario, cliente, agendamento.service_name].filter(Boolean).join(' · ')}
             onClick={() => onAbrirDetalhes(agendamento)}
             className="absolute inset-0 cursor-pointer rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           />
         )}
-        <div className="pointer-events-none min-w-0">
-          <div className="flex items-center justify-between gap-1">
-            <span className={cn('text-[11px] font-semibold tabular-nums text-muted', cancelado && 'line-through')}>
-              {faixaHorariaTexto(inicioMinutos, duracaoMinutos)}
-            </span>
-            {cancelado ? (
-              <span className="text-[11px] font-semibold text-muted line-through">Cancelado</span>
-            ) : (
-              <Icon
-                name={ICONE_STATUS[agendamento.status]}
-                size={16}
-                className={agendamento.status === 'concluido' ? 'text-success' : 'text-status-confirmed'}
-              />
-            )}
-          </div>
+        <span
+          className={cn(
+            'pointer-events-none shrink-0 text-[11px] font-semibold leading-5 tabular-nums text-muted',
+            cancelado && 'line-through',
+          )}
+        >
+          {mostrarPreco ? horario : paraHoraTexto(inicioMinutos)}
+        </span>
+        <div className={cn('pointer-events-none min-w-0 flex-1', !duasLinhas && 'flex items-baseline gap-1.5')}>
           <h4
             className={cn(
-              'mt-0.5 truncate text-[17px] font-semibold',
+              'truncate text-[14px] font-semibold leading-5',
               cancelado ? 'text-muted line-through' : 'text-ink',
             )}
           >
@@ -400,31 +509,53 @@ function BlocoAgendamento({
           </h4>
           <p
             className={cn(
-              'truncate text-muted',
-              cancelado ? 'text-[11px] font-semibold line-through' : 'text-[14px]',
+              'truncate leading-4 text-muted',
+              !duasLinhas && 'min-w-0 flex-1',
+              cancelado ? 'text-[11px] font-semibold line-through' : 'text-[12px]',
             )}
           >
             {agendamento.service_name}
           </p>
         </div>
-
-        <div className="pointer-events-none flex items-center justify-between gap-1">
-          <span
-            className={cn(
-              'tabular-nums',
-              cancelado ? 'text-[11px] font-semibold text-muted line-through' : 'text-[13px] font-bold text-ink',
-            )}
-          >
-            {formatCurrency(Number(agendamento.service_price || 0), { cents: false })}
+        <span
+          className={cn(
+            'pointer-events-none shrink-0 leading-5 tabular-nums',
+            cancelado ? 'text-[11px] font-semibold text-muted line-through' : 'text-[13px] font-bold text-ink',
+            !mostrarPreco && 'sr-only',
+          )}
+        >
+          {formatCurrency(Number(agendamento.service_price || 0), { cents: false })}
+        </span>
+        {cancelado ? (
+          <span className={cn('pointer-events-none shrink-0 text-[11px] font-semibold leading-5 text-muted', !mostrarPreco && 'sr-only')}>
+            Cancelado
           </span>
-          {!cancelado && <StatusChip status={agendamento.status} className="px-2 text-[11px]" />}
-        </div>
+        ) : (
+          <>
+            <StatusChip
+              status={agendamento.status}
+              className={mostrarStatus ? 'pointer-events-none shrink-0 px-2 text-[11px]' : 'sr-only'}
+            />
+            {!mostrarStatus && (
+              <Icon
+                name={ICONE_STATUS[agendamento.status]}
+                size={16}
+                className={cn('pointer-events-none shrink-0', agendamento.status === 'concluido' ? 'text-success' : 'text-status-confirmed')}
+              />
+            )}
+          </>
+        )}
 
         {/* Ações do status (ACOES_POR_STATUS, menos cancelar e voltar, que ficam no
             painel): aparecem no ponteiro e ao receber foco pelo teclado, e ficam sem alvo
             de clique enquanto invisíveis. */}
         {acoes.length > 0 && (
-          <div className="pointer-events-none absolute right-1.5 top-1.5 z-10 flex gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+          <div
+            className={cn(
+              'pointer-events-none absolute right-0 z-10 flex gap-1 bg-surface px-1.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+              altura >= ALTURA_HORA ? 'top-1.5' : 'inset-y-0 items-center',
+            )}
+          >
             {acoes.map((acao) => (
               <button
                 key={acao}
@@ -452,49 +583,65 @@ function BlocoAgendamento({
 
 interface BlocoVagaLivreProps {
   vaga: VagaLivre;
-  faixaInicioMinutos: number;
-  alturaHora: number;
+  regua: Regua;
+  /** Há um cancelado desenhado à direita, em cima desta vaga: o rótulo fica na esquerda. */
+  comCancelado: boolean;
   /** Profissional da coluna e data do dia, que vão preenchidas no formulário. */
   professionalId?: string;
   data?: string;
   onNovoAgendamento: (inicial?: InicialNovoAgendamento) => void;
 }
 
-function BlocoVagaLivre({
-  vaga,
-  faixaInicioMinutos,
-  alturaHora,
-  professionalId,
-  data,
-  onNovoAgendamento,
-}: BlocoVagaLivreProps) {
-  const { top, altura } = posicaoDoBloco(vaga.inicioMinutos, vaga.duracaoMinutos, faixaInicioMinutos, alturaHora);
-  const compacto = vaga.duracaoMinutos < 60;
+function BlocoVagaLivre({ vaga, regua, comCancelado, professionalId, data, onNovoAgendamento }: BlocoVagaLivreProps) {
+  const { top, altura } = posicaoDoBloco(vaga.inicioMinutos, vaga.duracaoMinutos, regua);
   const duracao = formatarDuracao(vaga.duracaoMinutos);
 
-  // O clique abre o formulário com a profissional da coluna, a data do dia e o horário
-  // da vaga (selecionado quando ele está entre os horários disponíveis). O rótulo começa
-  // pelo que acontece de fato e deixa o horário como contexto.
+  // O clique abre o formulário com a profissional da coluna, a data do dia e a hora da altura
+  // em que se clicou (selecionada quando está entre os horários disponíveis). Pelo teclado
+  // (detail 0) não há altura: vale o início da vaga.
+  const agendar = (e: MouseEvent<HTMLButtonElement>) => {
+    const deslocamento = e.detail === 0 ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const horaClicada = Math.floor(regua.paraMinuto(top + deslocamento) / 60) * 60;
+    onNovoAgendamento({ professionalId, date: data, time: paraHoraTexto(Math.max(horaClicada, vaga.inicioMinutos)) });
+  };
+
   return (
     <button
       type="button"
-      onClick={() => onNovoAgendamento({ professionalId, date: data, time: paraHoraTexto(vaga.inicioMinutos) })}
+      onClick={agendar}
       aria-label={`Novo agendamento: ${paraHoraTexto(vaga.inicioMinutos)}, ${duracao} livre`}
-      className="group/vaga absolute left-1.5 right-1.5 flex flex-col items-center justify-center gap-0.5 rounded-control border border-dashed border-line text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-      style={{ top: top + 2, height: Math.max(altura - 4, 28) }}
+      className={cn(
+        'group/vaga absolute left-1.5 right-1.5 flex items-center justify-center overflow-hidden rounded-control border border-dashed border-line text-muted transition-[top,height,color,background-color] !duration-300 ease-out hover:bg-surface-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+        comCancelado && 'pr-[50%]',
+      )}
+      style={{ top: top + 1, height: altura - 2 }}
     >
-      {compacto ? (
-        <span className="flex items-center gap-1 text-[11px] font-bold group-hover/vaga:text-brand-text">
-          <Icon name="add" size={16} /> Livre {duracao}
+      {altura >= 20 && (
+        <span className="truncate rounded bg-surface px-2 text-[11px] font-semibold leading-4 group-hover/vaga:bg-surface-2 group-hover/vaga:text-brand-text">
+          {duracao} livre · Clique para agendar
         </span>
-      ) : (
-        <>
-          <Icon name="event_available" size={20} className="group-hover/vaga:text-brand-text" />
-          <span className="text-[13px] font-bold group-hover/vaga:text-brand-text">{duracao} livre</span>
-          <span className="text-[11px] text-muted">Clique para agendar</span>
-        </>
       )}
     </button>
+  );
+}
+
+/** Horário ocupado que não é atendimento: almoço ou compromisso do Google. */
+function BlocoOcupado({ bloqueio, regua, icone, texto }: { bloqueio: Bloqueio; regua: Regua; icone: string; texto: string }) {
+  const { top, altura } = posicaoDoBloco(bloqueio.inicio, bloqueio.fim - bloqueio.inicio, regua);
+  return (
+    <div
+      title={texto}
+      className={cn(
+        'absolute left-1 right-1 flex items-center justify-center overflow-hidden rounded-control border border-dashed border-line bg-surface-2',
+        ANIMACAO_REGUA,
+      )}
+      style={{ top, height: altura }}
+    >
+      <span className={cn('flex items-center gap-1.5 font-semibold text-muted', altura >= 20 ? 'text-[12px] leading-4' : 'text-[10px] leading-none')}>
+        {altura >= 20 && <Icon name={icone} size={16} />}
+        {texto}
+      </span>
+    </div>
   );
 }
 
@@ -554,11 +701,17 @@ export function LinhaDoTempo({
   const [relogio, setRelogio] = useState<{ minutos: number; fuso: string } | null>(null);
 
   useEffect(() => {
-    const agora = new Date();
-    setRelogio({
-      minutos: agora.getHours() * 60 + agora.getMinutes(),
-      fuso: fusoTexto(agora.getTimezoneOffset()),
-    });
+    const ler = () => {
+      const agora = new Date();
+      setRelogio({
+        minutos: agora.getHours() * 60 + agora.getMinutes(),
+        fuso: fusoTexto(agora.getTimezoneOffset()),
+      });
+    };
+    ler();
+    // A hora aberta acompanha o relógio de quem deixa a agenda na tela o dia todo.
+    const intervalo = setInterval(ler, 60_000);
+    return () => clearInterval(intervalo);
   }, []);
 
   // A grade é do dia; os blocos são do conjunto filtrado. Uma coluna existe porque a
@@ -580,10 +733,8 @@ export function LinhaDoTempo({
   };
 
   const faixa = calcularFaixaHoras(doDia, duracaoPadraoMinutos, horarioFuncionamento);
-  // Só os blocos que a tela desenha (agendamentos, não doDia) precisam de espaço — a régua
-  // se ajusta ao atendimento real mais curto entre eles, não ao dia inteiro sem filtro.
-  const alturaHora = calcularAlturaHora(agendamentos, duracaoPadraoMinutos);
-  const alturaTotal = (faixa.horaFim - faixa.horaInicio) * alturaHora;
+  // A régua é do dia inteiro: um filtro de status não fecha a hora de quem só está escondido.
+  const regua = calcularRegua(doDia, faixa, duracaoPadraoMinutos, mostrarAgora ? relogio?.minutos : null);
   const gridTemplateColumns = `68px repeat(${colunas.length}, minmax(0, 1fr))`;
   const agoraVisivel =
     mostrarAgora && relogio !== null && relogio.minutos >= faixa.inicioMinutos && relogio.minutos <= faixa.fimMinutos;
@@ -620,20 +771,20 @@ export function LinhaDoTempo({
         })}
       </div>
 
-      <div className="relative grid select-none" style={{ gridTemplateColumns, height: alturaTotal }}>
-        {/* Grade de fundo: uma linha cheia por hora e uma pontilhada na meia hora. */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col" aria-hidden="true">
-          {faixa.horas.slice(0, -1).map((hora) => (
-            <div key={hora} className="relative border-b border-line/50" style={{ height: alturaHora }}>
-              <div className="absolute w-full border-b border-dashed border-line/30" style={{ top: alturaHora / 2 }} />
+      <div className={cn('relative grid select-none', ANIMACAO_REGUA)} style={{ gridTemplateColumns, height: regua.alturaTotal }}>
+        {/* Grade de fundo: uma linha cheia por hora e, na hora aberta, uma pontilhada na meia hora. */}
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          {regua.horas.map(({ hora, topo, altura, aberta }) => (
+            <div key={hora} className={cn('absolute inset-x-0 border-b border-line/50', ANIMACAO_REGUA)} style={{ top: topo, height: altura }}>
+              {aberta && <div className="absolute top-1/2 w-full border-b border-dashed border-line/30" />}
             </div>
           ))}
         </div>
 
         {agoraVisivel && relogio && (
           <div
-            className="pointer-events-none absolute left-0 right-0 z-30 flex items-center"
-            style={{ top: ((relogio.minutos - faixa.inicioMinutos) / 60) * alturaHora }}
+            className={cn('pointer-events-none absolute left-0 right-0 z-30 flex -translate-y-1/2 items-center', ANIMACAO_REGUA)}
+            style={{ top: regua.paraPixel(relogio.minutos) }}
           >
             <span className="rounded-r bg-brand px-2 py-0.5 text-[11px] font-bold tabular-nums text-on-brand">
               {paraHoraTexto(relogio.minutos)} Agora
@@ -644,8 +795,13 @@ export function LinhaDoTempo({
 
         {/* Régua de horas */}
         <div className="relative border-r border-line/70 pr-2 text-right text-[13px] font-semibold tabular-nums text-muted">
-          {faixa.horas.map((hora, indice) => (
-            <div key={hora} className="absolute right-2" style={{ top: Math.max(indice * alturaHora - 8, 0) }}>
+          {faixa.horas.map((hora) => (
+            <div
+              key={hora}
+              className={cn('absolute right-2 leading-4', ANIMACAO_REGUA)}
+              // A primeira e a última não passam da borda da grade.
+              style={{ top: Math.min(Math.max(regua.paraPixel(hora * 60) - 8, 0), regua.alturaTotal - 16) }}
+            >
               {paraHoraTexto(hora * 60)}
             </div>
           ))}
@@ -653,45 +809,21 @@ export function LinhaDoTempo({
 
         {colunas.map((coluna, indice) => {
           const almoco = bloqueioDoIntervalo(intervalos?.[coluna.id]);
-          const posicaoAlmoco = almoco
-            ? posicaoDoBloco(almoco.inicio, almoco.fim - almoco.inicio, faixa.inicioMinutos, alturaHora)
-            : null;
           const doGoogle = (ocupadoGoogle?.[coluna.id] ?? []).map((f) => ({ inicio: paraMinutos(f.start), fim: paraMinutos(f.end) }));
+          const listados = listadosPorColuna.get(coluna.id) ?? [];
+          const lugares = organizarLadoALado(listados, duracaoPadraoMinutos);
+          const cancelados = listados.filter((a) => a.status === 'cancelado');
           return (
           <div
             key={coluna.id}
             data-coluna={coluna.id}
             className={cn('relative p-1', indice < colunas.length - 1 && 'border-r border-line/70')}
           >
-            {posicaoAlmoco && (
-              // Almoço da profissional (agenda-desktop.html: bloco listrado com "Almoço").
-              // O listrado do arquivo é cor fixa; aqui fica o tracejado com tokens.
-              <div
-                className="absolute left-1 right-1 flex items-center justify-center overflow-hidden rounded-control border border-dashed border-line bg-surface-2"
-                style={{ top: posicaoAlmoco.top, height: posicaoAlmoco.altura }}
-              >
-                <span className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1 text-[12px] font-semibold text-muted">
-                  <Icon name="restaurant" size={16} />
-                  Almoço
-                </span>
-              </div>
-            )}
-            {doGoogle.map((b) => {
-              const pos = posicaoDoBloco(b.inicio, b.fim - b.inicio, faixa.inicioMinutos, alturaHora);
-              // Compromisso pessoal do Google Agenda: só o ocupado, nunca o título (fase 7).
-              return (
-                <div
-                  key={`google-${b.inicio}`}
-                  className="absolute left-1 right-1 flex items-center justify-center overflow-hidden rounded-control border border-dashed border-line bg-surface-2"
-                  style={{ top: pos.top, height: pos.altura }}
-                >
-                  <span className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1 text-[12px] font-semibold text-muted">
-                    <Icon name="event_busy" size={16} />
-                    Ocupado (Google)
-                  </span>
-                </div>
-              );
-            })}
+            {almoco && <BlocoOcupado bloqueio={almoco} regua={regua} icone="restaurant" texto="Almoço" />}
+            {/* Compromisso pessoal do Google Agenda: só o ocupado, nunca o título (fase 7). */}
+            {doGoogle.map((b) => (
+              <BlocoOcupado key={`google-${b.inicio}`} bloqueio={b} regua={regua} icone="event_busy" texto="Ocupado (Google)" />
+            ))}
             {calcularVagasLivres(
               coluna.agendamentos,
               faixa,
@@ -702,20 +834,25 @@ export function LinhaDoTempo({
               <BlocoVagaLivre
                 key={`vaga-${vaga.inicioMinutos}`}
                 vaga={vaga}
-                faixaInicioMinutos={faixa.inicioMinutos}
-                alturaHora={alturaHora}
+                regua={regua}
+                comCancelado={cancelados.some((c) => {
+                  const inicio = paraMinutos(c.time);
+                  return inicio < vaga.inicioMinutos + vaga.duracaoMinutos
+                    && inicio + duracaoReal(c, duracaoPadraoMinutos) > vaga.inicioMinutos;
+                })}
                 professionalId={coluna.agendamentos[0]?.professional_id || undefined}
                 data={coluna.agendamentos[0]?.date.substring(0, 10)}
                 onNovoAgendamento={onNovoAgendamento}
               />
             ))}
-            {(listadosPorColuna.get(coluna.id) ?? []).map((agendamento) => (
+            {listados.map((agendamento) => (
               <BlocoAgendamento
                 key={agendamento.id}
                 agendamento={agendamento}
                 duracaoMinutos={duracaoReal(agendamento, duracaoPadraoMinutos)}
-                faixaInicioMinutos={faixa.inicioMinutos}
-                alturaHora={alturaHora}
+                regua={regua}
+                lugar={lugares.get(agendamento.id) ?? { indice: 0, total: 1 }}
+                totalColunas={colunas.length}
                 actionLoading={actionLoading}
                 onAcao={onAcao}
                 onAbrirDetalhes={onAbrirDetalhes}
