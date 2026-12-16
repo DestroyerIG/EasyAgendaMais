@@ -4,8 +4,10 @@ const repo = vi.hoisted(() => ({
   list: vi.fn(), findById: vi.fn(), create: vi.fn(), updateActive: vi.fn(),
   markOffered: vi.fn(), markBooked: vi.fn(),
   clientExists: vi.fn(), serviceExists: vi.fn(), professionalExists: vi.fn(),
-  appointmentClientId: vi.fn(), businessName: vi.fn(),
+  appointmentClientId: vi.fn(), businessName: vi.fn(), reativarIgual: vi.fn(),
 }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('../modules/notifications/notifications.service.js', () => ({ notificationsService: { notify } }));
 vi.mock('../modules/waitlist/waitlist.repository.js', () => ({ waitlistRepository: repo }));
 
 const { waitlistService } = await import('../modules/waitlist/waitlist.service.js');
@@ -54,6 +56,29 @@ describe('criação', () => {
   it('cria quando tudo é do negócio', async () => {
     await waitlistService.create('b1', { clientId: C1, serviceId: S1, period: 'manha' });
     expect(repo.create).toHaveBeenCalledWith('b1', expect.objectContaining({ clientId: C1, period: 'manha' }));
+  });
+});
+
+describe('inscrição pela própria cliente', () => {
+  const pedido = {
+    clientId: C1, clientName: 'Maria', serviceId: S1, serviceName: 'Corte',
+    professionalId: P1, desiredDate: '2026-12-17', period: 'tarde' as const,
+  };
+  it('cria a inscrição e avisa o negócio', async () => {
+    repo.reativarIgual.mockResolvedValue(false);
+    await waitlistService.inscreverCliente('b1', pedido);
+    expect(repo.create).toHaveBeenCalledWith('b1', {
+      clientId: C1, serviceId: S1, professionalId: P1, desiredDate: '2026-12-17', period: 'tarde',
+    });
+    expect(notify).toHaveBeenCalledWith('b1', expect.objectContaining({
+      type: 'lista_espera', description: 'Maria · Corte · 17/12/2026', link: '/agendamentos?data=2026-12-17',
+    }));
+  });
+  it('pedido repetido não duplica nem avisa de novo', async () => {
+    repo.reativarIgual.mockResolvedValue(true);
+    await waitlistService.inscreverCliente('b1', pedido);
+    expect(repo.create).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 });
 

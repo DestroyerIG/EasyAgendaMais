@@ -68,6 +68,7 @@ A aba também mostra a saúde da conexão, os limites e o histórico de envios (
 - Promoções só aparecem com texto cadastrado (sem padrão inventado). O perfil do Instagram fica em `GET/PUT /whatsapp/config/instagram`.
 - Remarcar move o agendamento existente: mantém o sinal e zera lembrete e confirmação. O cancelamento confere o negócio e a situação.
 - Agenda com os mesmos horários do painel: dias abertos, abertura e fechamento, intervalo, almoço da profissional, reservas pendentes e compromissos do Google Agenda.
+- **Dia cheio:** o robô oferece a lista de espera (passo `waitlist_offer`): `1` entra na lista para o serviço, o profissional e o dia escolhidos, `2` volta às datas, `0` volta ao menu. Não aparece na remarcação nem quando o expediente de hoje só acabou. Textos editáveis: `waitlist_options_message`, `waitlist_joined_message` e `waitlist_failed_message`.
 - Agendamentos criados pelo robô gravam `source = 'whatsapp'`.
 - Respostas das Automações editáveis (confirmação, cancelamento, nota e convite ao Google com `{link}`): campos `textoConfirmado`, `textoCancelado`, `textoNota` e `textoGoogle` em `WhatsappAutomacao.config`.
 - Resposta rápida "Política" editável (política de cancelamento e sinal).

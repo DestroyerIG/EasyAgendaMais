@@ -1,7 +1,8 @@
 import { waitlistRepository as repo } from './waitlist.repository.js';
 import { ConflictError, NotFoundError } from '../../utils/errors.js';
 import { ACTIVE_STATUSES } from './waitlist.types.js';
-import type { ListQuery, CreateWaitlistInput, UpdateWaitlistInput, OfferInput, WaitlistItemDto } from './waitlist.types.js';
+import { notificationsService } from '../notifications/notifications.service.js';
+import type { InscricaoDaCliente, ListQuery, CreateWaitlistInput, UpdateWaitlistInput, OfferInput, WaitlistItemDto } from './waitlist.types.js';
 
 const NAO_AGENDAVEL = 'Esta inscrição não pode mais ser agendada';
 
@@ -31,6 +32,21 @@ export const waitlistService = {
     if (!(await repo.serviceExists(input.serviceId, businessId))) throw new NotFoundError('Serviço');
     await assertProfessional(businessId, input.professionalId);
     return repo.create(businessId, input);
+  },
+  /** Inscrição pela própria cliente. Quem chama já conferiu que cliente, serviço e profissional são do negócio. */
+  async inscreverCliente(businessId: string, d: InscricaoDaCliente): Promise<void> {
+    if (await repo.reativarIgual(businessId, d)) return;
+    await repo.create(businessId, {
+      clientId: d.clientId, serviceId: d.serviceId, professionalId: d.professionalId,
+      desiredDate: d.desiredDate, period: d.period,
+    });
+    const [ano, mes, dia] = d.desiredDate.split('-');
+    await notificationsService.notify(businessId, {
+      type: 'lista_espera',
+      title: 'Novo pedido na lista de espera',
+      description: [d.clientName, d.serviceName, `${dia}/${mes}/${ano}`].filter(Boolean).join(' · '),
+      link: `/agendamentos?data=${d.desiredDate}`,
+    });
   },
   async update(businessId: string, id: string, input: UpdateWaitlistInput) {
     await loadActive(businessId, id, 'Esta inscrição não pode mais ser alterada');

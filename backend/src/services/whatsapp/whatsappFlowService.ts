@@ -63,6 +63,7 @@ import { ConflictError, NotFoundError, ForbiddenError } from '../../utils/errors
 import { appointmentsPrismaRepository } from '../../modules/appointments/appointments.repository.js';
 import { businessSettingsRepository } from '../../repositories/businessSettingsRepository.js';
 import { estadoContaService } from '../../modules/conta/estadoConta.service.js';
+import { waitlistService } from '../../modules/waitlist/waitlist.service.js';
 import { googleAgendaService } from '../../modules/googleAgenda/googleAgenda.service.js';
 import {
   reservarComSinalSeAtivo,
@@ -1452,14 +1453,106 @@ const handleChooseProfessionalStep = async (
     availableDates,
   });
 
-  let msg = `${await formatarTexto(config.professional_selected_message, businessId, { professionalName: sel.name })}\n\n📅 *${tituloLista(config.choose_date_title)}:*\n\n`;
-  availableDates.forEach((dateStr, index) => {
-    // FIX Bug 5: formatDateBR usa construtor local
-    msg += `*${index + 1}* • 📅 ${formatDateBR(dateStr, { weekday: 'long', day: '2-digit', month: '2-digit' })}\n`;
-  });
-  msg += '\n*0* • ↩️ Voltar ao menu';
+  const msg = `${await formatarTexto(config.professional_selected_message, businessId, { professionalName: sel.name })}\n\n${listaDeDatas(config, availableDates)}`;
   await sendWhatsAppMessage(phone, msg, sendContext);
   return { ok: true };
+};
+
+const listaDeDatas = (config: BotConfig, datas: string[]): string => {
+  const linhas = datas.map((d, i) => `*${i + 1}* • 📅 ${formatDateBR(d, { weekday: 'long', day: '2-digit', month: '2-digit' })}\n`);
+  return `📅 *${tituloLista(config.choose_date_title)}:*\n\n${linhas.join('')}\n*0* • ↩️ Voltar ao menu`;
+};
+
+/** A linha "*0* • Voltar" no fim do texto de agenda cheia: sai quando as opções da lista de espera já trazem a delas. */
+const LINHA_VOLTAR_NO_FIM = /\s*\n\*?0\*?\s*•[^\n]*\s*$/;
+
+/** Sem horários na data. Com o dia cheio oferece a lista de espera; remarcação segue só com o aviso. */
+const responderSemHorarios = async (
+  phone: string,
+  businessId: string,
+  sessionData: Record<string, unknown>,
+  config: BotConfig,
+  sendContext: SendWhatsAppMessageContext,
+  businessSettings: BusinessSettings,
+  selectedDate: string,
+  diaCheio: boolean
+): Promise<{ ok: boolean }> => {
+  const remarcando = Boolean(sessionData.rescheduleAppointmentId ?? sessionData.appointmentId);
+  const oferecerLista = diaCheio && !remarcando;
+
+  let msg = await formatarTexto(config.no_slots_message, businessId);
+  if (oferecerLista) msg = msg.replace(LINHA_VOLTAR_NO_FIM, '');
+  if (businessSettings.allowWalkins) msg += `\n\nℹ️ ${await formatarTexto(config.walkin_notice, businessId)}`;
+  if (oferecerLista) {
+    msg += `\n\n${await formatarTexto(config.waitlist_options_message, businessId)}`;
+    await updateSession(phone, businessId, STEPS.WAITLIST_OFFER, { ...sessionData, selectedDate });
+  }
+
+  await sendWhatsAppMessage(phone, msg, sendContext);
+  return { ok: true };
+};
+
+const handleWaitlistOfferStep = async (
+  phone: string,
+  text: string,
+  businessId: string,
+  sessionData: Record<string, unknown>,
+  config: BotConfig,
+  sendContext: SendWhatsAppMessageContext
+): Promise<{ ok: boolean }> => {
+  const choice = normalizeChoice(text);
+
+  if (choice === 0 || text.toLowerCase() === 'menu') {
+    const r = await goBackToMainMenu(phone, businessId);
+    await sendWhatsAppMessage(phone, r.message, sendContext);
+    return { ok: true };
+  }
+
+  if (choice === 2) {
+    await updateSession(phone, businessId, STEPS.CHOOSE_DATE, sessionData);
+    await sendWhatsAppMessage(phone, listaDeDatas(config, (sessionData.availableDates as string[]) || []), sendContext);
+    return { ok: true };
+  }
+
+  if (choice !== 1) {
+    const opcoes = await formatarTexto(config.waitlist_options_message, businessId);
+    await sendWhatsAppMessage(phone, `${config.invalid_option_message}\n\n${opcoes}`, sendContext);
+    return { ok: true };
+  }
+
+  const simulado = sendContext.simulate === true;
+  const selectedDate = sessionData.selectedDate as string;
+  const clientName = (sessionData.clientName as string) || '';
+  const serviceName = (sessionData.serviceName as string) || '';
+
+  if (!simulado) {
+    try {
+      await waitlistService.inscreverCliente(businessId, {
+        clientId: sessionData.clientId as string,
+        clientName,
+        serviceId: sessionData.serviceId as string,
+        serviceName,
+        professionalId: sessionData.professionalId as string,
+        desiredDate: selectedDate,
+        period: 'qualquer',
+      });
+    } catch (error) {
+      // A sessão continua neste passo: a cliente pode responder 1 de novo.
+      logger.error({ err: error, phone, businessId }, 'Falha ao inscrever na lista de espera via WhatsApp bot');
+      await sendWhatsAppMessage(phone, config.waitlist_failed_message, sendContext);
+      return { ok: true };
+    }
+  }
+
+  const inscrita = await formatarTexto(config.waitlist_joined_message, businessId, {
+    clientName,
+    serviceName,
+    professionalName: (sessionData.professionalName as string) || '',
+    dateFormatted: formatDateBR(selectedDate, { day: '2-digit', month: '2-digit', year: 'numeric' }),
+  });
+  const enviada = await sendWhatsAppMessage(phone, simulado ? `${inscrita}\n\n${AVISO_TESTE}` : inscrita, sendContext);
+  if (enviada) await deleteSession(phone, businessId);
+  return { ok: enviada };
 };
 
 const handleChooseDateStep = async (
@@ -1482,11 +1575,7 @@ const handleChooseDateStep = async (
   const availableDates = (sessionData.availableDates as string[]) || [];
 
   if (!choice || choice < 1 || choice > availableDates.length) {
-    let msg = `${config.invalid_option_message}\n\n📅 *${tituloLista(config.choose_date_title)}:*\n\n`;
-    availableDates.forEach((dateStr, index) => {
-      msg += `*${index + 1}* • 📅 ${formatDateBR(dateStr, { weekday: 'long', day: '2-digit', month: '2-digit' })}\n`;
-    });
-    msg += '\n*0* • ↩️ Voltar ao menu';
+    const msg = `${config.invalid_option_message}\n\n${listaDeDatas(config, availableDates)}`;
     await sendWhatsAppMessage(phone, msg, sendContext);
     return { ok: true };
   }
@@ -1541,13 +1630,12 @@ const handleChooseDateStep = async (
   );
 
   if (!availableSlots.length) {
-    const semHorarios = await formatarTexto(config.no_slots_message, businessId);
-    const noSlotsMessage = businessSettings.allowWalkins
-      ? `${semHorarios}\n\nℹ️ ${await formatarTexto(config.walkin_notice, businessId)}`
-      : semHorarios;
-
-    await sendWhatsAppMessage(phone, noSlotsMessage, sendContext);
-    return { ok: true };
+    // Sem nenhuma reserva ainda haveria horário? Então o dia está cheio, e não só encerrado.
+    const diaCheio = generateAvailableTimeSlots(businessSettings, selectedDate, {
+      serviceDurationMinutes: serviceDuration,
+      currentDate: options?.now || new Date(),
+    }).length > 0;
+    return responderSemHorarios(phone, businessId, sessionData, config, sendContext, businessSettings, selectedDate, diaCheio);
   }
 
   await updateSession(phone, businessId, STEPS.CHOOSE_TIME, {
@@ -1643,13 +1731,7 @@ const handleChooseTimeStep = async (
     const newSlots = availableSlots.filter((s) => !bookedTimes.has(s));
 
     if (!newSlots.length) {
-      const semHorarios = await formatarTexto(config.no_slots_message, businessId);
-      const noSlotsMessage = businessSettings.allowWalkins
-        ? `${semHorarios}\n\nℹ️ ${await formatarTexto(config.walkin_notice, businessId)}`
-        : semHorarios;
-
-      await sendWhatsAppMessage(phone, noSlotsMessage, sendContext);
-      return { ok: true };
+      return responderSemHorarios(phone, businessId, sessionData, config, sendContext, businessSettings, selectedDate, true);
     }
 
     /**
@@ -2473,6 +2555,9 @@ export const handleIncomingMessage = async (
           businessSettings,
           { now }
         );
+        break;
+      case STEPS.WAITLIST_OFFER:
+        stepResult = await handleWaitlistOfferStep(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext);
         break;
       case STEPS.CHOOSE_TIME:
         stepResult = await handleChooseTimeStep(

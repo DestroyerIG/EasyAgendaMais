@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Icon } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import {
@@ -82,6 +83,7 @@ export function EscolhaHorario({
   vagas,
   carregando,
   horario,
+  listaEspera,
   onData,
   onHorario,
 }: {
@@ -92,6 +94,8 @@ export function EscolhaHorario({
   vagas: Record<string, number>;
   carregando: boolean;
   horario: string | null;
+  /** Aparece quando o dia tem atendimento, mas todos os horários estão ocupados. */
+  listaEspera?: ReactNode;
   onData: (data: string) => void;
   onHorario: (horario: string) => void;
 }) {
@@ -173,7 +177,10 @@ export function EscolhaHorario({
           {carregando ? (
             <p className="mt-2 text-sm text-muted">Carregando horários...</p>
           ) : !horarios.some((h) => h.livre) ? (
-            <p className="mt-2 text-sm text-muted">Nenhum horário livre nesta data. Tente outro dia.</p>
+            <>
+              <p className="mt-2 text-sm text-muted">Nenhum horário livre nesta data. Tente outro dia.</p>
+              {horarios.length > 0 && listaEspera}
+            </>
           ) : (
             <>
               <p className="mb-3 text-xs text-muted">Toque no horário de sua preferência</p>
