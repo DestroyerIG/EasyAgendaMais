@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { NAV_ITEMS, type NavItemId } from '@/lib/navigation';
+import { EMBAIXADOR_ITEM, NAV_ITEMS, type NavItemId } from '@/lib/navigation';
 import { cn } from '@/lib/cn';
 import { BrandLogo, Icon } from '@/components/ui';
 import { BusinessCard } from './AccountMenu';
@@ -11,9 +11,11 @@ export interface SidebarProps {
   businessName: string;
   planLabel: string;
   logoUrl?: string | null;
+  embaixador?: boolean;
 }
 
-export function Sidebar({ activeId, businessName, planLabel, logoUrl }: SidebarProps) {
+export function Sidebar({ activeId, businessName, planLabel, logoUrl, embaixador }: SidebarProps) {
+  const itens = embaixador ? [...NAV_ITEMS, EMBAIXADOR_ITEM] : NAV_ITEMS;
   return (
     <aside className="fixed inset-y-0 left-0 z-50 hidden w-[248px] flex-col justify-between border-r border-line bg-surface lg:flex">
       <div className="flex flex-col">
@@ -29,7 +31,7 @@ export function Sidebar({ activeId, businessName, planLabel, logoUrl }: SidebarP
           </div>
         </div>
         <nav aria-label="Navegação principal" className="flex flex-col gap-1 p-3">
-          {NAV_ITEMS.map(({ id, label, href, icon }) => {
+          {itens.map(({ id, label, href, icon }) => {
             const active = id === activeId;
             return (
               <Link

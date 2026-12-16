@@ -73,6 +73,9 @@ describe('navegação', () => {
     ['/configuracoes/horarios', 'ajustes'],
     ['/planos', 'ajustes'],
     ['/dashboard/planos', 'ajustes'],
+    ['/embaixador', 'embaixador'],
+    ['/dashboard/embaixador', 'embaixador'],
+    ['/embaixadores', null],
     ['/pagamento', null],
   ])('%s ativa %s', (path, expected) => {
     expect(getActiveNavItem(path)).toBe(expected);

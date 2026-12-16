@@ -36,14 +36,14 @@ const beneficios = [
   {
     icone: 'campaign',
     titulo: 'Material de divulgação',
-    texto: 'Artes para stories, textos prontos para o WhatsApp e vídeos curtos para você compartilhar.',
+    texto: 'Artes para posts e stories e textos prontos para o WhatsApp, já com o seu link e o seu código.',
   },
 ];
 
 const passos = [
   { titulo: 'Candidatura', texto: 'Preencha o formulário abaixo contando como pretende divulgar.' },
   { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde pelo WhatsApp.' },
-  { titulo: 'Divulgação', texto: 'Aprovado, você recebe por e-mail o seu link e o seu código para começar a indicar.' },
+  { titulo: 'Divulgação', texto: 'Aprovado, você recebe o seu link e o seu código por e-mail. Resultados e material ficam no menu "Embaixador" do seu painel.' },
   { titulo: 'Renovação', texto: `Trouxe ${PAGANTES} pagantes no período? Sua cortesia é renovada.` },
 ];
 

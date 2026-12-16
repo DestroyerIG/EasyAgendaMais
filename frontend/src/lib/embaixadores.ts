@@ -1,5 +1,5 @@
 import api from '@/lib/api';
-import type { DadosCandidatura, MinhaCandidatura } from '@/types/embaixadores';
+import type { DadosCandidatura, MinhaCandidatura, PainelEmbaixador } from '@/types/embaixadores';
 
 // Programa de embaixadores. Espelha backend/src/modules/embaixadores.
 export const embaixadoresApi = {
@@ -8,4 +8,5 @@ export const embaixadoresApi = {
   apelidoDisponivel: async (apelido: string) =>
     (await api.get<{ apelido: string; disponivel: boolean }>(`/embaixadores/apelido/${encodeURIComponent(apelido)}`)).data,
   minha: async () => (await api.get<MinhaCandidatura | null>('/embaixadores/minha')).data,
+  painel: async () => (await api.get<PainelEmbaixador | null>('/embaixadores/painel')).data,
 };

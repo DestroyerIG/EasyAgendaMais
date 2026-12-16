@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Icon, Modal } from '@/components/ui';
+import Link from 'next/link';
+import { Button, Icon, Modal, buttonVariants } from '@/components/ui';
 import { Card } from '@/components/ui/Card';
 import { embaixadoresApi } from '@/lib/embaixadores';
-import type { MinhaCandidatura, StatusEmbaixador } from '@/types/embaixadores';
+import { EMBAIXADOR_ITEM } from '@/lib/navigation';
+import type { MinhaCandidatura, PainelEmbaixador, StatusEmbaixador } from '@/types/embaixadores';
 import { FormularioEmbaixador } from './FormularioEmbaixador';
 
 // Situação que substitui o convite quando já há candidatura (recusada pode tentar de novo).
@@ -13,11 +15,6 @@ const SITUACAO: Partial<Record<StatusEmbaixador, { titulo: string; texto: string
     titulo: 'Candidatura em análise',
     texto: 'Recebemos seu pedido para ser embaixador. A resposta chega pelo WhatsApp informado.',
     icone: 'hourglass_top',
-  },
-  aprovado: {
-    titulo: 'Você é embaixador do EasyAgenda+',
-    texto: 'Obrigado por divulgar! Os próximos passos e o material de divulgação chegam pelo WhatsApp.',
-    icone: 'workspace_premium',
   },
   pausado: {
     titulo: 'Participação de embaixador pausada',
@@ -30,6 +27,44 @@ const SITUACAO: Partial<Record<StatusEmbaixador, { titulo: string; texto: string
     icone: 'block',
   },
 };
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+function resumo({ progresso, cadastros, pagantes }: PainelEmbaixador): string {
+  if (progresso?.meta && !progresso.encerrado) {
+    return `${progresso.pagantes} de ${progresso.meta} pagantes no período da sua cortesia.`;
+  }
+  return `${plural(cadastros, 'cadastro', 'cadastros')} e ${plural(pagantes, 'pagante', 'pagantes')} até agora.`;
+}
+
+/** Card de quem está ativo: uma linha de resultado e o caminho para o painel. */
+function CardAtivo() {
+  const [linha, setLinha] = useState('Seu link, seus resultados e o material de divulgação estão no seu painel.');
+
+  useEffect(() => {
+    let cancelado = false;
+    embaixadoresApi
+      .painel()
+      .then((p) => { if (p && !cancelado) setLinha(resumo(p)); })
+      .catch(() => { /* fica o texto padrão: o card continua útil sem o número */ });
+    return () => { cancelado = true; };
+  }, []);
+
+  return (
+    <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-3">
+        <Icon name="workspace_premium" size={24} className="mt-0.5 shrink-0 text-brand" />
+        <div className="flex flex-col gap-1">
+          <span className="font-bold text-ink">Você é embaixador do EasyAgenda+</span>
+          <span className="text-sm text-muted">{linha}</span>
+        </div>
+      </div>
+      <Link href={EMBAIXADOR_ITEM.href} className={buttonVariants({ variant: 'secondary', className: 'shrink-0' })}>
+        Ver meu painel
+      </Link>
+    </Card>
+  );
+}
 
 export interface CardEmbaixadorProps {
   nome?: string;
@@ -53,6 +88,8 @@ export function CardEmbaixador({ nome, email }: CardEmbaixadorProps) {
   }, []);
 
   if (estado.tipo !== 'pronto') return null;
+
+  if (estado.minha?.status === 'aprovado') return <CardAtivo />;
 
   const situacao = estado.minha ? SITUACAO[estado.minha.status] : undefined;
   if (situacao) {

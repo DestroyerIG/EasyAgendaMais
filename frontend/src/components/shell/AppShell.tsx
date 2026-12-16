@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPlanShellLabel } from '@/lib/plans';
-import { NAV_ITEMS, getActiveNavItem } from '@/lib/navigation';
+import { getActiveNavItem, getNavItem } from '@/lib/navigation';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { BottomNav } from './BottomNav';
@@ -12,6 +12,7 @@ import { MoreSheet } from './MoreSheet';
 import { TrialBanner } from './TrialBanner';
 import { TopBarSearchProvider } from './TopBarSearchContext';
 import { useVocabulario } from '@/hooks/useVocabulario';
+import { useEhEmbaixador } from '@/hooks/useEhEmbaixador';
 import { useEstadoConta } from '@/hooks/useEstadoConta';
 import { AvaliarSistemaModal } from '@/components/depoimentos/AvaliarSistemaModal';
 import { FaixaContingencia } from '@/components/assinatura/FaixaContingencia';
@@ -43,6 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const { estado } = useEstadoConta();
   const tipoEstado = estado?.tipo;
+  const embaixador = useEhEmbaixador();
 
   useEffect(() => {
     if (!tipoEstado || tipoEstado === 'ativa' || ehProfissional || onboardingPendente) return;
@@ -78,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const businessName = user ? user.businessName || 'Seu negócio' : '';
   const planLabel = user ? getPlanShellLabel(user.plan || '') : '';
   const roleLabel = !user ? '' : user.role === 'employee' ? prof.S : (user.role && ROLE_LABEL[user.role]) || 'Administradora';
-  const title = NAV_ITEMS.find((item) => item.id === activeId)?.label ?? 'EasyAgenda+';
+  const title = activeId ? getNavItem(activeId).label : 'EasyAgenda+';
   const handleLogout = () => {
     void logout();
   };
@@ -92,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <TourProvider>
     <div className="app-theme min-h-screen">
       <TopBarSearchProvider>
-        <Sidebar activeId={activeId} businessName={businessName} planLabel={planLabel} logoUrl={user?.logoUrl} />
+        <Sidebar activeId={activeId} businessName={businessName} planLabel={planLabel} logoUrl={user?.logoUrl} embaixador={embaixador} />
         <div className="lg:pl-[248px]">
           <TopBar activeId={activeId} pageTitle={title} businessName={businessName} logoUrl={user?.logoUrl} roleLabel={roleLabel} onLogout={handleLogout} onAvaliar={onAvaliar} />
           <TrialBanner />
@@ -107,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </TopBarSearchProvider>
       {avaliarOpen && <AvaliarSistemaModal isOpen origem="menu" onClose={() => setAvaliarOpen(false)} />}
       <BottomNav activeId={activeId} onOpenMore={() => setMoreOpen(true)} />
-      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} activeId={activeId} onLogout={handleLogout} />
+      <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} activeId={activeId} onLogout={handleLogout} embaixador={embaixador} />
     </div>
     </TourProvider>
   );

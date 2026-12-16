@@ -43,3 +43,25 @@ export interface MinhaCandidatura {
   status: StatusEmbaixador;
   apelido: string;
 }
+
+/** Período de cortesia de hoje. `meta` nula = cortesia sem prazo. */
+export interface ProgressoCortesia {
+  inicio: string;
+  fim: string | null;
+  pagantes: number;
+  meta: number | null;
+  encerrado: boolean;
+  renovadaAte: string | null;
+}
+
+export interface PainelEmbaixador {
+  status: 'aprovado' | 'pausado';
+  /** Código e link vêm nulos com a participação pausada. */
+  apelido: string | null;
+  link: string | null;
+  cadastros: number;
+  pagantes: number;
+  progresso: ProgressoCortesia | null;
+  descontoPercentual: number;
+  pagantesParaRenovar: number;
+}
