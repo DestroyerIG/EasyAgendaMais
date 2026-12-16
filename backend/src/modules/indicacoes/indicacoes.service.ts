@@ -139,10 +139,12 @@ export const indicacoesService = {
     return repo.doNegocio(businessId);
   },
 
-  /** Pix com desconto pago: o dinheiro já entrou, então falhar aqui só vai para o log. */
-  descontoPagoNoPix(businessId: string): Promise<void> {
-    return semDerrubar('marcar o desconto do Pix como usado', { businessId }, async () => {
-      await repo.gastarDesconto(businessId);
+  /** Pix com desconto pago: o dinheiro já entrou, então falhar aqui só vai para o log. True se gastou agora. */
+  async descontoPagoNoPix(businessId: string): Promise<boolean> {
+    let gastou = false;
+    await semDerrubar('marcar o desconto do Pix como usado', { businessId }, async () => {
+      gastou = await repo.gastarDesconto(businessId);
     });
+    return gastou;
   },
 };

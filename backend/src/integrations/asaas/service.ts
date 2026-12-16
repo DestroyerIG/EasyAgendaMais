@@ -1505,7 +1505,14 @@ export const asaasService = {
 
   /** Muda só uma cobrança pendente (desconto da primeira mensalidade, vencimento do teste estendido). */
   async atualizarCobranca(paymentId: string, campos: { value?: number; dueDate?: string }): Promise<void> {
-    await asaasClient.put(`/payments/${paymentId}`, campos);
+    // A documentação do Asaas exige os três campos em toda alteração, mesmo para mudar um só.
+    const atual = await this.getPayment(paymentId);
+    await asaasClient.put(`/payments/${paymentId}`, {
+      billingType: atual.billingType,
+      value: atual.value,
+      dueDate: atual.dueDate,
+      ...campos,
+    });
   },
 
   /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
