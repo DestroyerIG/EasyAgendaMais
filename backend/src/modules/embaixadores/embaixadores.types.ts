@@ -77,3 +77,15 @@ export interface MinhaCandidatura {
   status: StatusEmbaixador;
   apelido: string;
 }
+
+export interface PainelEmbaixador {
+  status: 'aprovado' | 'pausado';
+  /** Código e link ficam nulos enquanto a participação estiver pausada. */
+  apelido: string | null;
+  link: string | null;
+  cadastros: number;
+  pagantes: number;
+  progresso: Progresso | null;
+  descontoPercentual: number;
+  pagantesParaRenovar: number;
+}

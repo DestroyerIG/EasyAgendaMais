@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer/index.js';
 import { AppError } from '../utils/errors.js';
 import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from '../modules/embaixadores/embaixadores.constantes.js';
+import { ONDE_ACOMPANHAR } from '../modules/embaixadores/embaixadores.rules.js';
 import logger from '../utils/logger.js';
 import { maskEmail } from '../utils/mask.js';
 
@@ -307,6 +308,7 @@ export const emailService = {
       `Quem preferir pode digitar o código "${codigo}" no campo "Código de indicação" do cadastro.`,
       `Quem entra por você ganha ${DESCONTO_INDICACAO_PERCENTUAL}% de desconto na primeira mensalidade dos planos Solo e Equipe.`,
       `Seu plano de cortesia é renovado a cada período em que ${PAGANTES_PARA_RENOVAR} indicados pagarem a primeira mensalidade. Indicar o próprio negócio não conta.`,
+      ONDE_ACOMPANHAR,
     ];
     const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">

@@ -23,3 +23,9 @@ export const minha: H = async (req, res, next) => {
     sendSuccess(res, businessId ? await service.minha(businessId, req.user.email ?? '') : null);
   } catch (e) { next(e); }
 };
+export const painel: H = async (req, res, next) => {
+  try {
+    const businessId = req.user.businessId;
+    sendSuccess(res, businessId ? await service.painel(businessId, req.user.email ?? '') : null);
+  } catch (e) { next(e); }
+};

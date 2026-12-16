@@ -5,6 +5,7 @@ const serviceMock = vi.hoisted(() => ({
   candidatar: vi.fn(),
   apelidoDisponivel: vi.fn(),
   minha: vi.fn(),
+  painel: vi.fn(),
   listar: vi.fn(),
   decidir: vi.fn(),
 }));
@@ -93,6 +94,21 @@ describe('rotas da dona', () => {
     usuario.atual = { userId: 'u2', businessId: 'biz-1', role: 'professional' };
     const r = await request.get('/api/v1/embaixadores/minha');
     expect(r.status).toBe(403);
+  });
+
+  it('painel usa só a sessão', async () => {
+    usuario.atual = { userId: 'u1', businessId: 'biz-1', role: 'tenant_admin', email: 'bia@ex.com' } as never;
+    serviceMock.painel.mockResolvedValue({ status: 'aprovado' });
+    const r = await request.get('/api/v1/embaixadores/painel?businessId=biz-2');
+    expect(r.status).toBe(200);
+    expect(r.body.data).toEqual({ status: 'aprovado' });
+    expect(serviceMock.painel).toHaveBeenCalledWith('biz-1', 'bia@ex.com');
+  });
+
+  it.each(['professional', 'employee'])('%s não acessa o painel', async (role) => {
+    usuario.atual = { userId: 'u2', businessId: 'biz-1', role };
+    expect((await request.get('/api/v1/embaixadores/painel')).status).toBe(403);
+    expect(serviceMock.painel).not.toHaveBeenCalled();
   });
 });
 

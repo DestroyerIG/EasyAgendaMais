@@ -6,7 +6,7 @@ import { requireRole } from '../../middleware/rbac.js';
 import { validate } from '../../middleware/validate.js';
 import { ipDoCliente } from '../authProprio/limites.js';
 import { ApelidoParamsSchema, CandidaturaSchema } from './embaixadores.types.js';
-import { apelido, candidatar, candidatarComoDono, indicacao, minha } from './embaixadores.controller.js';
+import { apelido, candidatar, candidatarComoDono, indicacao, minha, painel } from './embaixadores.controller.js';
 
 // Programa de embaixadores: candidatura pública (landing) e pelo painel da dona.
 const router = express.Router();
@@ -31,6 +31,7 @@ router.get('/apelido/:apelido', apelidoLimiter, validate({ params: ApelidoParams
 router.get('/indicacao/:apelido', indicacaoLimiter, validate({ params: ApelidoParamsSchema }), indicacao);
 
 router.get('/minha', ...dona, minha);
+router.get('/painel', ...dona, painel);
 router.post('/minha-candidatura', ...dona, envioLimiter, validate({ body: CandidaturaSchema }), candidatarComoDono);
 
 export default router;
