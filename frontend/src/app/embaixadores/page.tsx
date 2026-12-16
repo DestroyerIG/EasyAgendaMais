@@ -42,7 +42,7 @@ const beneficios = [
 
 const passos = [
   { titulo: 'Candidatura', texto: 'Preencha o formulário abaixo contando como pretende divulgar.' },
-  { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde pelo WhatsApp.' },
+  { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde por e-mail.' },
   { titulo: 'Divulgação', texto: 'Aprovado, você recebe o seu link e o seu código por e-mail. Resultados e material ficam no menu "Embaixador" do seu painel.' },
   { titulo: 'Renovação', texto: `Trouxe ${PAGANTES} pagantes no período? Sua cortesia é renovada.` },
 ];
@@ -161,7 +161,7 @@ export default function EmbaixadoresPage() {
             <SectionHeading
               eyebrow="Candidatura"
               title="Faça sua candidatura"
-              subtitle="Leva uns 2 minutos. Você recebe a resposta pelo WhatsApp."
+              subtitle="Leva uns 2 minutos. Você recebe a resposta por e-mail."
             />
             <div className="mt-8 rounded-2xl border border-line bg-surface p-6 sm:p-8">
               <FormularioEmbaixador modo="publico" />

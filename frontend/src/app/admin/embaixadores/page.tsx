@@ -114,7 +114,7 @@ function CardEmbaixadorAdmin({ item: e, ocupado, onAcao }: CardProps) {
             maxLength={MOTIVO_MAX}
             rows={2}
           />
-          <p className="text-xs text-muted">Vai no aviso pelo WhatsApp. Mínimo de {MOTIVO_MIN} caracteres.</p>
+          <p className="text-xs text-muted">A pessoa recebe este motivo por e-mail. Mínimo de {MOTIVO_MIN} caracteres.</p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -208,7 +208,11 @@ export default function AdminEmbaixadoresPage() {
     try {
       const { emailEnviado } = await adminApi.decidirEmbaixador(id, acao, motivo);
       if (emailEnviado === false) {
-        setAviso('Embaixador aprovado, mas o e-mail não saiu. Avise pelo WhatsApp na aba Aprovados: a mensagem já leva o link.');
+        setAviso(
+          acao === 'recusar'
+            ? 'Candidatura recusada, mas o e-mail não saiu. Avise pelo WhatsApp na aba Recusados: a mensagem já leva o motivo.'
+            : 'Embaixador aprovado, mas o e-mail não saiu. Avise pelo WhatsApp na aba Aprovados: a mensagem já leva o link.',
+        );
       }
       return true;
     } catch (e) {

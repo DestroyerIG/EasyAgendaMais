@@ -126,7 +126,7 @@ export function FormularioEmbaixador({ modo, valoresIniciais, onEnviado }: Formu
         <Icon name="check_circle" size={40} className="text-success" />
         <h3 className="text-lg font-bold text-ink">Recebemos sua candidatura!</h3>
         <p className="max-w-md text-sm text-muted">
-          Nossa equipe vai analisar e você recebe a resposta pelo WhatsApp informado, junto com os próximos passos.
+          Nossa equipe vai analisar e você recebe a resposta no e-mail informado. Se não encontrar, olhe também o spam.
         </p>
       </div>
     );

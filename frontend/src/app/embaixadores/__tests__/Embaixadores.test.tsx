@@ -27,6 +27,12 @@ describe('página /embaixadores', () => {
     expect(container.textContent).toContain('Indicar o próprio negócio');
   });
 
+  it('promete a resposta por e-mail, que é o aviso que sai sozinho', () => {
+    const { container } = render(<EmbaixadoresPage />);
+    expect(container.textContent).toContain('Você recebe a resposta por e-mail');
+    expect(container.textContent).not.toMatch(/respo(sta|nde) pelo WhatsApp/);
+  });
+
   it('fica no tema claro e tem metadados', () => {
     const { container } = render(<EmbaixadoresPage />);
     expect(container.querySelector('.dark')).toBeNull();

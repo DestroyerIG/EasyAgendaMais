@@ -161,6 +161,15 @@ describe('/admin/embaixadores', () => {
     expect(await screen.findByText(/o e-mail não saiu/)).toBeInTheDocument();
   });
 
+  it('avisa quando o e-mail da recusa não saiu', async () => {
+    adminApi.decidirEmbaixador.mockResolvedValue({ emailEnviado: false });
+    render(<EmbaixadoresPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Recusar' }));
+    fireEvent.change(screen.getByLabelText('Motivo da recusa'), { target: { value: 'Perfil fora do setor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar recusa' }));
+    expect(await screen.findByText(/Candidatura recusada, mas o e-mail não saiu/)).toBeInTheDocument();
+  });
+
   it('pausado pode ser reativado', async () => {
     adminApi.listarEmbaixadores.mockResolvedValue([item({ status: 'pausado' })]);
     render(<EmbaixadoresPage />);

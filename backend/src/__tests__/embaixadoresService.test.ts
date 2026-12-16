@@ -3,7 +3,7 @@ import { vi, describe, it, beforeEach, expect } from 'vitest';
 const prismaMock = vi.hoisted(() => ({ $queryRaw: vi.fn(), $executeRaw: vi.fn() }));
 const auditMock = vi.hoisted(() => ({ logAdminAction: vi.fn() }));
 vi.mock('../config/prisma.js', () => ({ prisma: prismaMock }));
-const emailMock = vi.hoisted(() => ({ sendAprovacaoEmbaixador: vi.fn(), getFrontendBaseUrl: () => 'https://site.test' }));
+const emailMock = vi.hoisted(() => ({ sendAprovacaoEmbaixador: vi.fn(), sendRecusaEmbaixador: vi.fn(), getFrontendBaseUrl: () => 'https://site.test' }));
 const relatorioMock = vi.hoisted(() => ({ relatorio: vi.fn() }));
 vi.mock('../services/emailService.js', () => ({ emailService: emailMock }));
 vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: relatorioMock }));
@@ -36,6 +36,7 @@ beforeEach(() => {
   executadas.length = 0;
   respostas = [];
   emailMock.sendAprovacaoEmbaixador.mockResolvedValue({ delivered: true, mode: 'smtp' });
+  emailMock.sendRecusaEmbaixador.mockResolvedValue({ delivered: true, mode: 'smtp' });
   relatorioMock.relatorio.mockResolvedValue(new Map());
   prismaMock.$queryRaw.mockImplementation(async (s: TemplateStringsArray) => {
     const texto = sql(s);
@@ -212,6 +213,20 @@ describe('decidir', () => {
     expect(await embaixadoresService.decidir(ID, 'aprovar', admin)).toEqual({ emailEnviado: false });
   });
 
+  it('recusar envia o e-mail com o motivo, sem ligar negócio', async () => {
+    respostas.push(['FROM embaixadores WHERE id', [pendente]]);
+    expect(await embaixadoresService.decidir(ID, 'recusar', admin, ' Perfil fora do setor ')).toEqual({ emailEnviado: true });
+    expect(emailMock.sendRecusaEmbaixador).toHaveBeenCalledWith({ to: 'ana@x.com', nome: 'Ana Souza', motivo: 'Perfil fora do setor' });
+    expect(emailMock.sendAprovacaoEmbaixador).not.toHaveBeenCalled();
+    expect(executadas.some((e) => e.sql.includes('FROM businesses b'))).toBe(false);
+  });
+
+  it('falha no e-mail mantém a recusa e avisa o admin', async () => {
+    respostas.push(['FROM embaixadores WHERE id', [pendente]]);
+    emailMock.sendRecusaEmbaixador.mockRejectedValue(new Error('smtp fora'));
+    expect(await embaixadoresService.decidir(ID, 'recusar', admin, 'Perfil fora do setor')).toEqual({ emailEnviado: false });
+  });
+
   it('outras ações não enviam e-mail', async () => {
     respostas.push(['FROM embaixadores WHERE id', [{ ...pendente, status: 'aprovado' }]]);
     expect(await embaixadoresService.decidir(ID, 'pausar', admin)).toEqual({ emailEnviado: null });
@@ -222,6 +237,21 @@ describe('decidir', () => {
     respostas.push(['FROM embaixadores WHERE id', [{ status: 'pendente', business_id: null }]]);
     prismaMock.$executeRaw.mockResolvedValueOnce(0);
     await expect(embaixadoresService.decidir(ID, 'aprovar', admin)).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('aviso da tela Hoje', () => {
+  it('diz qual situação já foi fechada', async () => {
+    expect(await embaixadoresService.aviso('biz-1')).toEqual({ fechado: null });
+    respostas.push(['avisoEmbaixadorFechado', [{ fechado: 'convite' }]]);
+    expect(await embaixadoresService.aviso('biz-1')).toEqual({ fechado: 'convite' });
+  });
+
+  it('fechar mescla no metadata do negócio, sem apagar o resto', async () => {
+    await embaixadoresService.fecharAviso('biz-1', 'aprovado');
+    const upd = executadas.find((e) => e.sql.includes('UPDATE businesses'));
+    expect(upd?.sql).toContain("COALESCE(metadata, '{}'::jsonb) ||");
+    expect(upd?.valores).toEqual(['aprovado', 'biz-1']);
   });
 });
 
