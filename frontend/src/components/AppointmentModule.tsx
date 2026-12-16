@@ -266,10 +266,11 @@ export function AppointmentModule() {
     return () => { ativo = false; };
   }, [selectedDate, viewMode]);
 
-  const loadAppointments = useCallback(async () => {
+  /** `naTela`: recarga depois de salvar, sem trocar a grade pelo esqueleto (ela se abre no lugar). */
+  const loadAppointments = useCallback(async ({ naTela = false } = {}) => {
     if (!selectedDate) return;
     try {
-      setLoading(true);
+      if (!naTela) setLoading(true);
       const params: Record<string, string> = { date: selectedDate, view: viewMode };
       const response = await api.get('/appointments', { params });
       setAppointments(response.data);
@@ -396,7 +397,7 @@ export function AppointmentModule() {
       // Relança para o modal continuar aberto (ele só fecha quando salvar dá certo).
       throw error;
     }
-    loadAppointments();
+    loadAppointments({ naTela: true });
     return criado;
   };
 
@@ -447,7 +448,7 @@ export function AppointmentModule() {
       setActionLoading(agendamento.id);
       await api.put(`/appointments/${agendamento.id}/status`, { status: STATUS_DA_ACAO[acao] });
       showToast(MENSAGEM_DA_ACAO[acao], acao === 'cancelar' ? 'info' : 'success');
-      loadAppointments();
+      loadAppointments({ naTela: true });
     } catch (error: unknown) {
       showToast(getApiErrorMessage(error, 'Erro ao atualizar status'), 'error');
     } finally {
@@ -462,7 +463,7 @@ export function AppointmentModule() {
       setActionLoading(id);
       await api.put(`/appointments/${id}/status`, { status: 'confirmado' });
       showToast('Pagamento confirmado!', 'success');
-      loadAppointments();
+      loadAppointments({ naTela: true });
     } catch (error: unknown) {
       showToast(getApiErrorMessage(error, 'Erro ao atualizar status'), 'error');
     } finally {
@@ -896,7 +897,7 @@ export function AppointmentModule() {
         onAgendarAoAbrirConsumido={() => router.replace('/agendamentos', { scroll: false })}
       />
 
-      <ComandaModal appointmentId={comandaDe} onClose={() => setComandaDe(null)} onAtualizada={loadAppointments} />
+      <ComandaModal appointmentId={comandaDe} onClose={() => setComandaDe(null)} onAtualizada={() => loadAppointments({ naTela: true })} />
     </div>
   );
 }

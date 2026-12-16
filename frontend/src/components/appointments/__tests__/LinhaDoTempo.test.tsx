@@ -1,13 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ALTURA_HORA,
+  ALTURA_HORA_VAZIA,
   ALTURA_MINIMA_BLOCO_PX,
   LinhaDoTempo,
   agruparPorProfissional,
-  calcularAlturaHora,
   calcularFaixaHoras,
+  calcularRegua,
   calcularVagasLivres,
   duracaoReal,
   faixaHorariaTexto,
@@ -15,6 +16,7 @@ import {
   formatarHorarioFuncionamento,
   formatarMinutos,
   fusoTexto,
+  organizarLadoALado,
   paraHoraTexto,
   paraMinutos,
   posicaoDoBloco,
@@ -72,45 +74,76 @@ describe('conversões de horário', () => {
   });
 });
 
-describe('posicaoDoBloco', () => {
-  it(`calcula top e altura a partir do horário e da duração, com ${ALTURA_HORA}px por hora`, () => {
-    // 08:30 com 90 min numa faixa que começa às 08:00.
-    expect(posicaoDoBloco(510, 90, 480)).toEqual({ top: ALTURA_HORA / 2, altura: ALTURA_HORA * 1.5 });
-    // 10:00 com 60 min: uma hora abaixo do início, um bloco de uma hora.
-    expect(posicaoDoBloco(600, 60, 480)).toEqual({ top: 2 * ALTURA_HORA, altura: ALTURA_HORA });
+describe('calcularRegua', () => {
+  const faixa = calcularFaixaHoras([], 60); // 08:00–20:00
+  const regua = (agendamentos: Appointment[], agora?: number) => calcularRegua(agendamentos, faixa, 60, agora);
+  const alturas = (agendamentos: Appointment[], agora?: number) => regua(agendamentos, agora).horas.map((h) => h.altura);
+
+  it('hora vazia fica recolhida; só a hora com agendamento se abre', () => {
+    const h = alturas([agendamento({ id: '1', time: '10:05:00', service_duration_minutes: 25 })]);
+    expect(h[2]).toBe(ALTURA_HORA);
+    expect(h.filter((_, i) => i !== 2).every((a) => a === ALTURA_HORA_VAZIA)).toBe(true);
   });
 
-  it('não depende de posição fixa: mover o início da faixa move o bloco', () => {
-    expect(posicaoDoBloco(600, 60, 420).top).toBe(3 * ALTURA_HORA);
+  it('atendimento que passa de uma hora para a outra abre as duas; terminar na hora cheia não abre a seguinte', () => {
+    expect(alturas([agendamento({ id: '1', time: '10:45:00', service_duration_minutes: 30 })]).slice(2, 5))
+      .toEqual([ALTURA_HORA, ALTURA_HORA, ALTURA_HORA_VAZIA]);
+    expect(alturas([agendamento({ id: '1', time: '10:30:00', service_duration_minutes: 30 })]).slice(2, 4))
+      .toEqual([ALTURA_HORA, ALTURA_HORA_VAZIA]);
+  });
+
+  it('a hora de agora fica aberta mesmo vazia', () => {
+    expect(alturas([], 14 * 60 + 45)[6]).toBe(ALTURA_HORA);
+  });
+
+  it('serviço muito curto abre mais só a hora dele, e o bloco nunca fica menor que o texto', () => {
+    const a = agendamento({ id: '1', time: '10:00:00', service_duration_minutes: 10 });
+    const r = regua([a, agendamento({ id: '2', time: '12:00:00', service_duration_minutes: 60 })]);
+    expect(posicaoDoBloco(600, 10, r).altura).toBeGreaterThanOrEqual(ALTURA_MINIMA_BLOCO_PX);
+    expect(r.horas[4].altura).toBe(ALTURA_HORA);
+  });
+
+  it('horários que não se cruzam nunca se sobrepõem na tela, com qualquer mistura de durações', () => {
+    const duracoes = [10, 15, 20, 25, 30, 35, 45, 60, 90];
+    for (let salto = 0; salto < 40; salto += 5) {
+      const dia: Appointment[] = [];
+      let t = 480;
+      for (let i = 0; t + duracoes[i % 9] <= 1200; i += 1) {
+        dia.push(agendamento({ id: String(i), time: `${paraHoraTexto(t)}:00`, service_duration_minutes: duracoes[i % 9] }));
+        t += duracoes[i % 9] + (i % 2 ? salto : 0);
+      }
+      const r = regua(dia);
+      const blocos = dia.map((a) => posicaoDoBloco(paraMinutos(a.time), a.service_duration_minutes!, r));
+      blocos.forEach((b, i) => {
+        expect(b.altura).toBeGreaterThanOrEqual(ALTURA_MINIMA_BLOCO_PX - 0.001);
+        if (i > 0) expect(b.top).toBeGreaterThanOrEqual(blocos[i - 1].top + blocos[i - 1].altura - 0.001);
+      });
+    }
   });
 });
 
-describe('calcularAlturaHora', () => {
-  it('sem agendamento nenhum, cai na altura compacta do arquivo', () => {
-    expect(calcularAlturaHora([], 60)).toBe(ALTURA_HORA);
+describe('organizarLadoALado', () => {
+  const lugar = (...lista: Array<[string, string, number, Appointment['status']?]>) => {
+    const m = organizarLadoALado(
+      lista.map(([id, time, d, status = 'confirmado']) => agendamento({ id, time, service_duration_minutes: d, status })), 60);
+    return Object.fromEntries(m);
+  };
+
+  it('quem não cruza ninguém ocupa a coluna inteira', () => {
+    expect(lugar(['a', '09:00:00', 30], ['b', '09:30:00', 30])).toEqual({ a: { indice: 0, total: 1 }, b: { indice: 0, total: 1 } });
   });
 
-  it('estica o suficiente para o atendimento mais curto do dia não cortar texto, mesmo que seja o único', () => {
-    // 60min a 80px/h dá 80px — menos que o mínimo do bloco cheio (achado do usuário).
-    const altura = calcularAlturaHora([agendamento({ id: '1', time: '09:00:00', service_duration_minutes: 60 })], 60);
-    expect(altura).toBe(Math.ceil((ALTURA_MINIMA_BLOCO_PX * 60) / 60));
-    expect((altura / 60) * 60).toBeGreaterThanOrEqual(ALTURA_MINIMA_BLOCO_PX);
+  it('os que se cruzam dividem a coluna', () => {
+    expect(lugar(['a', '09:00:00', 35], ['b', '09:15:00', 30])).toEqual({ a: { indice: 0, total: 2 }, b: { indice: 1, total: 2 } });
   });
 
-  it('usa o MENOR atendimento do dia, não o maior nem a média — um só atendimento curto entre vários longos já obriga a régua a esticar', () => {
-    const altura = calcularAlturaHora(
-      [
-        agendamento({ id: '1', time: '09:00:00', service_duration_minutes: 120 }),
-        agendamento({ id: '2', time: '11:00:00', service_duration_minutes: 30 }),
-      ],
-      60,
-    );
-    expect(altura).toBe(Math.ceil((ALTURA_MINIMA_BLOCO_PX * 60) / 30));
+  it('o cancelado vai para a direita de quem foi marcado no lugar dele', () => {
+    expect(lugar(['x', '09:00:00', 30, 'cancelado'], ['novo', '09:00:00', 30]))
+      .toEqual({ novo: { indice: 0, total: 2 }, x: { indice: 1, total: 2 } });
   });
 
-  it('dia só com atendimentos de 90min+ fica na altura compacta do arquivo (não precisa esticar)', () => {
-    const altura = calcularAlturaHora([agendamento({ id: '1', time: '09:00:00', service_duration_minutes: 90 })], 60);
-    expect(altura).toBe(ALTURA_HORA);
+  it('cancelado sozinho deixa a esquerda livre para agendar', () => {
+    expect(lugar(['x', '09:00:00', 30, 'cancelado'])).toEqual({ x: { indice: 1, total: 2 } });
   });
 });
 
@@ -285,7 +318,8 @@ describe('LinhaDoTempo', () => {
     );
 
     const bloco = screen.getByText('Mariana Souza').closest('div[style]') as HTMLElement;
-    expect(bloco.style.top).toBe(`${2 * ALTURA_HORA}px`);
+    // 08h e 09h vazias ficam recolhidas.
+    expect(bloco.style.top).toBe(`${2 * ALTURA_HORA_VAZIA}px`);
     expect(bloco.style.height).toBe(`${ALTURA_HORA * 1.5}px`);
   });
 
@@ -298,57 +332,49 @@ describe('LinhaDoTempo', () => {
     expect(screen.getByText('Confirmado')).toHaveClass('px-2');
   });
 
-  it('a régua do dia se ajusta ao atendimento real mais curto (calcularAlturaHora), não a uma escala fixa igual para o dia inteiro — um atendimento de 60min sozinho já obriga a régua a esticar além do valor compacto do arquivo (achado do usuário: em 80px/h fixo o bloco cheio cortava nome, preço e selo; numa escala fixa grande o bastante para qualquer atendimento curto, um dia comum ficava com buracos enormes)', () => {
-    render(
-      <LinhaDoTempo
-        {...props}
-        agendamentos={[agendamento({ id: '1', time: '08:00:00', service_duration_minutes: 60 })]}
-      />,
-    );
+  it('dois atendimentos seguidos encostam sem se sobrepor', () => {
+    render(<LinhaDoTempo {...props} agendamentos={[
+      agendamento({ id: '1', time: '08:00:00', client_name: 'Ana Paula', service_duration_minutes: 30 }),
+      agendamento({ id: '2', time: '08:30:00', client_name: 'Bianca Reis', service_duration_minutes: 30 }),
+    ]} />);
 
-    const bloco = screen.getByText('Mariana Souza').closest('div[style]') as HTMLElement;
-    const alturaEsperada = calcularAlturaHora(
-      [agendamento({ id: '1', time: '08:00:00', service_duration_minutes: 60 })],
-      60,
-    );
-    expect(bloco.style.height).toBe(`${alturaEsperada}px`);
-    expect(alturaEsperada).toBeGreaterThan(ALTURA_HORA);
+    const ana = screen.getByText('Ana Paula').closest('div[style]') as HTMLElement;
+    const bianca = screen.getByText('Bianca Reis').closest('div[style]') as HTMLElement;
+    expect([ana.style.top, ana.style.height, bianca.style.top]).toEqual(['0px', '40px', '40px']);
   });
 
-  it('dois atendimentos de 30min voltados a voltados não se sobrepõem e mostram o conteúdo inteiro — a correção certa era ajustar o espaçamento da linha do tempo ao dia, não uma altura mínima dissociada do horário nem uma escala fixa grande demais (achado do usuário)', () => {
-    const agendamentosDoDia = [
-      agendamento({
-        id: '1',
-        time: '08:00:00',
-        client_name: 'Ana Paula',
-        service_name: 'Corte masculino',
-        professional_id: 'p1',
-        service_duration_minutes: 30,
-      }),
-      agendamento({
-        id: '2',
-        time: '08:30:00',
-        client_name: 'Bianca Reis',
-        professional_id: 'p1',
-        service_duration_minutes: 30,
-      }),
-    ];
-    render(<LinhaDoTempo {...props} agendamentos={agendamentosDoDia} />);
+  it('a abertura das horas anima sempre, mesmo com as animações desligadas no sistema', () => {
+    render(<LinhaDoTempo {...props} agendamentos={[agendamento({ id: '1', time: '09:00:00' })]} />);
+    const bloco = screen.getByText('Mariana Souza').closest('div[style]') as HTMLElement;
+    const grade = bloco.closest('[data-coluna]')!.parentElement as HTMLElement;
+    // O "!" vence a regra geral de globals.css, que zera a duração com prefers-reduced-motion.
+    [bloco, grade].forEach((e) => {
+      expect(e).toHaveClass('!duration-300');
+      expect(e.className).not.toContain('motion-safe');
+    });
+  });
 
-    const blocoAna = screen.getByText('Ana Paula').closest('div[style]') as HTMLElement;
-    const blocoBianca = screen.getByText('Bianca Reis').closest('div[style]') as HTMLElement;
-    const alturaHora = calcularAlturaHora(agendamentosDoDia, 60);
-    const alturaBloco30min = (30 / 60) * alturaHora;
+  it('filtro de status não fecha a hora de um atendimento escondido', () => {
+    const escondido = agendamento({ id: '1', time: '09:00:00', status: 'concluido', client_name: 'Oculta' });
+    const visivel = agendamento({ id: '2', time: '10:00:00' });
+    render(<LinhaDoTempo {...props} agendamentos={[visivel]} agendamentosDoDia={[escondido, visivel]} />);
+    expect((screen.getByText('Mariana Souza').closest('div[style]') as HTMLElement).style.top)
+      .toBe(`${ALTURA_HORA_VAZIA + ALTURA_HORA}px`);
+  });
 
-    // Com a grade ajustada ao dia, 30min já rendem espaço de verdade — o
-    // bloco de Ana termina exatamente onde o de Bianca começa, sem se tocarem, e o
-    // conteúdo cheio (nome, serviço, preço, selo) cabe sem cortar nada.
-    expect(blocoAna.style.top).toBe('0px');
-    expect(blocoAna.style.height).toBe(`${alturaBloco30min}px`);
-    expect(blocoBianca.style.top).toBe(`${alturaBloco30min}px`);
-    expect(alturaBloco30min).toBeGreaterThanOrEqual(ALTURA_MINIMA_BLOCO_PX);
-    expect(screen.getByText('Ana Paula')).toBeInTheDocument();
-    expect(screen.getByText('Corte masculino')).toBeInTheDocument();
+  it('com três profissionais o status sai do texto visível, mas continua para leitor de tela', () => {
+    render(<LinhaDoTempo {...props} agendamentos={['p1', 'p2', 'p3'].map((p) =>
+      agendamento({ id: p, time: '09:00:00', professional_id: p, professional_name: p, service_duration_minutes: 30 }))} />);
+    screen.getAllByText('Confirmado').forEach((e) => expect(e).toHaveClass('sr-only'));
+  });
+
+  it('clicar mais abaixo num intervalo longo leva a hora daquela altura', () => {
+    const onNovoAgendamento = vi.fn();
+    render(<LinhaDoTempo {...props} onNovoAgendamento={onNovoAgendamento} agendamentos={[agendamento({ id: '1', time: '08:00:00' })]} />);
+    const vaga = screen.getByRole('button', { name: 'Novo agendamento: 09:00, 11h livre' });
+    // No jsdom o bloco começa em 0: duas horas recolhidas abaixo do início da vaga é 11:00.
+    fireEvent.click(vaga, { detail: 1, clientY: ALTURA_HORA_VAZIA * 2 + 5 });
+    expect(onNovoAgendamento).toHaveBeenCalledWith({ professionalId: 'p1', date: '2026-09-17', time: '11:00' });
   });
 
   it('usa sempre o layout cheio do arquivo de referência (horário, ícone, cliente, serviço, preço, selo), mesmo em atendimento curto — decisão explícita do usuário de não ter uma versão resumida', () => {
@@ -419,7 +445,7 @@ describe('LinhaDoTempo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Novo agendamento: 09:00, 11h livre' }));
     // O clique leva a profissional da coluna, a data do dia e o horário da vaga.
     expect(onNovoAgendamento).toHaveBeenCalledWith({ professionalId: 'p1', date: '2026-09-17', time: '09:00' });
-    expect(screen.getByText('Clique para agendar')).toBeInTheDocument();
+    expect(screen.getByText(/Clique para agendar/)).toBeInTheDocument();
   });
 
   it('o tom da coluna sai da ordem do período inteiro, não do índice desta grade', () => {
