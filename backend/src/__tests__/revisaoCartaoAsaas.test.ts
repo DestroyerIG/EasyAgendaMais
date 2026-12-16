@@ -244,6 +244,7 @@ describe('cancelou o cartão e assinou de novo', () => {
   });
 
   it('estorno da assinatura nova continua marcando o cancelamento', async () => {
+    usar(cartaoAtivo({ provider_subscription_id: 'sub_2', provider_payment_id: 'pay_n' }));
     await webhook('PAYMENT_REFUNDED', cobranca({ id: 'pay_n', subscription: 'sub_2', status: 'REFUNDED' }));
     expect(ultimoEstado()).toMatchObject({ subscriptionStatus: 'canceled', cancelAtPeriodEnd: true });
   });

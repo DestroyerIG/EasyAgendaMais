@@ -580,6 +580,35 @@ const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: 
 };
 
 /**
+ * Estorno ou contestação de um pagamento que não sustenta mais a conta: só o registro dele. No fluxo comum,
+ * a assinatura que está valendo seria removida no Asaas e a conta, em dia, cancelada. É antigo quando não é
+ * a cobrança em vigor e:
+ * - é de outra assinatura de cartão (na reativada com o cartão salvo, a cobrança em vigor ainda é a da antiga);
+ * - ou é da outra forma de pagamento, com a conta paga na atual.
+ */
+const tratarEstornoAntigo = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<boolean> => {
+  const estorno = /^(REFUND|CHARGEBACK)/.test(String(payload.externalStatus ?? '').toUpperCase());
+  if (!estorno || ehReferenciaUpgrade(payload.externalReference)) return false;
+  if (!payload.paymentId || payload.paymentId === business.provider_payment_id) return false;
+  const mesmaForma = payload.formaPagamento === business.payment_method;
+  const antigo = mesmaForma
+    ? payload.formaPagamento === 'card' && !!business.provider_subscription_id && ehAssinaturaNova(business, payload)
+    : normalizeInternalSubscriptionStatus(business.subscription_status) === 'active';
+  if (!antigo) return false;
+  await saveAsaasPaymentSnapshot({
+    businessId: business.id,
+    payment: payload.payment as unknown as AsaasPayment,
+    subscriptionId: payload.subscriptionId,
+    internalStatus: payload.internalStatus,
+    pixData: null,
+    paymentMethod: payload.formaPagamento,
+    client: null,
+  });
+  logger.info({ businessId: business.id, paymentId: payload.paymentId }, 'Estorno de pagamento antigo: a conta não muda');
+  return true;
+};
+
+/**
  * Cobrança de cartão do Asaas, antes do fluxo genérico. O Asaas manda vários eventos por cobrança
  * (gerada antes do vencimento, confirmada, recebida semanas depois, apagada junto com a assinatura),
  * e só alguns mudam a conta:
@@ -1522,6 +1551,14 @@ export const billingService = {
         resolvedPlan as PlanName
       );
     } else if (
+      internalStatus === 'canceled' &&
+      (await tratarEstornoAntigo(
+        business,
+        asaasMapper.normalizeAsaasWebhookPayload({ event: 'pix.status.refresh', payment } as never) as NormalizedWebhookPayload
+      ))
+    ) {
+      // Estorno do que já foi substituído: o status não muda.
+    } else if (
       payment?.billingType === 'CREDIT_CARD' &&
       (await tratarCobrancaCartao(
         business,
@@ -1654,6 +1691,8 @@ export const billingService = {
             business.id,
             resolvedPlan as PlanName
           );
+        } else if (await tratarEstornoAntigo(business, normalizedPayload)) {
+          // Estorno do que já foi substituído: só o registro dele, a conta não muda.
         } else if (
           normalizedPayload.formaPagamento === 'card' &&
           (await tratarCobrancaCartao(business, normalizedPayload))
