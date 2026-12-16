@@ -12,7 +12,7 @@ vi.mock('../services/scheduleSettingsService.js', () => ({
 }));
 const google = vi.hoisted(() => ({ bloqueiosDoDia: vi.fn(), sincronizarSaida: vi.fn() }));
 vi.mock('../modules/googleAgenda/googleAgenda.service.js', () => ({ googleAgendaService: google }));
-const apptRepo = vi.hoisted(() => ({ getServiceDetails: vi.fn(), getBookedSlots: vi.fn(), getProfessionalBreak: vi.fn() }));
+const apptRepo = vi.hoisted(() => ({ getServiceDetails: vi.fn(), getBookedRanges: vi.fn(), getProfessionalBreak: vi.fn() }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({ appointmentsPrismaRepository: apptRepo }));
 const pubRepo = vi.hoisted(() => ({
   findBusinessBySlug: vi.fn(), findServiceForBusiness: vi.fn(), findProfessionalForBusiness: vi.fn(),
@@ -28,7 +28,7 @@ const GOOGLE = [{ start: '15:00', end: '16:00' }];
 describe('disponibilidade com o Google Agenda', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apptRepo.getBookedSlots.mockResolvedValue([]);
+    apptRepo.getBookedRanges.mockResolvedValue([]);
     apptRepo.getProfessionalBreak.mockResolvedValue(PAUSA);
     apptRepo.getServiceDetails.mockResolvedValue({ durationMinutes: 45 });
     google.bloqueiosDoDia.mockResolvedValue(GOOGLE);

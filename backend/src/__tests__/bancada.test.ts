@@ -27,6 +27,9 @@ vi.mock('../services/clientService.js', () => ({ clientService: clientes }));
 vi.mock('../modules/appointments/appointments.service.js', () => ({ appointmentsService: appts }));
 const apptRepo = vi.hoisted(() => ({ hasConflict: vi.fn() }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({ appointmentsPrismaRepository: apptRepo }));
+vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
+  publicBookingRepository: { withProfessionalDayLock: async (_p: string, _d: string, fn: (tx: unknown) => unknown) => fn('tx') },
+}));
 const notif = vi.hoisted(() => ({ notify: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../modules/notifications/notifications.service.js', () => ({ notificationsService: notif }));
 const fila = vi.hoisted(() => ({ enfileirar: vi.fn().mockResolvedValue([]) }));
@@ -146,7 +149,9 @@ describe('bancadaService', () => {
     apptRepo.hasConflict.mockResolvedValue(false);
     repo.reagendar.mockResolvedValue(true);
     const r = await bancadaService.reagendar('b1', P, ID, { data: '2026-10-27', hora: '15:00', avisarCliente: true });
-    expect(apptRepo.hasConflict).toHaveBeenCalledWith('b1', 'p1', '2026-10-27', '15:00:00', ID);
+    expect(apptRepo.hasConflict).toHaveBeenCalledWith(expect.objectContaining({
+      businessId: 'b1', professionalId: 'p1', date: '2026-10-27', time: '15:00', excludeId: ID,
+    }), 'tx');
     expect(notif.notify).toHaveBeenCalledWith('b1', expect.objectContaining({ type: 'agenda_profissional', title: 'Ana reagendou Mariana' }));
     expect(fila.enfileirar).toHaveBeenCalledWith([expect.objectContaining({ origin: 'painel_evento', appointmentId: ID, phone: '5583999990000' })]);
     expect(r).toEqual({ data: '2026-10-27', hora: '15:00', avisoEnviado: true });

@@ -189,6 +189,7 @@ describe('whatsappFlowService guards', () => {
     // Reset mockPoolQuery (clears the .mockResolvedValueOnce queue).
     // Other mocks only need their call history cleared.
     mockPoolQuery.mockReset();
+    vi.mocked(prisma.appointment.findMany).mockReset().mockResolvedValue([]);
     delete process.env.WHATSAPP_DEFAULT_BUSINESS_ID;
     delete process.env.WHATSAPP_INSTANCE_BUSINESS_MAP;
     mockPoolQuery.mockResolvedValue({ rows: [] });
@@ -1519,10 +1520,7 @@ describe('whatsappFlowService guards', () => {
 
       await handleIncomingMessage('5511777777777', '1', { now: new Date('2026-04-18T10:00:00-03:00') });
 
-      const chamadas = mockPoolQuery.mock.calls as unknown as [string, unknown[]][];
-      const conflito = chamadas.find(([q]) => typeof q === 'string' && q.includes('SELECT id FROM appointments'));
-      expect(conflito?.[0]).toMatch(/AND id <> /);
-      expect(conflito?.[1]).toContain('apt-orig');
+      expect(vi.mocked(prisma.appointment.findMany).mock.calls[0]?.[0]?.where?.NOT).toEqual({ id: 'apt-orig' });
     });
 
     it('sessao antiga (appointmentId, sem nomes) remarca e preenche servico e profissional pelo agendamento', async () => {
@@ -1568,9 +1566,9 @@ describe('whatsappFlowService guards', () => {
 
     it('horario tomado no meio da remarcacao deixa o agendamento original intacto', async () => {
       sessaoRemarcacao();
-      mockPoolQuery
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ time: '10:00:00' }] });
+      vi.mocked(prisma.appointment.findMany)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ time: new Date('1970-01-01T10:00:00Z'), service: { durationMinutes: 30 } }] as never);
       mockAppointmentServiceUpdate.mockRejectedValue(new ConflictError('Horário já ocupado para este profissional'));
 
       const result = await handleIncomingMessage('5511777777777', '1', { now: new Date('2026-04-18T10:00:00-03:00') });
@@ -1631,19 +1629,17 @@ describe('whatsappFlowService guards', () => {
       date: '2026-04-20',
       time: '10:00',
     }, { source: 'whatsapp' });
-    expect(mockPoolQuery).toHaveBeenCalledTimes(2);
     const directInsertCall = (mockPoolQuery.mock.calls as unknown as [string, unknown[]][]).find(
       ([query]) => typeof query === 'string' && query.includes('INSERT INTO appointments')
     );
     expect(directInsertCall).toBeUndefined();
     // Conferência do horário usa a mesma regra de ocupação da escolha de data:
     // reserva expirada, concluída ou falta não bloqueia o horário.
-    const conflictCall = (mockPoolQuery.mock.calls as unknown as [string, unknown[]][]).find(
-      ([query]) => typeof query === 'string' && query.includes('SELECT id FROM appointments')
-    );
-    expect(conflictCall?.[0]).toContain("status IN ('confirmado', 'em_atendimento')");
-    expect(conflictCall?.[0]).toContain("status = 'aguardando_pagamento' AND expires_at > NOW()");
-    expect(conflictCall?.[0]).not.toContain("status != 'cancelado'");
+    const consulta = vi.mocked(prisma.appointment.findMany).mock.calls[0]?.[0];
+    expect(consulta?.where?.OR).toEqual([
+      { status: { in: ['confirmado', 'em_atendimento'] } },
+      { status: 'aguardando_pagamento', expiresAt: { gt: expect.any(Date) } },
+    ]);
     expect(mockDeleteSession).toHaveBeenCalledWith('5511777777777', 'tenant-1');
 
     const [, sentMessage] = (mockSendWhatsAppMessage.mock.calls[0] as [string, string]);
@@ -2064,10 +2060,7 @@ describe('whatsappFlowService guards', () => {
 
     it('o ultimo horario foi tomado durante a escolha: oferece a lista', async () => {
       mockGetSession.mockResolvedValue({ step: 'choose_time', data: { ...dados, selectedDate: '2026-04-20', availableSlots: ['10:00'] } });
-      mockPoolQuery.mockImplementation(async (q: string) => {
-        if (q.includes('SELECT id FROM appointments')) return { rows: [{ id: 'x' }] };
-        return { rows: q.includes('SELECT time FROM appointments') ? [{ time: '10:00' }] : [] };
-      });
+      vi.mocked(prisma.appointment.findMany).mockResolvedValue([{ time: new Date('1970-01-01T10:00:00Z'), service: { durationMinutes: 30 } }] as never);
       await real('1');
       expect(ultima()).toContain('Me avise se abrir vaga');
       expect(mockUpdateSession).toHaveBeenCalledWith(NUMERO, 'tenant-1', 'waitlist_offer', expect.anything());
@@ -2255,8 +2248,7 @@ describe('whatsappFlowService guards', () => {
         step: 'choose_time',
         data: { availableSlots: ['10:00', '10:30'], selectedDate: '2026-04-20', professionalId: 'p1', serviceId: 's1', clientId: 'c1' },
       });
-      mockPoolQuery.mockImplementation(async (q: string) =>
-        ({ rows: typeof q === 'string' && q.includes('SELECT id FROM appointments') ? [{ id: 'x' }] : [] }));
+      vi.mocked(prisma.appointment.findMany).mockResolvedValue([{ time: new Date('1970-01-01T10:00:00Z'), service: { durationMinutes: 30 } }] as never);
       await real('1');
       expect(enviadas()).toContain(marca('slot_taken_message'));
     });

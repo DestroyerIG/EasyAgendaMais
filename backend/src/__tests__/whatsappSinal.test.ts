@@ -27,7 +27,7 @@ vi.mock('../config/prisma.js', () => {
       business: { findFirst: vi.fn() },
       service: { findFirst: vi.fn() },
       client: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn(), update: vi.fn() },
-      appointment: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn() },
+      appointment: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn() },
       menuOption: { findMany: vi.fn().mockResolvedValue([]) },
     },
   };

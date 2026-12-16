@@ -17,7 +17,7 @@ vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({ publicB
 vi.mock('../modules/appointments/appointments.repository.js', () => ({
   appointmentsPrismaRepository: {
     hasConflict: vi.fn().mockResolvedValue(false),
-    getBookedSlots: vi.fn().mockResolvedValue([]),
+    getBookedRanges: vi.fn().mockResolvedValue([]),
     getProfessionalBreak: vi.fn().mockResolvedValue(null),
   },
 }));

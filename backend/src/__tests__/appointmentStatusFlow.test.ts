@@ -37,6 +37,9 @@ vi.mock('../modules/whatsappAutomacoes/gatilhos.service.js', () => ({ automacoes
 const clube = vi.hoisted(() => ({ aoFaltar: vi.fn().mockResolvedValue(null) }));
 vi.mock('../modules/clube/clube.service.js', () => ({ clubeService: clube }));
 vi.mock('../modules/appointments/appointments.repository.js', () => ({ appointmentsPrismaRepository: repo }));
+vi.mock('../modules/publicBooking/publicBooking.repository.js', () => ({
+  publicBookingRepository: { withProfessionalDayLock: async (_p: string, _d: string, fn: (tx: unknown) => unknown) => fn('tx') },
+}));
 vi.mock('../services/whatsapp/index.js', () => ({ sendWhatsAppMessage: vi.fn() }));
 vi.mock('../modules/notifications/notifications.service.js', () => ({ notificationsService: { notify: vi.fn() } }));
 vi.mock('../config/prisma.js', () => ({ prisma: { $transaction: vi.fn(), earning: { create: vi.fn() } } }));
@@ -105,7 +108,7 @@ describe('appointmentsService.create', () => {
     repo.create.mockResolvedValue(agendamento('confirmado'));
     const dados = { clientId: 'c1', professionalId: 'p1', serviceId: 's1', date: '2026-10-13', time: '10:00' };
     await appointmentsService.create('b1', dados, { source: 'whatsapp' });
-    expect(repo.create).toHaveBeenCalledWith({ ...dados, businessId: 'b1', source: 'whatsapp' });
+    expect(repo.create).toHaveBeenCalledWith({ ...dados, businessId: 'b1', source: 'whatsapp' }, 'tx');
   });
 
   it('sem origem informada grava painel', async () => {
@@ -114,6 +117,6 @@ describe('appointmentsService.create', () => {
     repo.create.mockResolvedValue(agendamento('confirmado'));
     const dados = { clientId: 'c1', professionalId: 'p1', serviceId: 's1', date: '2026-10-13', time: '10:00' };
     await appointmentsService.create('b1', dados);
-    expect(repo.create).toHaveBeenCalledWith({ ...dados, businessId: 'b1', source: 'painel' });
+    expect(repo.create).toHaveBeenCalledWith({ ...dados, businessId: 'b1', source: 'painel' }, 'tx');
   });
 });

@@ -23,6 +23,8 @@ export const GetAvailableSlotsQuerySchema = z.object({
   professionalId: z.string().uuid(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   serviceId: z.string().uuid().optional(),
+  /** Na remarcação, o próprio agendamento não ocupa horário. */
+  excludeAppointmentId: z.string().uuid().optional(),
 });
 
 export const GetAppointmentsQuerySchema = z.object({

@@ -76,7 +76,7 @@ describe('scheduleSettingsService', () => {
       '2026-04-20',
       {
         serviceDurationMinutes: 30,
-        bookedTimes: ['09:00'],
+        blockedRanges: [{ start: '09:00', end: '09:30' }],
         currentDate: new Date('2026-04-18T10:00:00-03:00'),
       }
     );

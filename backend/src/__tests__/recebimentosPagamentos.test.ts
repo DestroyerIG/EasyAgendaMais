@@ -562,7 +562,9 @@ describe('reativar', () => {
 
     expect(trava).toHaveBeenCalledWith('p1', '2099-11-10', expect.any(Function));
     expect(banco.db.$executeRaw).toHaveBeenCalled();
-    expect(apptRepo.hasConflict).toHaveBeenCalledWith('b1', 'p1', '2099-11-10', '10:00:00', 'a1', banco.db);
+    expect(apptRepo.hasConflict).toHaveBeenCalledWith(expect.objectContaining({
+      businessId: 'b1', professionalId: 'p1', date: '2099-11-10', time: '10:00:00', excludeId: 'a1',
+    }), banco.db);
     expect(lerReserva()).toMatchObject({ status: 'confirmado', expiresAt: null });
     expect(lerCobranca()).toMatchObject({ situacao: 'paga', pagamentoExternoId: '555' });
     expect(sinal.avisarSinalConfirmado).toHaveBeenCalledTimes(1);

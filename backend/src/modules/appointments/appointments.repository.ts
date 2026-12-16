@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { OCCUPYING_STATUSES } from '../../config/appointmentStatus.js';
+import { cruzaAlgum, paraHora, paraMinutos, type Periodo } from '../../utils/periodos.js';
 import type { AppointmentWithRelations, CreateAppointmentInput } from './appointments.types.js';
 
 const APPOINTMENT_INCLUDE = {
@@ -124,37 +125,35 @@ export const appointmentsPrismaRepository = {
     };
   },
 
+  /**
+   * O atendimento pedido cruza algum outro que segura a agenda da profissional? Compara o período
+   * inteiro (início e duração do serviço), não só a hora de início.
+   */
   async hasConflict(
-    businessId: string,
-    professionalId: string,
-    date: string,
-    time: string,
-    excludeId?: string,
+    pedido: { businessId: string; professionalId: string; serviceId: string; date: string; time: string; excludeId?: string },
     db: Prisma.TransactionClient = prisma
   ): Promise<boolean> {
-    const now = new Date();
-    const existing = await db.appointment.findFirst({
-      where: {
-        businessId,
-        professionalId,
-        date: new Date(date),
-        // `time` é @db.Time (sem fuso) — o "Z" garante que "12:00" grave literalmente
-        // 12:00, em vez do meio-dia local do processo Node (achado do usuário: horário
-        // criado ia parar em outro horário quando o servidor não roda em UTC).
-        time: new Date(`1970-01-01T${time}Z`),
-        OR: [
-          { status: { in: [...OCCUPYING_STATUSES] } },
-          { status: 'aguardando_pagamento', expiresAt: { gt: now } },
-        ],
-        ...(excludeId ? { NOT: { id: excludeId } } : {}),
-      },
-      select: { id: true },
-    });
-    return existing !== null;
+    const [servico, ocupados] = await Promise.all([
+      // `id: undefined` no Prisma casaria com qualquer serviço do negócio.
+      pedido.serviceId
+        ? db.service.findFirst({
+          where: { id: pedido.serviceId, businessId: pedido.businessId },
+          select: { durationMinutes: true },
+        })
+        : null,
+      appointmentsPrismaRepository.getBookedRanges(
+        pedido.businessId, pedido.professionalId, pedido.date, pedido.excludeId, db
+      ),
+    ]);
+    // Sem a duração, vale ao menos o minuto de início.
+    return cruzaAlgum(paraMinutos(pedido.time), Math.max(servico?.durationMinutes ?? 0, 1), ocupados);
   },
 
-  async create(data: CreateAppointmentInput & { businessId: string; source?: string }): Promise<AppointmentWithRelations> {
-    return prisma.appointment.create({
+  async create(
+    data: CreateAppointmentInput & { businessId: string; source?: string },
+    db: Prisma.TransactionClient = prisma
+  ): Promise<AppointmentWithRelations> {
+    return db.appointment.create({
       data: {
         businessId: data.businessId,
         clientId: data.clientId,
@@ -205,9 +204,10 @@ export const appointmentsPrismaRepository = {
   async update(
     id: string,
     businessId: string,
-    data: Partial<CreateAppointmentInput>
+    data: Partial<CreateAppointmentInput>,
+    db: Prisma.TransactionClient = prisma
   ): Promise<AppointmentWithRelations | null> {
-    const existing = await prisma.appointment.findFirst({
+    const existing = await db.appointment.findFirst({
       where: { id, businessId, status: 'confirmado' },
       select: { id: true, date: true, time: true },
     });
@@ -216,7 +216,7 @@ export const appointmentsPrismaRepository = {
     // Remarcar de fato (data ou hora diferentes) recomeça o ciclo de lembrete e confirmação.
     const remarcou = mudouDataOuHora(existing, data);
 
-    return prisma.appointment.update({
+    return db.appointment.update({
       where: { id },
       data: {
         ...(remarcou && { reminderSent: false, confirmationSentAt: null, clientConfirmedAt: null }),
@@ -253,32 +253,33 @@ export const appointmentsPrismaRepository = {
     return { start: p.breakStart.toISOString().substring(11, 16), end: p.breakEnd.toISOString().substring(11, 16) };
   },
 
-  async getBookedSlots(
+  /** Períodos já tomados na agenda da profissional no dia. `excludeId`: o agendamento sendo remarcado. */
+  async getBookedRanges(
     businessId: string,
     professionalId: string,
-    date: string
-  ): Promise<string[]> {
-    const now = new Date();
-    const appointments = await prisma.appointment.findMany({
+    date: string,
+    excludeId?: string,
+    db: Prisma.TransactionClient = prisma
+  ): Promise<Periodo[]> {
+    const appointments = await db.appointment.findMany({
       where: {
         businessId,
         professionalId,
         date: new Date(date),
         OR: [
           { status: { in: [...OCCUPYING_STATUSES] } },
-          { status: 'aguardando_pagamento', expiresAt: { gt: now } },
+          { status: 'aguardando_pagamento', expiresAt: { gt: new Date() } },
         ],
+        ...(excludeId ? { NOT: { id: excludeId } } : {}),
       },
-      select: { time: true },
+      select: { time: true, service: { select: { durationMinutes: true } } },
     });
 
-    return appointments.map((a) => {
-      const t = a.time;
+    return appointments.map(({ time, service }) => {
       // UTC, não hora local: `time` é gravado com "Z" (ver `create`/`update`), então o
       // valor literal está nos componentes UTC do Date, não nos locais do processo.
-      const h = String(t.getUTCHours()).padStart(2, '0');
-      const m = String(t.getUTCMinutes()).padStart(2, '0');
-      return `${h}:${m}`;
+      const inicio = time.getUTCHours() * 60 + time.getUTCMinutes();
+      return { start: paraHora(inicio), end: paraHora(inicio + Math.max(service.durationMinutes, 1)) };
     });
   },
 

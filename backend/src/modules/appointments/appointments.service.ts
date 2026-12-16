@@ -6,6 +6,7 @@ import {
   ForbiddenError,
 } from '../../utils/errors.js';
 import { appointmentsPrismaRepository } from './appointments.repository.js';
+import { publicBookingRepository } from '../publicBooking/publicBooking.repository.js';
 import { googleAgendaService } from '../googleAgenda/googleAgenda.service.js';
 import { generateAvailableTimeSlots, getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
 import type {
@@ -23,6 +24,7 @@ import { clubeService } from '../clube/clube.service.js';
 import { avisarProfissional, avisarSinalConfirmado, dataBr, horaDe, primeiroNome } from './sinalConfirmado.js';
 import { recebimentosRepository } from '../recebimentos/recebimentos.repository.js';
 
+const MSG_HORARIO_OCUPADO = 'Horário já ocupado para este profissional';
 const MSG_PROFISSIONAL_INDISPONIVEL = 'Esta profissional está indisponível no momento. Escolha outra ou ative a agenda dela.';
 
 /** Cancelar com sinal pago lembra de devolver. Nunca derruba o cancelamento. */
@@ -76,13 +78,14 @@ export const appointmentsService = {
     if (errors.length > 0) throw new ForbiddenError(errors.join('. '));
     if (!ownership.professionalDisponivel) throw new ConflictError(MSG_PROFISSIONAL_INDISPONIVEL);
 
-    const time = data.time.length === 5 ? `${data.time}:00` : data.time;
-    const conflict = await appointmentsPrismaRepository.hasConflict(
-      businessId, data.professionalId, data.date, time
-    );
-    if (conflict) throw new ConflictError('Horário já ocupado para este profissional');
-
-    const result = await appointmentsPrismaRepository.create({ ...data, businessId, source: opts.source ?? 'painel' });
+    // Conferir e gravar dentro da trava do dia: dois pedidos simultâneos não pegam o mesmo período.
+    const result = await publicBookingRepository.withProfessionalDayLock(data.professionalId, data.date, async (tx) => {
+      const conflict = await appointmentsPrismaRepository.hasConflict({
+        businessId, professionalId: data.professionalId, serviceId: data.serviceId, date: data.date, time: data.time,
+      }, tx);
+      if (conflict) throw new ConflictError(MSG_HORARIO_OCUPADO);
+      return appointmentsPrismaRepository.create({ ...data, businessId, source: opts.source ?? 'painel' }, tx);
+    });
     logger.info({ appointmentId: result.id, businessId }, 'Agendamento criado');
     if (result.status === 'confirmado') {
       avisarProfissional(result, 'Novo agendamento', () => `${primeiroNome(result.client.name)} · ${result.service.name} · ${dataBr(result.date)} às ${horaDe(result.time)}`);
@@ -185,15 +188,28 @@ export const appointmentsService = {
       }
     }
 
-    if (data.date && data.time && data.professionalId) {
-      const time = data.time.length === 5 ? `${data.time}:00` : data.time;
-      const conflict = await appointmentsPrismaRepository.hasConflict(
-        businessId, data.professionalId, data.date, time, id
-      );
-      if (conflict) throw new ConflictError('Horário já ocupado para este profissional');
-    }
+    if (!antes) throw new NotFoundError('Agendamento (ou não pode ser editado)');
 
-    const result = await appointmentsPrismaRepository.update(id, businessId, data);
+    // O que muda o período ocupado (profissional, dia, hora ou serviço) é conferido com o que já estava
+    // gravado. Trocar só a cliente ou a observação não esbarra numa sobreposição antiga.
+    const atual = {
+      professionalId: antes.professionalId, serviceId: antes.serviceId,
+      date: antes.date.toISOString().slice(0, 10), time: antes.time.toISOString().slice(11, 16),
+    };
+    const novo = {
+      professionalId: data.professionalId ?? atual.professionalId, serviceId: data.serviceId ?? atual.serviceId,
+      date: data.date ?? atual.date, time: data.time ?? atual.time,
+    };
+    const mudouPeriodo = novo.professionalId !== atual.professionalId || novo.serviceId !== atual.serviceId
+      || novo.date !== atual.date || novo.time !== atual.time;
+
+    const result = mudouPeriodo
+      ? await publicBookingRepository.withProfessionalDayLock(novo.professionalId, novo.date, async (tx) => {
+        const conflict = await appointmentsPrismaRepository.hasConflict({ businessId, ...novo, excludeId: id }, tx);
+        if (conflict) throw new ConflictError(MSG_HORARIO_OCUPADO);
+        return appointmentsPrismaRepository.update(id, businessId, data, tx);
+      })
+      : await appointmentsPrismaRepository.update(id, businessId, data);
     if (!result) throw new NotFoundError('Agendamento (ou não pode ser editado)');
     if (antes) {
       const resumo = () => `${primeiroNome(result.client.name)} · ${dataBr(result.date)} às ${horaDe(result.time)}`;
@@ -226,7 +242,7 @@ export const appointmentsService = {
     query: GetAvailableSlotsQuery,
     opts: { ignorarGoogle?: boolean } = {}
   ): Promise<unknown> {
-    const { professionalId, date, serviceId } = query;
+    const { professionalId, date, serviceId, excludeAppointmentId } = query;
 
     const businessSettings = await getBusinessScheduleSettings(businessId);
     let duration: number = (businessSettings as { slotIntervalMinutes?: number }).slotIntervalMinutes ?? 60;
@@ -236,8 +252,8 @@ export const appointmentsService = {
       if (service) duration = service.durationMinutes;
     }
 
-    const bookedTimes = await appointmentsPrismaRepository.getBookedSlots(
-      businessId, professionalId, date
+    const ocupados = await appointmentsPrismaRepository.getBookedRanges(
+      businessId, professionalId, date, excludeAppointmentId
     );
 
     const pausa = await appointmentsPrismaRepository.getProfessionalBreak(professionalId, businessId);
@@ -245,8 +261,7 @@ export const appointmentsService = {
 
     return (generateAvailableTimeSlots as Function)(businessSettings, date, {
       serviceDurationMinutes: duration,
-      bookedTimes,
-      blockedRanges: [...(pausa ? [pausa] : []), ...doGoogle],
+      blockedRanges: [...ocupados, ...(pausa ? [pausa] : []), ...doGoogle],
     });
   },
 

@@ -370,6 +370,8 @@ export function AppointmentModule() {
       setSlotsLoading(true);
       const params: Record<string, string> = { professionalId, date };
       if (serviceId) params.serviceId = serviceId;
+      // Remarcando, o próprio agendamento não pode bloquear os horários ao redor dele.
+      if (remarcandoId) params.excludeAppointmentId = remarcandoId;
       const response = await api.get('/appointments/available-slots', { params });
       setAvailableSlots(response.data);
     } catch {

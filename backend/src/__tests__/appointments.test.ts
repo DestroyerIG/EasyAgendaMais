@@ -39,7 +39,7 @@ const mockAppointmentRepo = {
   updateStatus: vi.fn(),
   validateEntityOwnership: vi.fn(),
   findConflict: vi.fn(),
-  getBookedSlots: vi.fn(),
+  getBookedRanges: vi.fn(),
   getProfessionalBreak: vi.fn().mockResolvedValue(null),
 };
 
@@ -113,7 +113,7 @@ vi.mock('../config/prisma.js', () => ({
     $queryRaw: vi.fn().mockResolvedValue([]),
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(async (cb: unknown) => {
-      if (typeof cb === 'function') return (cb as (tx: unknown) => unknown)({});
+      if (typeof cb === 'function') return (cb as (tx: unknown) => unknown)((await import('../config/prisma.js')).prisma);
       return cb;
     }),
     $connect: vi.fn().mockResolvedValue(undefined),
@@ -301,8 +301,8 @@ describe('Appointments API — /api/v1/appointments', () => {
         { client_ok: '1', professional_ok: '1', service_ok: '1' }
       );
       mockAppointmentRepo.findConflict.mockResolvedValue({ id: 'existing-apt' });
-      // New module checks conflict via prisma.appointment.findFirst directly.
-      mockAppointmentFindFirst.mockResolvedValue({ id: 'existing-apt' });
+      const inicio = new Date(`1970-01-01T${validBody.time}:00Z`);
+      mockAppointmentFindMany.mockResolvedValueOnce([{ time: inicio, service: { durationMinutes: 30 } }]);
       mockClientQuery.mockResolvedValue({ rows: [] });
 
       const res = await request.post('/api/v1/appointments').set(authHeader).send(validBody);
