@@ -170,10 +170,27 @@ A cada push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) roda os tes
 
 Pelo console do serviço `backend`, **antes** do deploy do código que depende dela e com autorização do dono:
 
+O contêiner em produção ainda é o da versão **anterior**: `/app/prisma` não tem as migrações novas, e `npx prisma migrate deploy` puro responde "No pending migrations to apply" sem aplicar nada. Leve os arquivos junto, numa cópia em `/tmp` (o usuário do contêiner não grava em `/app`).
+
+Na máquina local, gere o pacote a partir do git (no Windows, os arquivos da pasta têm CRLF e dariam outro checksum):
+
 ```bash
-npx prisma migrate status      # confere o que está pendente
-npx prisma migrate deploy      # aplica
-npx prisma migrate status      # confere de novo
+# liste aqui as migrações novas
+T=$(mktemp -d)
+for m in 20260101000000_exemplo; do
+  mkdir "$T/$m" && git cat-file blob main:backend/prisma/migrations/$m/migration.sql > "$T/$m/migration.sql"
+done
+tar cz -C "$T" . | base64 -w0
+```
+
+No console do `backend`, depois de um backup do banco:
+
+```bash
+rm -rf /tmp/mig && mkdir /tmp/mig && cp -r /app/prisma/. /tmp/mig/
+echo 'COLE_O_PACOTE_AQUI' | base64 -d | tar xz -C /tmp/mig/migrations
+npx prisma migrate status --schema /tmp/mig/schema.prisma   # tem de listar as novas como pendentes
+npx prisma migrate deploy --schema /tmp/mig/schema.prisma   # aplica
+npx prisma migrate status --schema /tmp/mig/schema.prisma   # confere de novo
 ```
 
 ### Migrations futuras
