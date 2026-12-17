@@ -26,7 +26,7 @@ it('e-mail de aprovação diz onde ver os resultados e como criar a conta', asyn
   vi.stubEnv('RESEND_FROM', 'EasyAgenda+ <nao-responda@site.test>');
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: '1' }), text: async () => '' });
   vi.stubGlobal('fetch', fetchMock);
-  const r = await emailService.sendAprovacaoEmbaixador({ to: 'ana@ex.com', nome: 'Ana Souza', link: 'https://site.test/?ref=ana', codigo: 'ana' });
+  const r = await emailService.sendAprovacaoEmbaixador({ to: 'ana@ex.com', nome: 'Ana Souza', link: 'https://site.test/cadastro?ref=ana', codigo: 'ana' });
   expect(r.delivered).toBe(true);
   const corpo = JSON.parse(fetchMock.mock.calls[0][1].body as string) as { html: string; text: string };
   for (const parte of [corpo.html, corpo.text]) {

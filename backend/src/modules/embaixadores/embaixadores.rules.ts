@@ -40,9 +40,9 @@ export const ONDE_ACOMPANHAR =
   'Acompanhe suas indicações e baixe o material de divulgação em "Embaixador", no menu do seu painel. ' +
   'Se ainda não tem conta no EasyAgenda+, crie uma com o mesmo e-mail da candidatura.';
 
-/** Página inicial com o ?ref: o site confere o apelido e guarda a indicação por 60 dias. */
+/** Cadastro com o ?ref: o site confere o apelido e guarda a indicação por 60 dias. */
 export const linkIndicacao = (base: string, apelido: string): string =>
-  `${base.replace(/\/+$/, '')}/?ref=${encodeURIComponent(apelido)}`;
+  `${base.replace(/\/+$/, '')}/cadastro?ref=${encodeURIComponent(apelido)}`;
 
 export function textoAvisoWhatsapp(
   e: { nome: string } & (

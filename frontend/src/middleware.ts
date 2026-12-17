@@ -70,6 +70,13 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSession = hasSessionCookie(request);
 
+  // Link de embaixador já divulgado (página inicial com ?ref): abre direto o cadastro, com o código.
+  if (pathname === '/' && request.nextUrl.searchParams.get('ref')) {
+    const cadastroUrl = request.nextUrl.clone();
+    cadastroUrl.pathname = '/cadastro';
+    return NextResponse.redirect(cadastroUrl);
+  }
+
   const legacyPath = resolveLegacyDashboardPath(pathname);
   if (legacyPath) {
     const redirectUrl = request.nextUrl.clone();
@@ -102,6 +109,7 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    { source: '/', has: [{ type: 'query', key: 'ref' }] },
     '/dashboard/:path*',
     '/agendamentos/:path*',
     '/financeiro/:path*',
