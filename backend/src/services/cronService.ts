@@ -24,6 +24,7 @@ import { recebimentosRepository } from '../modules/recebimentos/recebimentos.rep
 import { envioAutomaticoLiberado } from '../modules/conta/envioAutomatico.js';
 import { textoReservaExpirada } from './whatsapp/whatsappConfirmacao.js';
 import { deleteSessaoDoSinal } from './whatsapp/whatsappSessionService.js';
+import { marcarConectadasOffline } from './whatsapp/whatsappPresenca.js';
 import { normalizeWhatsAppNumber } from '../utils/whatsapp.js';
 import { avisarHoraDoAtendimento } from '../modules/appointments/horaDoAtendimento.js';
 
@@ -231,6 +232,11 @@ export const startReminderCron = (): void => {
   // Hora de atender: avisa quando chega o horário de um agendamento confirmado (nunca lança).
   cron.schedule('* * * * *', async () => {
     await avisarHoraDoAtendimento();
+  }, { noOverlap: true });
+
+  // WhatsApp: mantém as sessões offline, para o celular do negócio seguir recebendo notificações (nunca lança).
+  cron.schedule('* * * * *', async () => {
+    await marcarConectadasOffline();
   }, { noOverlap: true });
 
   // Google Agenda (fase 7): agendamentos para o Google a cada minuto (os dois nunca lançam).

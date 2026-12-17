@@ -39,6 +39,7 @@ import {
 } from './whatsapp/whatsappInstanceService.js';
 import { businessSettingsRepository } from '../repositories/businessSettingsRepository.js';
 import type { EnvioInterativo } from './whatsapp/whatsappOpcoes.js';
+import { agendarOffline } from './whatsapp/whatsappPresenca.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -1368,6 +1369,7 @@ export const sendWhatsAppText = async (
     const sendPayload = sendResultData?.payload as { key?: { id?: unknown } } | null | undefined;
     const providerMessageId = typeof sendPayload?.key?.id === 'string' ? sendPayload.key.id : null;
     context.onProviderResult?.({ providerMessageId });
+    agendarOffline(resolvedInstanceName);
     const endpointUsed = (sendResultData?.meta as Record<string, unknown>)?.endpoint || endpoint;
 
     const currentState = getWhatsAppStatusByInstance(resolvedInstanceName);

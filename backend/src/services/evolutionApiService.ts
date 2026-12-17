@@ -1399,6 +1399,14 @@ export const sendInteractiveMessage = async ({
   return { payload, meta: { endpoint } };
 };
 
+/** Diz ao WhatsApp que esta sessão está offline. Só muda a presença: a instância segue conectada. */
+export const setInstanceOffline = async (instanceName: string): Promise<void> => {
+  const nome = instanceName.trim().toLowerCase();
+  await request({
+    method: 'POST', path: `/instance/setPresence/${nome}`, body: { presence: 'unavailable' }, instanceName: nome, retryAttempts: 0,
+  });
+};
+
 const VERSAO_TTL_MS = 10 * 60 * 1000;
 const VERSAO_FALHA_TTL_MS = 60 * 1000;
 let versaoComBotoes: { baseURL: string; suporta: boolean; expiraEm: number } | null = null;
