@@ -14,6 +14,7 @@ import { prisma } from '../../../config/prisma.js';
 import { invalidateTenant } from '../tenant/tenantCache.js';
 import { stripToDigits } from '../utils/phoneUtils.js';
 import { updateInstanceDirect } from '../whatsappInstanceCache.js';
+import { agendarOffline } from '../whatsappPresenca.js';
 
 // ── Extração do estado ────────────────────────────────────────────────────────
 
@@ -131,6 +132,7 @@ export const handleConnectionUpdate = async (rawPayload: unknown): Promise<Conne
     if (state === 'open') {
       updateInstanceDirect(instanceName, { status: 'open' });
       await setConnectedAt(instanceName, true);
+      agendarOffline(instanceName);
       const phone = extractConnectedPhone(rawPayload);
       if (phone) {
         await updateConnectedNumber(instanceName, phone);
