@@ -1,6 +1,7 @@
 import logger from '../../utils/logger.js';
 import { EvolutionApiError, InstanceNotFoundError } from './whatsapp.types.js';
 import { webhookSecretHeaders } from '../../services/whatsapp/webhookSecret.js';
+import { registrarDesconexao } from '../../services/whatsapp/whatsappDesconexao.js';
 
 const TIMEOUT_MS = 15_000;
 
@@ -153,19 +154,25 @@ export const evolutionApi = {
     } catch (err) {
       if (err instanceof InstanceNotFoundError) {
         logger.debug({ instanceName }, 'evolution-api: deleteInstance → instância já removida');
+        await registrarDesconexao(instanceName);
         return;
       }
       throw err;
     }
+    // A Evolution 2.4 não manda CONNECTION_UPDATE "close" quando a API apaga a instância.
+    await registrarDesconexao(instanceName);
   },
 
   async logoutInstance(instanceName: string): Promise<void> {
     logger.info({ instanceName }, 'evolution-api: logoutInstance — clearing WhatsApp session');
     try {
       await request('DELETE', `/instance/logout/${instanceName}`);
+      // A Evolution 2.4 não manda CONNECTION_UPDATE "close" quando a API pede o logout.
+      await registrarDesconexao(instanceName);
     } catch (err) {
       if (err instanceof InstanceNotFoundError) {
         logger.debug({ instanceName }, 'evolution-api: logoutInstance → instância não encontrada');
+        await registrarDesconexao(instanceName);
         return;
       }
       // Non-fatal: log and continue. A subsequent connectInstance will still

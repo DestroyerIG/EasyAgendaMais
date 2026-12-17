@@ -15,6 +15,7 @@ import { invalidateTenant } from '../tenant/tenantCache.js';
 import { stripToDigits } from '../utils/phoneUtils.js';
 import { updateInstanceDirect } from '../whatsappInstanceCache.js';
 import { agendarOffline } from '../whatsappPresenca.js';
+import { registrarDesconexao } from '../whatsappDesconexao.js';
 
 // ── Extração do estado ────────────────────────────────────────────────────────
 
@@ -74,15 +75,11 @@ const updateConnectedNumber = async (instanceName: string, phone: string): Promi
   }
 };
 
-const setConnectedAt = async (instanceName: string, conectado: boolean): Promise<void> => {
+const marcarConectado = async (instanceName: string): Promise<void> => {
   const nome = instanceName.trim().toLowerCase();
-  const query = conectado
-    ? Prisma.sql`UPDATE businesses SET whatsapp_connected_at = now()
+  await prisma.$executeRaw(Prisma.sql`UPDATE businesses SET whatsapp_connected_at = now()
          WHERE lower(btrim(whatsapp_instance_name)) = ${nome}
-           AND whatsapp_connected_at IS NULL`
-    : Prisma.sql`UPDATE businesses SET whatsapp_connected_at = NULL
-         WHERE lower(btrim(whatsapp_instance_name)) = ${nome}`;
-  await prisma.$executeRaw(query).catch((err) =>
+           AND whatsapp_connected_at IS NULL`).catch((err) =>
     logger.warn({ err, instanceName }, 'connectionUpdateHandler: connected_at falhou'));
 };
 
@@ -123,15 +120,13 @@ export const handleConnectionUpdate = async (rawPayload: unknown): Promise<Conne
     }
 
     if (state === 'close' || state === 'logout') {
-      invalidateTenant(instanceName);
-      updateInstanceDirect(instanceName, { status: state });
-      await setConnectedAt(instanceName, false);
+      await registrarDesconexao(instanceName, state);
       logger.info({ instanceName, state }, 'connectionUpdateHandler: tenant cache invalidated');
     }
 
     if (state === 'open') {
       updateInstanceDirect(instanceName, { status: 'open' });
-      await setConnectedAt(instanceName, true);
+      await marcarConectado(instanceName);
       agendarOffline(instanceName);
       const phone = extractConnectedPhone(rawPayload);
       if (phone) {
