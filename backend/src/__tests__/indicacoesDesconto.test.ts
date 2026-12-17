@@ -311,11 +311,11 @@ describe('prévia', () => {
     cupons.validate.mockResolvedValue(cupom(20));
     expect(await chamar(validateCoupon, { code: 'DEZ', plan: 'basico' })).toMatchObject({ discount: 20, indicacaoMaior: false });
   });
-  it('informa o desconto e se no cartão ele fica para a segunda mensalidade', async () => {
+  it('informa o desconto, no teste e fora dele', async () => {
     const base = { nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'] };
-    expect((await chamar(descontoIndicacao)).data).toEqual({ ...base, cartaoNaSegunda: false });
+    expect((await chamar(descontoIndicacao)).data).toEqual(base);
     usar(negocio({ subscription_status: 'incomplete' }));
-    expect((await chamar(descontoIndicacao)).data).toEqual({ ...base, cartaoNaSegunda: true });
+    expect((await chamar(descontoIndicacao)).data).toEqual(base);
   });
   it('sem direito devolve nulo', async () => {
     ind.descontoDoNegocio.mockResolvedValue(null);

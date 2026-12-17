@@ -164,9 +164,7 @@ export const descontoIndicacao = async (req: Request, res: Response, next: NextF
   try {
     const negocio = (await subscriptionRepository.getBusinessBillingContext(req.user.businessId!)) as Record<string, unknown> | null;
     const direito = await indicacoesService.direitoAoDesconto(negocio);
-    const fim = negocio?.subscription_current_period_end;
-    const emTeste = negocio?.subscription_status === 'trialing' && !!fim && new Date(fim as string | Date).getTime() > Date.now();
-    sendSuccess(res, direito ? { ...direito, planos: PLANOS_COM_DESCONTO, cartaoNaSegunda: !emTeste } : null);
+    sendSuccess(res, direito ? { ...direito, planos: PLANOS_COM_DESCONTO } : null);
   } catch (error) {
     next(error);
   }

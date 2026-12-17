@@ -1406,23 +1406,29 @@ export const asaasService = {
     business,
     plan,
     valor,
+    valorDepois,
     nextDueDate,
     urlRetorno,
   }: {
     business: { id?: string | null };
     plan: PlanId;
     valor: number;
+    /** Com desconto na primeira: o valor das próximas, avisado na página do Asaas (que mostra `valor` como mensal). */
+    valorDepois?: number;
     nextDueDate: Date;
     urlRetorno: string;
   }): Promise<{ checkoutId: string; url: string }> {
     const nome = PLAN_CATALOG[plan]?.nome ?? plan;
+    const descricao = valorDepois
+      ? `Plano ${nome}. Primeira mensalidade com desconto; depois, R$ ${valorDepois.toFixed(2).replace('.', ',')} por mês.`
+      : `Plano ${nome}`;
     const checkout = (await asaasClient.post('/checkouts', {
       billingTypes: ['CREDIT_CARD'],
       chargeTypes: ['RECURRENT'],
       minutesToExpire: 60,
       externalReference: `${buildExternalReference({ businessId: business.id!, plan })}:cartao`,
       callback: { successUrl: urlRetorno, cancelUrl: urlRetorno, expiredUrl: urlRetorno },
-      items: [{ name: `EasyAgenda+ ${nome}`, description: `Plano ${nome}`, quantity: 1, value: valor }],
+      items: [{ name: `EasyAgenda+ ${nome}`, description: descricao, quantity: 1, value: valor }],
       subscription: {
         cycle: 'MONTHLY',
         nextDueDate: nextDueDate.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }),

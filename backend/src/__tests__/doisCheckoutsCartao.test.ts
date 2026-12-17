@@ -17,11 +17,14 @@ const repo = vi.hoisted(() => ({
   ligarCartaoNoTeste: vi.fn(),
   setDesiredPlan: vi.fn(),
   cobrancasAbertas: vi.fn(),
+  marcarCobrancasCanceladas: vi.fn(),
 }));
 const asaas = vi.hoisted(() => ({
   resolveBillingPeriodFromPayment: vi.fn(() => ({ periodStart: null, periodEnd: null })),
   buscarAssinatura: vi.fn(),
   atualizarCobranca: vi.fn(),
+  atualizarAssinatura: vi.fn(),
+  cancelarCobranca: vi.fn(),
   cancelSubscription: vi.fn(),
   criarCheckoutCartao: vi.fn(),
 }));
@@ -169,22 +172,125 @@ describe('dois checkouts de cartão abertos', () => {
     // Fora do teste, a cobrança futura não liga a assinatura: todo aviso parece de assinatura nova.
     conta.subscription_status = 'incomplete';
     await abrir('A', 'basico', 'DEZ');
+    // Checkout aberto no teste (valor cheio) e pago depois de o teste acabar.
+    metadata().detalhesCheckout = { A: { plano: 'basico', desconto: { valor: 10, cupom: 'DEZ' } } };
     await webhook('PAYMENT_CREATED', noTeste('A', 49.9));
     await webhook('PAYMENT_UPDATED', noTeste('A', 39.9));
     expect(asaas.atualizarCobranca).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('status: desconto que fica para a segunda mensalidade', () => {
+describe('fora do teste: o desconto já entra na primeira, cobrada na hora', () => {
+  const guardado = () => metadata().descontoPrimeiraMensalidade ?? null;
+  const valorDoCheckout = () => asaas.criarCheckoutCartao.mock.calls.at(-1)![0];
+  const cheia = { value: 49.9, updatePendingPayments: true };
+
+  beforeEach(() => {
+    conta.subscription_status = 'incomplete';
+    ind.descontoDoNegocio.mockResolvedValue({ nome: 'Ana', percentual: 30 });
+  });
+
+  it('cobra R$ 34,93 e avisa na página do Asaas o valor das próximas', async () => {
+    await abrir('A', 'basico');
+    expect(valorDoCheckout()).toMatchObject({ valor: 34.93, valorDepois: 49.9 });
+  });
+
+  it('paga a primeira: a assinatura volta ao valor cheio, com a próxima cobrança já gerada, e o direito é gasto', async () => {
+    await abrir('A', 'basico');
+    await webhook('PAYMENT_CREATED', { ...hoje('A', 34.93), status: 'PENDING', confirmedDate: null });
+    // Ainda não paga: mudar agora encareceria a própria primeira cobrança.
+    expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 34.93));
+    expect(asaas.atualizarAssinatura.mock.calls).toEqual([['sub_A', cheia]]);
+    expect(ind.gastarDesconto).toHaveBeenCalledTimes(1);
+    expect(conta.subscription_status).toBe('active');
+    expect(guardado()).toBeNull();
+    expect(repo.upsertBillingPayment).toHaveBeenLastCalledWith(expect.objectContaining({ amount: 34.93 }), null);
+  });
+
+  it('a segunda mensalidade não ganha outro desconto', async () => {
+    await abrir('A', 'basico');
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 34.93));
+    await webhook('PAYMENT_CREATED', { id: 'pay_2', subscription: 'sub_A', status: 'PENDING', value: 49.9, dueDate: '2026-12-03' });
+    expect(asaas.atualizarCobranca).not.toHaveBeenCalled();
+    expect((await billingService.getStatus(ID)).descontoProximaCobranca).toBeNull();
+  });
+
+  it('a segunda gerada antes da confirmação da primeira também não', async () => {
+    await abrir('A', 'basico');
+    await webhook('PAYMENT_CREATED', { id: 'pay_2', subscription: 'sub_A', checkoutSession: 'A', status: 'PENDING', value: 34.93, dueDate: '2026-12-03' });
+    expect(asaas.atualizarCobranca).not.toHaveBeenCalled();
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 34.93));
+    expect(asaas.atualizarAssinatura).toHaveBeenCalledWith('sub_A', cheia);
+  });
+
+  it('Asaas fora do ar ao voltar o valor: falha, para o aviso ser repetido, e a repetição resolve', async () => {
+    await abrir('A', 'basico');
+    asaas.atualizarAssinatura.mockRejectedValueOnce(new Error('asaas fora'));
+    await expect(webhook('PAYMENT_CONFIRMED', hoje('A', 34.93))).rejects.toThrow('asaas fora');
+    expect(repo.storeBillingWebhookEvent).not.toHaveBeenCalled();
+    expect(ind.gastarDesconto).not.toHaveBeenCalled();
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 34.93));
+    expect(asaas.atualizarAssinatura).toHaveBeenCalledTimes(2);
+    expect(guardado()).toBeNull();
+  });
+
+  it('Pix aberto com o mesmo desconto é cancelado', async () => {
+    repo.cobrancasAbertas.mockResolvedValue([{ provider_payment_id: 'pix_1', payment_method: 'pix', tipo: 'mensalidade', provider_subscription_id: null }]);
+    await abrir('A', 'basico');
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 34.93));
+    expect(asaas.cancelarCobranca).toHaveBeenCalledWith('pix_1');
+  });
+
+  it('cupom segue a mesma regra, sem gastar a indicação', async () => {
+    ind.descontoDoNegocio.mockResolvedValue(null);
+    await abrir('A', 'basico', 'DEZ');
+    expect(valorDoCheckout()).toMatchObject({ valor: 39.9, valorDepois: 49.9 });
+    await webhook('PAYMENT_CONFIRMED', hoje('A', 39.9));
+    expect(asaas.atualizarAssinatura).toHaveBeenCalledWith('sub_A', cheia);
+    expect(ind.gastarDesconto).not.toHaveBeenCalled();
+  });
+
+  it('mesmo plano aberto de novo sem o cupom, que já foi consumido: sai com o desconto', async () => {
+    ind.descontoDoNegocio.mockResolvedValue(null);
+    await abrir('A', 'basico', 'DEZ');
+    await abrir('B', 'basico');
+    expect(valorDoCheckout()).toMatchObject({ valor: 39.9, valorDepois: 49.9 });
+  });
+
+  it('abriu o Solo com desconto e pagou o Salão: o valor do Salão não é mexido', async () => {
+    await abrir('A', 'basico');
+    await abrir('B', 'premium');
+    expect(valorDoCheckout().valor).toBe(450);
+    expect(guardado()).toBeNull();
+    await webhook('PAYMENT_CONFIRMED', hoje('B', 450));
+    expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
+  });
+
+  it('cobrança de outro valor, de uma assinatura anterior, não muda o valor dela', async () => {
+    Object.assign(conta, { subscription_status: 'past_due', payment_method: 'card', provider_subscription_id: 'sub_velha' });
+    await abrir('A', 'basico');
+    await webhook('PAYMENT_CONFIRMED', { id: 'pay_v', subscription: 'sub_velha', status: 'CONFIRMED', value: 89.9, dueDate: '2026-11-03', confirmedDate: '2026-11-03' });
+    expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
+  });
+});
+
+// Quem pagou a primeira cheia, antes de o desconto passar a entrar nela.
+describe('status: desconto que ficou para a segunda mensalidade', () => {
   const desconto = async () => (await billingService.getStatus(ID)).descontoProximaCobranca;
   const segunda = { id: 'pay_2', subscription: 'sub_A', status: 'PENDING', value: 49.9, dueDate: '2026-12-03' };
 
   beforeEach(async () => {
     conta.subscription_status = 'incomplete';
     ind.descontoDoNegocio.mockResolvedValue({ nome: 'Ana', percentual: 30 });
-    await abrir('A', 'basico');
+    const semValorCheio = { valor: 14.97, indicacao: true };
+    conta.metadata = {
+      ...metadata(), checkoutsCartao: ['A'], checkoutCartao: { id: 'A', plano: 'basico' },
+      detalhesCheckout: { A: { plano: 'basico', desconto: semValorCheio } }, descontoPrimeiraMensalidade: semValorCheio,
+    };
     expect(await desconto()).toBeNull();
     await webhook('PAYMENT_CONFIRMED', hoje('A', 49.9));
+    expect(asaas.atualizarAssinatura).not.toHaveBeenCalled();
   });
 
   it('aparece ao pagar a primeira, continua com a segunda já gerada e some quando ela é paga', async () => {

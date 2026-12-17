@@ -215,8 +215,6 @@ export interface DescontoIndicacao {
   nome: string;
   percentual: number;
   planos: string[];
-  /** Fora do teste o cartão é cobrado na hora: o desconto fica para a segunda mensalidade. */
-  cartaoNaSegunda: boolean;
 }
 
 export const billingApi = {

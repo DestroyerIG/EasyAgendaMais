@@ -10,12 +10,7 @@ export function AvisoDescontoIndicacao({ desconto, className }: { desconto: Desc
         <p className="font-semibold text-success-text">
           Indicação de {desconto.nome}: {desconto.percentual}% de desconto na primeira mensalidade
         </p>
-        {desconto.cartaoNaSegunda && (
-          <p className="mt-0.5 text-muted">
-            No Pix, o desconto vale já nesta cobrança. No cartão, a primeira cobrança é no valor cheio e o desconto entra na
-            segunda mensalidade.
-          </p>
-        )}
+        <p className="mt-0.5 text-muted">Vale no Pix e no cartão. Depois, o plano segue no valor normal.</p>
       </div>
     </div>
   );

@@ -47,7 +47,7 @@ describe('convite do cartão', () => {
 
   it('mostra o desconto da indicação na primeira cobrança', async () => {
     api.getStatus.mockResolvedValue(emTeste());
-    api.getDescontoIndicacao.mockResolvedValue({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'], cartaoNaSegunda: false });
+    api.getDescontoIndicacao.mockResolvedValue({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'] });
     render(<ConviteCartao />);
     fireEvent.click(await screen.findByRole('radio', { name: /Solo/ }));
     expect(await screen.findByText(/Indicação de Ana/)).toBeInTheDocument();

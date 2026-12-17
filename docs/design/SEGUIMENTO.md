@@ -225,7 +225,7 @@ Sub-projeto 7 (Login com Google e Google Agenda), pendências conhecidas:
   - o checkout com cliente já cadastrado exige endereço completo, por isso o checkout vai sem cliente e a página do Asaas pede os dados.
 - **Decisões tomadas na implementação para o dono rever:**
   - **Downgrade no cartão:** o valor da assinatura muda já no agendamento, incluindo a cobrança do próximo ciclo, que o Asaas gera antes.
-  - **Cupom fora do teste:** quem assina no cartão fora do teste com cupom recebe o desconto na segunda mensalidade, porque a primeira é cobrada na hora.
+  - **Desconto fora do teste (cupom ou indicação):** entra na primeira mensalidade, cobrada na hora. A assinatura nasce com desconto e o webhook a leva ao valor cheio quando a primeira é paga.
   - **"Atualizar cartão":** virou "Pagar a fatura com outro cartão". Não foi confirmado se pagar com outro cartão troca o cartão salvo.
   - **Fim da trava no SuperAdmin:** o SuperAdmin pode estender o teste de quem cadastrou o cartão, e o vencimento é movido no Asaas antes de gravar.
   - **Resync no SuperAdmin:** consulta a última cobrança no Asaas pelo mesmo caminho do "Já paguei".

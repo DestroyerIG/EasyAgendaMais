@@ -42,7 +42,7 @@ describe('cards de preço', () => {
 
   it('com indicação, avisa nos planos e mostra o total antes de gerar o Pix', async () => {
     usuario.atual = { plan: 'basico', role: 'tenant_admin', email: 'a@b.c' };
-    cobranca.getDescontoIndicacao.mockResolvedValueOnce({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'], cartaoNaSegunda: true });
+    cobranca.getDescontoIndicacao.mockResolvedValueOnce({ nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'] });
     render(<PricingPlansSection />);
     expect(await screen.findByText(/Indicação de Ana: 30%/)).toBeInTheDocument();
     const solo = screen.getByRole('heading', { name: 'Solo' }).closest('article')!;

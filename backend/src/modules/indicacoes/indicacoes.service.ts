@@ -28,7 +28,7 @@ async function semDerrubar(oQue: string, dados: Record<string, unknown>, fazer: 
 /** Contexto de cobrança do negócio (subscriptionRepository.getBusinessBillingContext). */
 type ContextoCobranca = Record<string, unknown> & { id?: unknown };
 
-/** Pagou a 1ª no cartão fora do teste: o desconto guardado ainda vai entrar na segunda mensalidade. */
+/** Pagou a 1ª cheia no cartão (antes de o desconto entrar nela): o guardado ainda vai entrar na segunda. */
 const esperaASegunda = (negocio: ContextoCobranca): boolean => {
   const m = negocio.metadata as { descontoPrimeiraMensalidade?: { indicacao?: boolean } | null } | null | undefined;
   return m?.descontoPrimeiraMensalidade?.indicacao === true;
