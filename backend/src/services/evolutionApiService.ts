@@ -2,6 +2,7 @@ import logger from '../utils/logger.js';
 import { normalizePhoneForSend } from '../utils/whatsapp.js';
 import { evolutionCircuitBreaker } from '../utils/circuitBreaker.js';
 import { webhookSecretHeaders } from './whatsapp/webhookSecret.js';
+import { registrarDesconexao } from './whatsapp/whatsappDesconexao.js';
 
 const DEFAULT_TIMEOUT_MS = 10000;
 const DEFAULT_RETRY_ATTEMPTS = 1;
@@ -1177,10 +1178,22 @@ export const getQrCode = async ({ instanceName = null }: { instanceName?: string
   );
 };
 
+/** Desconecta ou apaga e já registra a desconexão: a Evolution 2.4 não avisa quando a API pediu. */
+const desconectando = async (instanceName: string | null | undefined, pedido: () => Promise<unknown>): Promise<unknown> => {
+  try {
+    const resposta = await pedido();
+    await registrarDesconexao(instanceName);
+    return resposta;
+  } catch (error) {
+    if (isInstanceNotFoundError(error, { instanceName })) await registrarDesconexao(instanceName);
+    throw error;
+  }
+};
+
 export const logoutInstance = async ({ instanceName = null }: { instanceName?: string | null } = {}): Promise<unknown> => {
   const { instanceName: resolvedInstanceName } = getConfig({ instanceName });
 
-  return requestWithFallback(
+  return desconectando(resolvedInstanceName, () => requestWithFallback(
     [
       { method: 'DELETE', path: `/instance/logout/${resolvedInstanceName}`, expectedStatuses: [200, 202, 204], instanceName: resolvedInstanceName },
       { method: 'POST', path: `/instance/logout/${resolvedInstanceName}`, expectedStatuses: [200, 202, 204], instanceName: resolvedInstanceName },
@@ -1188,19 +1201,19 @@ export const logoutInstance = async ({ instanceName = null }: { instanceName?: s
       { method: 'POST', path: `/instance/disconnect/${resolvedInstanceName}`, expectedStatuses: [200, 202, 204], instanceName: resolvedInstanceName },
     ],
     'logoutInstance'
-  );
+  ));
 };
 
 export const deleteInstance = async ({ instanceName = null }: { instanceName?: string | null } = {}): Promise<unknown> => {
   const { instanceName: resolvedInstanceName } = getConfig({ instanceName });
 
-  return requestWithFallback(
+  return desconectando(resolvedInstanceName, () => requestWithFallback(
     [
       { method: 'DELETE', path: `/instance/delete/${resolvedInstanceName}`, expectedStatuses: [200, 202, 204], instanceName: resolvedInstanceName },
       { method: 'DELETE', path: `/instance/${resolvedInstanceName}`, expectedStatuses: [200, 202, 204], instanceName: resolvedInstanceName },
     ],
     'deleteInstance'
-  );
+  ));
 };
 
 export const sendTextMessage = async ({
@@ -1405,6 +1418,20 @@ export const setInstanceOffline = async (instanceName: string): Promise<void> =>
   await request({
     method: 'POST', path: `/instance/setPresence/${nome}`, body: { presence: 'unavailable' }, instanceName: nome, retryAttempts: 0,
   });
+};
+
+/** Estado da sessão na Evolution; null quando não deu para saber (servidor fora, resposta estranha). */
+export const estadoDaConexao = async (instanceName: string): Promise<'open' | 'connecting' | 'close' | 'inexistente' | null> => {
+  const nome = instanceName.trim().toLowerCase();
+  try {
+    const resposta = await request({
+      method: 'GET', path: `/instance/connectionState/${nome}`, instanceName: nome, retryAttempts: 0,
+    }) as { instance?: { state?: unknown }; state?: unknown } | null;
+    const estado = resposta?.instance?.state ?? resposta?.state;
+    return estado === 'open' || estado === 'connecting' || estado === 'close' ? estado : null;
+  } catch (error) {
+    return isInstanceNotFoundError(error, { instanceName: nome }) ? 'inexistente' : null;
+  }
 };
 
 const VERSAO_TTL_MS = 10 * 60 * 1000;
