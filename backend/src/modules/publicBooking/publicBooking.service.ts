@@ -110,6 +110,7 @@ export const publicBookingService = {
       nota: notaPublica(business.mostrarNota, notas),
       atendeHojeAte: closesTodayAt(agenda),
       whatsapp: business.whatsapp ?? null,
+      instagram: business.instagramHandle ?? null,
       agendaPausada: estado.tipo !== 'ativa',
       formasPagamento,
       gatewayPagamento,

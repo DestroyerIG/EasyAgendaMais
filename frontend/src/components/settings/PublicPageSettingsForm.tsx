@@ -34,6 +34,7 @@ export function PublicPageSettingsForm() {
   const [description, setDescription] = useState('');
   const [comodidades, setComodidades] = useState<string[]>([]);
   const [mostrarNota, setMostrarNota] = useState(false);
+  const [instagram, setInstagram] = useState('');
   const [uploadingCover, setUploadingCover] = useState(false);
 
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -63,6 +64,7 @@ export function PublicPageSettingsForm() {
         setDescription(data.description ?? '');
         setComodidades(data.comodidades ?? []);
         setMostrarNota(data.mostrarNota ?? false);
+        setInstagram(data.instagramHandle ?? '');
       })
       .catch((err) => {
         setErrorMessage(getApiErrorMessage(err, 'Não foi possível carregar as configurações.'));
@@ -165,8 +167,10 @@ export function PublicPageSettingsForm() {
         description,
         comodidades,
         mostrarNota,
+        instagramHandle: instagram.trim() || null,
       });
       setSettings(updated);
+      setInstagram(updated.instagramHandle ?? '');
       originalSlugRef.current = updated.slug ?? '';
       setSlugStatus('idle');
       setSavedMessage('Configurações salvas.');
@@ -278,6 +282,25 @@ export function PublicPageSettingsForm() {
               ))}
             </div>
           </fieldset>
+        </Card>
+
+        <Card className="flex flex-col gap-3">
+          <h2 className="text-[15px] font-bold text-ink">Instagram</h2>
+          <Field
+            id="public-page-instagram"
+            label="Perfil do Instagram"
+            hint="Mostra um botão para o seu perfil na página. O robô do WhatsApp usa o mesmo perfil."
+          >
+            <Input
+              id="public-page-instagram"
+              value={instagram}
+              maxLength={200}
+              onChange={(e) => setInstagram(e.target.value)}
+              placeholder="@seunegocio"
+              autoCapitalize="none"
+              autoCorrect="off"
+            />
+          </Field>
         </Card>
 
         <Card className="flex flex-col gap-3">

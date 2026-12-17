@@ -321,7 +321,53 @@ describe('PublicBookingFlow', () => {
 
     expect(await screen.findByRole('link', { name: /tirar dúvidas no whatsapp/i })).toHaveAttribute('href', 'https://wa.me/5583999990000');
     expect(screen.getByText('Agendamento por EasyAgenda+')).toBeInTheDocument();
-    expect(screen.queryByText('Manutenção Fibra')).not.toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /instagram/i })).not.toBeInTheDocument();
+  });
+
+  it('mostra o botão do Instagram quando o negócio tem perfil', async () => {
+    api.getStorefront.mockResolvedValueOnce({ ...STOREFRONT, instagram: '@studio.aurora' });
+
+    render(<PublicBookingFlow slug="studio-aurora" />);
+
+    expect(await screen.findByRole('link', { name: 'Instagram de Studio Aurora' })).toHaveAttribute('href', 'https://www.instagram.com/studio.aurora/');
+  });
+
+  it('tocar em um serviço no perfil vai direto para os horários dele', async () => {
+    const user = userEvent.setup();
+    render(<PublicBookingFlow slug="studio-aurora" />);
+
+    await user.click(await screen.findByRole('button', { name: /Manutenção Fibra/ }));
+
+    expect(await screen.findByLabelText('Data do agendamento')).toBeInTheDocument();
+    expect(api.getAvailabilityDays).toHaveBeenCalledWith('studio-aurora', { serviceId: 'srv-1', professionalId: 'prof-1' });
+    await waitFor(() => expect(api.getAvailabilityGrid).toHaveBeenCalledWith('studio-aurora', {
+      serviceId: 'srv-1', professionalId: 'prof-1', date: todayIso(),
+    }));
+  });
+
+  it('se falhar ao escolher o serviço no perfil, abre a etapa Serviços com o erro', async () => {
+    const user = userEvent.setup();
+    api.getProfessionals.mockRejectedValue(new Error('falhou'));
+    render(<PublicBookingFlow slug="studio-aurora" />);
+
+    await user.click(await screen.findByRole('button', { name: /Manutenção Fibra/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as profissionais');
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
+  });
+
+  it('com mais de 5 serviços mostra os primeiros e leva à lista completa', async () => {
+    const user = userEvent.setup();
+    const services = Array.from({ length: 7 }, (_, i) => ({ ...STOREFRONT.services[0], id: `srv-${i + 1}`, name: `Serviço ${i + 1}` }));
+    api.getStorefront.mockResolvedValueOnce({ ...STOREFRONT, services });
+    render(<PublicBookingFlow slug="studio-aurora" />);
+
+    expect(await screen.findByText('Serviço 5')).toBeInTheDocument();
+    expect(screen.queryByText('Serviço 6')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver todos os 7 serviços' }));
+    expect(await screen.findByText('Serviço 7')).toBeInTheDocument();
   });
 
   it('aplica a cor do negócio com texto legível sobre ela', async () => {

@@ -24,12 +24,30 @@ const settings = (over: Partial<PublicPageSettings> = {}): PublicPageSettings =>
   description: null,
   comodidades: [],
   mostrarNota: true,
+  instagramHandle: null,
   botCobraSinal: false,
   sinalPadraoPct: null,
   ...over,
 });
 
 const MSG = 'Cadastre a chave Pix antes de ligar a cobrança do sinal pelo robô';
+
+describe('Instagram na página pública', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('normaliza link ou perfil, e vazio remove', async () => {
+    vi.mocked(businessPublicPageRepository.update).mockResolvedValue(settings());
+    await businessPublicPageService.update('b1', { instagramHandle: 'https://www.instagram.com/studio.aurora/' });
+    expect(businessPublicPageRepository.update).toHaveBeenLastCalledWith('b1', { instagramHandle: '@studio.aurora' });
+    await businessPublicPageService.update('b1', { instagramHandle: null });
+    expect(businessPublicPageRepository.update).toHaveBeenLastCalledWith('b1', { instagramHandle: null });
+  });
+
+  it('recusa perfil inválido', async () => {
+    await expect(businessPublicPageService.update('b1', { instagramHandle: 'meu perfil!' })).rejects.toBeInstanceOf(ValidationError);
+    expect(businessPublicPageRepository.update).not.toHaveBeenCalled();
+  });
+});
 
 describe('botCobraSinal na página pública', () => {
   beforeEach(() => vi.clearAllMocks());

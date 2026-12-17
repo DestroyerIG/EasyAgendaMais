@@ -33,6 +33,8 @@ export interface StorefrontDto {
   agendaPausada?: boolean;
   /** Só dígitos, como cadastrado; pode já trazer o 55. */
   whatsapp?: string | null;
+  /** `@perfil` */
+  instagram?: string | null;
   /** Formas de sinal liberadas pelo negócio; sem o campo, só Pix. */
   formasPagamento?: FormaSinal[];
   /** Gateway da conexão ativa; sem o campo ou nulo, Pix manual. */

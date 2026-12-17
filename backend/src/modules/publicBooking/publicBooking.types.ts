@@ -64,6 +64,8 @@ export interface Storefront {
   nota: { media: number; quantidade: number } | null;
   atendeHojeAte: string | null;
   whatsapp: string | null;
+  /** `@perfil` */
+  instagram: string | null;
   agendaPausada: boolean;
   formasPagamento: FormaSinal[];
   /** Gateway da conexão ativa, para a página saber como mostrar o pagamento. */

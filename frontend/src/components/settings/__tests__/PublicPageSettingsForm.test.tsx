@@ -155,6 +155,20 @@ describe('PublicPageSettingsForm — falha ao salvar', () => {
     });
   });
 
+  it('salva o perfil do Instagram e remove quando o campo fica vazio', async () => {
+    const user = userEvent.setup();
+    render(<PublicPageSettingsForm />);
+
+    const campo = await screen.findByLabelText('Perfil do Instagram');
+    await user.type(campo, '@studio.aurora');
+    await user.click(screen.getByRole('button', { name: /salvar alterações/i }));
+    await waitFor(() => expect(businessPublicPageApi.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ instagramHandle: '@studio.aurora' })));
+
+    await user.clear(campo);
+    await user.click(screen.getByRole('button', { name: /salvar alterações/i }));
+    await waitFor(() => expect(businessPublicPageApi.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ instagramHandle: null })));
+  });
+
   it('a nota começa desligada', async () => {
     render(<PublicPageSettingsForm />);
 

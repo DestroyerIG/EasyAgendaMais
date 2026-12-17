@@ -18,6 +18,8 @@ export const UpdatePublicPageSchema = z
     description: z.string().trim().max(500).optional(),
     comodidades: z.array(z.enum(COMODIDADES)).max(COMODIDADES.length).optional(),
     mostrarNota: z.boolean().optional(),
+    /** `perfil`, `@perfil` ou link do instagram.com; o service normaliza. Vazio ou nulo remove. */
+    instagramHandle: z.string().trim().max(200).nullable().optional(),
     botCobraSinal: z.boolean().optional(),
     sinalPadraoPct: z.number().min(1).max(100).nullable().optional(),
   })
@@ -62,6 +64,8 @@ export interface PublicPageSettings {
   description: string | null;
   comodidades: string[];
   mostrarNota: boolean;
+  /** Sempre `@perfil`; o mesmo usado pelo robô do WhatsApp. */
+  instagramHandle: string | null;
   botCobraSinal: boolean;
   /** Sinal geral: vale para o serviço sem porcentagem própria, com a cobrança do sinal ligada. */
   sinalPadraoPct: number | null;

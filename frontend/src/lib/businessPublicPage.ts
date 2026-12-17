@@ -12,6 +12,7 @@ export interface PublicPageSettings {
   description: string | null;
   comodidades: string[];
   mostrarNota: boolean;
+  instagramHandle: string | null;
   botCobraSinal: boolean;
   /** Sinal geral: vale para o serviço sem porcentagem própria, com a cobrança do sinal ligada. */
   sinalPadraoPct: number | null;
