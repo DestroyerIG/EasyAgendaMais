@@ -403,7 +403,7 @@ describe('POST /api/v1/whatsapp/config/menu/reset', () => {
     expect(response.status).toBe(200);
     expect(ordem.filter((o) => o === 'transacao')).toHaveLength(1);
     expect(ordem.slice(0, 3)).toEqual(['segmento', 'transacao', 'delete']);
-    expect(ordem.filter((o) => o === 'insert')).toHaveLength(6);
+    expect(ordem.filter((o) => o === 'insert')).toHaveLength(7);
     expect(ordem.filter((o) => o === 'delete')).toHaveLength(1);
   });
 

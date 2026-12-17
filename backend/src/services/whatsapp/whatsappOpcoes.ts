@@ -10,8 +10,11 @@
 
 import { createHash } from 'node:crypto';
 
-/** Máximo de linhas numa lista, contando "Voltar ao menu". Acima disso a etapa vai em texto. */
-export const MAX_OPCOES_LISTA = 10;
+/**
+ * Máximo de linhas numa lista, contando "Voltar ao menu": 48 horários e o voltar, o tamanho testado no iPhone.
+ * Acima disso a etapa vai em texto.
+ */
+export const MAX_OPCOES_LISTA = 49;
 const MAX_BOTOES = 3;
 const MAX_TITULO_LINHA = 24;
 const MAX_DESCRICAO_LINHA = 72;

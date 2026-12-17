@@ -271,12 +271,13 @@ describe('quando os botões não entram', () => {
   });
 
   it('opções demais vão em texto e o número digitado vale', async () => {
-    mockHorarios.mockReturnValue(Array.from({ length: 12 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`));
+    const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    mockHorarios.mockReturnValue(Array.from({ length: 49 }, (_, i) => hhmm(8 * 60 + i * 5)));
     await receber('oi');
     for (const titulo of ['Agendar', 'Corte', 'Bia']) await tocar(idDe(ultimo(), titulo));
     await tocar(ultimo().opcoes[0]!.id);
     expect(ultimo().rota).toBeUndefined();
-    await receber('12');
-    expect(mockCriar).toHaveBeenCalledWith(NEGOCIO, expect.objectContaining({ time: '19:00' }), expect.anything());
+    await receber('49');
+    expect(mockCriar).toHaveBeenCalledWith(NEGOCIO, expect.objectContaining({ time: '12:00' }), expect.anything());
   });
 });

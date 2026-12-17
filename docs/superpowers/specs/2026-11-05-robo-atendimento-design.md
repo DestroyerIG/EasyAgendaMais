@@ -62,7 +62,7 @@ Até 6 opções padrão, nesta ordem:
 | 5 | Instagram | Só com perfil cadastrado |
 | 6 | Falar com a equipe | Sempre |
 
-"Encerrar atendimento" sai do padrão, porque a sessão expira sozinha. "Avaliação pós-atendimento" sai de todos os menus.
+"Encerrar atendimento" sai do padrão, porque a sessão expira sozinha (voltou ao padrão em 2026-12-17, como 7ª opção). "Avaliação pós-atendimento" sai de todos os menus.
 
 ### Textos por segmento (decisão do Claude)
 

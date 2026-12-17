@@ -26,8 +26,8 @@ describe('menuPadrao', () => {
     expect(`${m[0].emoji} ${m[0].label}`).toBe(um);
     expect(`${m[1].emoji} ${m[1].label}`).toBe(dois);
     expect(m.slice(2).map((o) => `${o.emoji} ${o.label}`)).toEqual(
-      ['🔄 Remarcar ou cancelar', '🎉 Promoções', '📱 Instagram', '💬 Falar com a equipe']);
-    expect(m.map((o) => o.handler)).toEqual(['schedule', 'view_services', 'manage', 'promotions', 'instagram', 'attendant']);
+      ['🔄 Remarcar ou cancelar', '🎉 Promoções', '📱 Instagram', '💬 Falar com a equipe', '🚪 Encerrar atendimento']);
+    expect(m.map((o) => o.handler)).toEqual(['schedule', 'view_services', 'manage', 'promotions', 'instagram', 'attendant', 'end_session']);
   });
 });
 
@@ -97,7 +97,22 @@ describe('garantirMenuAtual', () => {
     await garantirMenuAtual('b1', 'barbearia');
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(textos(tx.$executeRaw as never).concat(textos(tx.$queryRaw as never)).join('|')).toContain('DELETE FROM whatsapp_menu_options');
-    expect(tx.$executeRaw.mock.calls.filter((c) => sqlDe(c[0]).includes('INSERT'))).toHaveLength(6);
+    expect(tx.$executeRaw.mock.calls.filter((c) => sqlDe(c[0]).includes('INSERT'))).toHaveLength(7);
+  });
+
+  it('menu padrão de 6 opções, sem "Encerrar atendimento", ganha a 7ª', async () => {
+    mockQueryRaw.mockResolvedValueOnce(sem(comoPadrao('barbearia'), 'end_session'));
+    await garantirMenuAtual('b1', 'barbearia');
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    const valores = tx.$executeRaw.mock.calls.flatMap((c) => (c[0] as { values?: unknown[] }).values ?? []);
+    expect(valores).toContain('Encerrar atendimento');
+  });
+
+  it('menu de 6 opções com uma linha renomeada não ganha a 7ª', async () => {
+    const rows = sem(comoPadrao('barbearia'), 'end_session').map((r, i) => (i === 3 ? { ...r, label: 'Ofertas', updated_at: T1 } : r));
+    mockQueryRaw.mockResolvedValueOnce(rows);
+    await garantirMenuAtual('b1', 'barbearia');
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
 
   it('menu de 8 opções gravado pelo PR 1 é trocado', async () => {
@@ -198,8 +213,8 @@ describe('getMenuOptions e segmentoDoNegocio', () => {
       .mockResolvedValueOnce([]) // nenhuma linha
       .mockResolvedValueOnce(comoPadrao('barbearia')); // depois do seed
     const rows = await getMenuOptions('b1');
-    expect(mockExecuteRaw).toHaveBeenCalledTimes(6);
-    expect(rows).toHaveLength(6);
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(7);
+    expect(rows).toHaveLength(7);
   });
 
   it('segmentoDoNegocio sem linha de configuração devolve outro', async () => {

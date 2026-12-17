@@ -40,7 +40,7 @@ O código Pix não ganha botão de copiar: em teste de 2026-12-17 a mensagem apa
 - Mais de 10 opções numa lista (`MAX_OPCOES_LISTA`) ou corpo acima de 1024 caracteres.
 - A Evolution recusou o envio. Em timeout o texto não é mandado, para não duplicar a pergunta.
 
-A lista de 48 horários funcionou no iPhone. O limite pode subir depois do mesmo teste no Android e no Web.
+A lista de 48 horários funcionou no iPhone, e o limite subiu para 48 opções mais o "Voltar ao menu". O Android e o Web são conferidos no negócio piloto, o único com botões ligados.
 
 ## Fora do escopo
 
