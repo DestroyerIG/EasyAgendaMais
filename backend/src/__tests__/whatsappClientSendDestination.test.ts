@@ -1,6 +1,8 @@
 import { vi, describe, it, beforeEach, expect } from 'vitest';
 
 const mockSendTextMessage = vi.hoisted(() => vi.fn());
+const mockSendInteractive = vi.hoisted(() => vi.fn());
+const mockSuportaBotoes = vi.hoisted(() => vi.fn());
 const mockHealthCheck = vi.hoisted(() => vi.fn());
 const mockGetInstanceStatus = vi.hoisted(() => vi.fn());
 const mockGetInstanceMe = vi.hoisted(() => vi.fn());
@@ -38,6 +40,8 @@ vi.mock('../services/evolutionApiService.js', () => ({
   getQrCode: mockGetQrCode,
   logoutInstance: mockLogoutInstance,
   sendTextMessage: mockSendTextMessage,
+  sendInteractiveMessage: mockSendInteractive,
+  evolutionSuportaBotoes: mockSuportaBotoes,
   getEvolutionConfig: mockGetEvolutionConfig,
   EvolutionApiError: MockEvolutionApiError,
   isSessionStateError: mockIsSessionStateError,
@@ -238,5 +242,48 @@ describe('whatsappClient destination resolution', () => {
     expect(mockCreateInstance).toHaveBeenCalled();
     expect(mockConnectInstance).toHaveBeenCalled();
     expect(mockGetQrCode).toHaveBeenCalled();
+  });
+
+  describe('mensagem com botões', () => {
+    const interativo = { rota: 'sendList' as const, corpo: { title: 'T' } };
+    const enviar = (extra: Record<string, unknown> = {}) => sendWhatsAppText('558396311811', 'Oi', {
+      remoteJidOriginal: '558396311811@s.whatsapp.net', instanceName: 'tenant-alpha', interativo, ...extra,
+    });
+    beforeEach(() => {
+      mockSuportaBotoes.mockResolvedValue(true);
+      mockSendInteractive.mockResolvedValue({ payload: { key: { id: 'M1' } }, meta: { endpoint: '/message/sendList/tenant-alpha' } });
+    });
+
+    it('manda só a versão clicável e devolve o id da mensagem', async () => {
+      const onProviderResult = vi.fn();
+      expect(await enviar({ onProviderResult })).toBe(true);
+      expect(mockSendInteractive).toHaveBeenCalledWith(expect.objectContaining({ ...interativo, phone: '558396311811', instanceName: 'tenant-alpha' }));
+      expect(mockSendTextMessage).not.toHaveBeenCalled();
+      expect(onProviderResult).toHaveBeenCalledWith({ providerMessageId: 'M1' });
+    });
+
+    it('Evolution antiga: vai em texto', async () => {
+      mockSuportaBotoes.mockResolvedValue(false);
+      expect(await enviar()).toBe(true);
+      expect(mockSendInteractive).not.toHaveBeenCalled();
+      expect(mockSendTextMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('Evolution recusou: vai em texto', async () => {
+      mockSendInteractive.mockRejectedValue(new MockEvolutionApiError('recusado', { status: 400 }));
+      expect(await enviar()).toBe(true);
+      expect(mockSendTextMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('sem resposta (timeout): não manda o texto para não duplicar', async () => {
+      mockSendInteractive.mockRejectedValue(new MockEvolutionApiError('timeout', { code: 'EVOLUTION_TIMEOUT' }));
+      expect(await enviar()).toBe(false);
+      expect(mockSendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it('as travas de destino valem também para botões', async () => {
+      expect(await enviar({ fromMe: true })).toBe(false);
+      expect(mockSendInteractive).not.toHaveBeenCalled();
+    });
   });
 });

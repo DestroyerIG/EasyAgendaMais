@@ -16,6 +16,7 @@ import { goBackToMainMenu, normalizeChoice, formatarTexto } from './whatsappFlow
 import { formatTimeHm } from './utils/timeUtils.js';
 import { proximosDiasAgendaveis } from './utils/diasAgendaveis.js';
 import { automacoesGatilhos } from '../../modules/whatsappAutomacoes/gatilhos.service.js';
+import { opcoesDeTextos, opcoesRemarcarOuCancelar, type MensagemDoRobo } from './whatsappOpcoes.js';
 import { recebimentosRepository } from '../../modules/recebimentos/recebimentos.repository.js';
 
 // ==================== UTILITÁRIO DE DATA (FIX Bug 5) ====================
@@ -56,9 +57,13 @@ export const agendamentoExemplo = (agora: Date): AppointmentListRow => ({
   status: 'confirmado',
 });
 
-interface BookingMessageResult {
-  message: string;
-}
+type BookingMessageResult = MensagemDoRobo;
+
+const textoDoAgendamento = (a: AppointmentListRow): string =>
+  `📅 ${new Date(a.date).toLocaleDateString('pt-BR')} às ${formatTimeHm(a.time)}`;
+
+const opcoesDeAgendamentos = (appointments: AppointmentListRow[]) =>
+  opcoesDeTextos(appointments.map(textoDoAgendamento), 'Ver agendamentos');
 
 /** O exemplo não tem serviço nem profissional: usa os primeiros ativos para a escolha de data achar horários. */
 const agendamentoExemploCompleto = async (businessId: string): Promise<AppointmentListRow[]> => {
@@ -100,13 +105,12 @@ export const handleCancelAppointment = async (
 
     let message = await formatarTexto(config.cancel_list_message, businessId) + '\n\n';
     appointments.forEach((appointment, index) => {
-      const date = new Date(appointment.date).toLocaleDateString('pt-BR');
-      message += `*${index + 1}* • 📅 ${date} às ${formatTimeHm(appointment.time)}\n`;
+      message += `*${index + 1}* • ${textoDoAgendamento(appointment)}\n`;
     });
     message += '\n' + await formatarTexto(config.cancel_list_hint, businessId);
 
     await updateSession(phone, businessId, STEPS.CONFIRM_CANCEL, { appointments });
-    return { message };
+    return { message, opcoes: opcoesDeAgendamentos(appointments) };
   } catch (error) {
     logger.error({ err: error }, 'Erro ao listar agendamentos para cancelamento');
     return { message: await formatarTexto(config.list_error_message, businessId) };
@@ -129,12 +133,18 @@ export const handleConfirmCancel = async (
   const appointments = data.appointments as AppointmentListRow[] | undefined;
 
   if (!appointments || appointmentIndex < 0 || appointmentIndex >= appointments.length) {
-    return { message: await formatarTexto(config.invalid_list_choice_message, businessId) };
+    return {
+      message: await formatarTexto(config.invalid_list_choice_message, businessId),
+      ...(appointments?.length ? { opcoes: opcoesDeAgendamentos(appointments) } : {}),
+    };
   }
 
   const selectedAppointment = appointments[appointmentIndex];
   if (!selectedAppointment) {
-    return { message: await formatarTexto(config.invalid_list_choice_message, businessId) };
+    return {
+      message: await formatarTexto(config.invalid_list_choice_message, businessId),
+      ...(appointments?.length ? { opcoes: opcoesDeAgendamentos(appointments) } : {}),
+    };
   }
   return cancelarAgendamento(phone, businessId, selectedAppointment.id, config, simulado);
 };
@@ -156,7 +166,7 @@ const cancelarAgendamento = async (
       });
       if (count === 0) {
         const menu = await goBackToMainMenu(phone, businessId);
-        return { message: await formatarTexto(config.appointment_inactive_message, businessId) + '\n\n' + menu.message };
+        return { ...menu, message: await formatarTexto(config.appointment_inactive_message, businessId) + '\n\n' + menu.message };
       }
       void automacoesGatilhos.aoCancelar(businessId, appointmentId)
         .catch((err) => logger.warn({ err, appointmentId }, 'Gatilho da lista de espera falhou'));
@@ -165,7 +175,7 @@ const cancelarAgendamento = async (
         .catch((err) => logger.warn({ err, appointmentId }, 'Lembrete de devolver o sinal falhou'));
     }
     const mainMenu = await goBackToMainMenu(phone, businessId);
-    return { message: await formatarTexto(config.cancel_success_message, businessId) + '\n\n' + mainMenu.message };
+    return { ...mainMenu, message: await formatarTexto(config.cancel_success_message, businessId) + '\n\n' + mainMenu.message };
   } catch (error) {
     logger.error({ err: error }, 'Erro ao cancelar agendamento');
     return { message: await formatarTexto(config.cancel_failed_message, businessId) };
@@ -198,13 +208,12 @@ export const handleRescheduleAppointment = async (
 
     let message = await formatarTexto(config.reschedule_list_message, businessId) + '\n\n';
     appointments.forEach((appointment, index) => {
-      const date = new Date(appointment.date).toLocaleDateString('pt-BR');
-      message += `*${index + 1}* • 📅 ${date} às ${formatTimeHm(appointment.time)}\n`;
+      message += `*${index + 1}* • ${textoDoAgendamento(appointment)}\n`;
     });
     message += '\n' + await formatarTexto(config.reschedule_list_hint, businessId);
 
     await updateSession(phone, businessId, STEPS.CONFIRM_RESCHEDULE, { appointments });
-    return { message };
+    return { message, opcoes: opcoesDeAgendamentos(appointments) };
   } catch (error) {
     logger.error({ err: error }, 'Erro ao listar agendamentos para reagendamento');
     return { message: await formatarTexto(config.list_error_message, businessId) };
@@ -227,12 +236,18 @@ export const handleConfirmReschedule = async (
   const appointments = data.appointments as AppointmentListRow[] | undefined;
 
   if (!appointments || appointmentIndex < 0 || appointmentIndex >= appointments.length) {
-    return { message: await formatarTexto(config.invalid_list_choice_message, businessId) };
+    return {
+      message: await formatarTexto(config.invalid_list_choice_message, businessId),
+      ...(appointments?.length ? { opcoes: opcoesDeAgendamentos(appointments) } : {}),
+    };
   }
 
   const appointment = appointments[appointmentIndex];
   if (!appointment) {
-    return { message: await formatarTexto(config.invalid_list_choice_message, businessId) };
+    return {
+      message: await formatarTexto(config.invalid_list_choice_message, businessId),
+      ...(appointments?.length ? { opcoes: opcoesDeAgendamentos(appointments) } : {}),
+    };
   }
   return iniciarRemarcacao(phone, businessId, appointment, config, agenda);
 };
@@ -274,10 +289,8 @@ const iniciarRemarcacao = async (
   const dates = proximosDiasAgendaveis(agenda.businessSettings, 7, agenda.now);
 
   let message = await formatarTexto(config.new_date_title, businessId) + '\n\n';
-  dates.forEach((dateStr, index) => {
-    const day = formatDateBR(dateStr, { weekday: 'short', day: '2-digit', month: '2-digit' });
-    message += `*${index + 1}* • 📅 ${day}\n`;
-  });
+  const dias = dates.map((d) => formatDateBR(d, { weekday: 'short', day: '2-digit', month: '2-digit' }));
+  dias.forEach((day, index) => { message += `*${index + 1}* • 📅 ${day}\n`; });
 
   // Persiste availableDates para que handleChooseDateStep encontre as datas corretas
   await updateSession(phone, businessId, STEPS.CHOOSE_DATE, {
@@ -285,7 +298,7 @@ const iniciarRemarcacao = async (
     availableDates: dates,
   });
 
-  return { message };
+  return { message, opcoes: opcoesDeTextos(dias, 'Ver datas') };
 };
 
 // ==================== REMARCAR OU CANCELAR ====================
@@ -293,8 +306,7 @@ const iniciarRemarcacao = async (
 const montarListaManage = async (appointments: AppointmentListRow[], config: BotConfig, businessId: string): Promise<string> => {
   let message = await formatarTexto(config.manage_list_message, businessId) + '\n\n';
   appointments.forEach((appointment, index) => {
-    const date = new Date(appointment.date).toLocaleDateString('pt-BR');
-    message += `*${index + 1}* • 📅 ${date} às ${formatTimeHm(appointment.time)}\n`;
+    message += `*${index + 1}* • ${textoDoAgendamento(appointment)}\n`;
   });
   message += '\n*0* • ↩️ Voltar ao menu';
   return message;
@@ -313,7 +325,7 @@ const perguntarAcaoManage = async (
   config: BotConfig,
 ): Promise<BookingMessageResult> => {
   await updateSession(phone, businessId, STEPS.MANAGE_ACTION, { appointment });
-  return { message: await textoAcaoManage(appointment, config, businessId) };
+  return { message: await textoAcaoManage(appointment, config, businessId), opcoes: opcoesRemarcarOuCancelar() };
 };
 
 export const handleManageAppointments = async (
@@ -338,14 +350,14 @@ export const handleManageAppointments = async (
     const primeiro = appointments?.[0];
     if (!primeiro) {
       const menu = await goBackToMainMenu(phone, businessId);
-      return { message: await formatarTexto(config.manage_no_appointments_message, businessId) + '\n\n' + menu.message };
+      return { ...menu, message: await formatarTexto(config.manage_no_appointments_message, businessId) + '\n\n' + menu.message };
     }
     if (appointments.length === 1) {
       return await perguntarAcaoManage(phone, businessId, primeiro, config);
     }
 
     await updateSession(phone, businessId, STEPS.MANAGE_CHOOSE, { appointments });
-    return { message: await montarListaManage(appointments, config, businessId) };
+    return { message: await montarListaManage(appointments, config, businessId), opcoes: opcoesDeAgendamentos(appointments) };
   } catch (error) {
     logger.error({ err: error }, 'Erro ao listar agendamentos para remarcar ou cancelar');
     return { message: await formatarTexto(config.list_error_message, businessId) };
@@ -368,7 +380,10 @@ export const handleManageChoose = async (
   const appointments = (data.appointments as AppointmentListRow[] | undefined) ?? [];
   const selecionado = numero != null ? appointments[numero - 1] : undefined;
   if (!selecionado) {
-    return { message: formatMessage(config.invalid_option_message) + '\n\n' + await montarListaManage(appointments, config, businessId) };
+    return {
+      message: formatMessage(config.invalid_option_message) + '\n\n' + await montarListaManage(appointments, config, businessId),
+      opcoes: opcoesDeAgendamentos(appointments),
+    };
   }
   return perguntarAcaoManage(phone, businessId, selecionado, config);
 };
@@ -395,5 +410,8 @@ export const handleManageAction = async (
   if (numero === 1) return iniciarRemarcacao(phone, businessId, appointment, config, agenda);
   if (numero === 2) return cancelarAgendamento(phone, businessId, appointment.id, config, simulado);
 
-  return { message: formatMessage(config.invalid_option_message) + '\n\n' + await textoAcaoManage(appointment, config, businessId) };
+  return {
+    message: formatMessage(config.invalid_option_message) + '\n\n' + await textoAcaoManage(appointment, config, businessId),
+    opcoes: opcoesRemarcarOuCancelar(),
+  };
 };

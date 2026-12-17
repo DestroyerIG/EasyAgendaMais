@@ -7,6 +7,7 @@ import logger from '../../utils/logger.js';
 import { inboxRecorder } from '../../modules/whatsappInbox/inbox.recorder.js';
 import { ehAutomatica } from '../../modules/whatsappInbox/inbox.rules.js';
 import type { Origem } from '../../modules/whatsappInbox/inbox.types.js';
+import type { EnvioInterativo } from './whatsappOpcoes.js';
 
 export interface SendWhatsAppMessageContext {
   remoteJidOriginal?: string | null;
@@ -20,6 +21,8 @@ export interface SendWhatsAppMessageContext {
   origin?: Origem;
   sentByUserId?: string | null;
   onProviderResult?: (r: { providerMessageId: string | null }) => void;
+  /** Versão clicável da mensagem (botões ou lista); o texto é a reserva. */
+  interativo?: EnvioInterativo;
   [key: string]: unknown;
 }
 

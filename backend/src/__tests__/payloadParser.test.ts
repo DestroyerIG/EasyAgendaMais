@@ -160,4 +160,27 @@ describe('parseEvolutionWebhook', () => {
       expect(() => parseEvolutionWebhook({ event: null } as unknown as Record<string, unknown>)).not.toThrow();
     });
   });
+
+  describe('toque em botão ou lista', () => {
+    const com = (message: unknown) => parseEvolutionWebhook({ ...DIRECT_PAYLOAD, data: { ...DIRECT_PAYLOAD.data, message } });
+    const lista = { listResponseMessage: { title: 'Corte', singleSelectReply: { selectedRowId: 'id-1' } } };
+
+    it.each([
+      ['botão no iPhone', { buttonsResponseMessage: { selectedButtonId: 'id-1', selectedDisplayText: 'Corte' } }],
+      ['botão no Android e no Web', { templateButtonReplyMessage: { selectedId: 'id-1', selectedDisplayText: 'Corte' } }],
+      ['lista', lista],
+      ['native flow', { interactiveResponseMessage: { body: { text: 'Corte' }, nativeFlowResponseMessage: { paramsJson: '{"id":"id-1"}' } } }],
+      ['lista em mensagem temporária', { ephemeralMessage: { message: lista } }],
+    ])('%s', (_nome, message) => {
+      expect(com(message)).toMatchObject({ opcaoId: 'id-1', text: 'Corte' });
+    });
+
+    it('mensagem comum não tem opção', () => {
+      expect(com({ conversation: 'oi' })).toMatchObject({ opcaoId: null, text: 'oi' });
+    });
+
+    it('paramsJson quebrado não derruba a leitura', () => {
+      expect(com({ interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{' } } })).toMatchObject({ opcaoId: null, text: null });
+    });
+  });
 });

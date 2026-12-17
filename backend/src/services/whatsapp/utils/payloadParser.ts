@@ -18,7 +18,10 @@ export interface ParsedEvolutionWebhook {
   fromMe: boolean;
   sender: string | null;
   destination: string | null;
+  /** Texto digitado ou, num toque em botão/lista, o texto da opção. */
   text: string | null;
+  /** Id da opção tocada; null em mensagem comum. */
+  opcaoId: string | null;
   messageType: string | null;
   timestamp: number | null;
   raw: unknown;
@@ -37,6 +40,49 @@ const extractText = (message: unknown): string | null => {
     ?? ((msg.documentMessage as Record<string, unknown> | undefined)?.caption as string | undefined)
     ?? null
   ) || null;
+};
+
+// ── Toque em botão ou lista ───────────────────────────────────────────────────
+
+const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {});
+const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** Cada aparelho responde num formato: iPhone usa `buttons`, Android e Web usam `template`; lista é igual em todos. */
+const extractToque = (message: unknown, nivel = 0): { id: string; texto: string | null } | null => {
+  const msg = objeto(message);
+
+  const botao = objeto(msg.buttonsResponseMessage);
+  const modelo = objeto(msg.templateButtonReplyMessage);
+  const lista = objeto(msg.listResponseMessage);
+  const fluxo = objeto(msg.interactiveResponseMessage);
+
+  const candidatos: Array<[unknown, unknown]> = [
+    [botao.selectedButtonId, botao.selectedDisplayText],
+    [modelo.selectedId, modelo.selectedDisplayText],
+    [objeto(lista.singleSelectReply).selectedRowId, lista.title],
+  ];
+  const params = textoOuNulo(objeto(fluxo.nativeFlowResponseMessage).paramsJson);
+  if (params) {
+    try {
+      candidatos.push([objeto(JSON.parse(params)).id, objeto(fluxo.body).text]);
+    } catch {
+      // paramsJson ilegível: segue como mensagem sem toque
+    }
+  }
+  for (const [id, texto] of candidatos) {
+    const valor = textoOuNulo(id);
+    if (valor) return { id: valor, texto: textoOuNulo(texto) };
+  }
+
+  // Mensagem temporária ou de visualização única embrulha a resposta.
+  if (nivel < 2) {
+    for (const envelope of ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2']) {
+      const dentro = objeto(msg[envelope]).message;
+      const toque = dentro ? extractToque(dentro, nivel + 1) : null;
+      if (toque) return toque;
+    }
+  }
+  return null;
 };
 
 // ── Extração do messageId ─────────────────────────────────────────────────────
@@ -102,7 +148,8 @@ export const parseEvolutionWebhook = (rawBody: unknown): ParsedEvolutionWebhook 
 
     // Message content
     const msgBlock = data.message ?? messages?.[0]?.message ?? rb.message ?? null;
-    const text = extractText(msgBlock);
+    const toque = extractToque(msgBlock);
+    const text = toque ? (toque.texto ?? 'Opção escolhida') : extractText(msgBlock);
     const messageType = (data.messageType ?? messages?.[0]?.messageType ?? null) as string | null;
 
     // Timestamp
@@ -122,6 +169,7 @@ export const parseEvolutionWebhook = (rawBody: unknown): ParsedEvolutionWebhook 
       sender,
       destination,
       text,
+      opcaoId: toque?.id ?? null,
       messageType,
       timestamp,
       raw: rawBody,
