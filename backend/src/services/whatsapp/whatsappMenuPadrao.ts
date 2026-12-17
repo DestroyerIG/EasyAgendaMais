@@ -25,6 +25,7 @@ export const menuPadrao = (segmento: Segmento): MenuOption[] => {
     { order: 4, emoji: '🎉', label: 'Promoções', handler: 'promotions' },
     { order: 5, emoji: '📱', label: 'Instagram', handler: 'instagram' },
     { order: 6, emoji: '💬', label: 'Falar com a equipe', handler: 'attendant' },
+    { order: 7, emoji: '🚪', label: 'Encerrar atendimento', handler: 'end_session' },
   ];
 };
 
@@ -61,6 +62,13 @@ const igualA = (ordenadas: MenuOptionRow[], menu: Impressao[]): boolean =>
   menu.length === ordenadas.length &&
   menu.every((o, i) => o.emoji === ordenadas[i].emoji && o.label === ordenadas[i].label && o.handler === ordenadas[i].handler);
 
+/** O menu padrão de novembro, sem "Encerrar atendimento": só para reconhecer quem nunca o personalizou. */
+const menuPadraoSemEncerrar = (segmento: Segmento): MenuOption[] =>
+  menuPadrao(segmento).filter((o) => o.handler !== 'end_session');
+
+const padraoDoSegmento = (ordenadas: MenuOptionRow[], segmento: Segmento): boolean =>
+  igualA(ordenadas, menuPadrao(segmento)) || igualA(ordenadas, menuPadraoSemEncerrar(segmento));
+
 /** Verdadeiro se as linhas são exatamente o `menuPadrao` do segmento (mesma ordem, emoji, nome e handler). */
 export const mesmoMenu = (rows: MenuOptionRow[], segmento: Segmento): boolean => igualA(ordenar(rows), menuPadrao(segmento));
 
@@ -80,6 +88,6 @@ export const menuNaoPersonalizado = (rows: MenuOptionRow[], segmento?: Segmento)
   const ordenadas = ordenar(rows);
   if (!ordenadas.every((r) => r.type === 'system' && r.active)) return false;
   if (MENUS_ANTIGOS.some((m) => igualA(ordenadas, m))) return true;
-  if (segmento && igualA(ordenadas, menuPadrao(segmento))) return true;
-  return SEGMENTOS_VALIDOS.some((s) => igualA(ordenadas, menuPadrao(s))) && ordenadas.every(intocada);
+  if (segmento && padraoDoSegmento(ordenadas, segmento)) return true;
+  return SEGMENTOS_VALIDOS.some((s) => padraoDoSegmento(ordenadas, s)) && ordenadas.every(intocada);
 };
