@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictError, ValidationError } from '../../utils/errors.js';
 import { EXTENSAO, tipoPelosBytes, urlPublica } from '../arquivos/arquivos.rules.js';
 import { arquivosStorage } from '../arquivos/arquivos.storage.js';
+import { normalizarInstagram } from '../../services/whatsapp/whatsappMenu.js';
 import { businessPublicPageRepository } from './businessPublicPage.repository.js';
 import type { PublicPageSettings, UpdatePublicPageInput, UploadImageInput } from './businessPublicPage.types.js';
 
@@ -45,7 +46,10 @@ export const businessPublicPageService = {
       if (!pct || pct <= 0) throw new ValidationError('Informe a porcentagem do sinal geral');
     }
 
-    return businessPublicPageRepository.update(businessId, data);
+    const dados = data.instagramHandle === undefined
+      ? data
+      : { ...data, instagramHandle: normalizarInstagram(data.instagramHandle ?? '') };
+    return businessPublicPageRepository.update(businessId, dados);
   },
 
   async checkSlugAvailability(slug: string, businessId: string): Promise<boolean> {

@@ -147,6 +147,6 @@ export function NavegacaoPublica({
   );
 }
 
-export function MarcaPlataforma() {
-  return <p className="bg-surface pb-2 text-center text-[11px] text-muted">Agendamento por EasyAgenda+</p>;
+export function MarcaPlataforma({ className }: { className?: string }) {
+  return <p className={cn('pb-2 text-center text-[11px] text-muted', className)}>Agendamento por EasyAgenda+</p>;
 }

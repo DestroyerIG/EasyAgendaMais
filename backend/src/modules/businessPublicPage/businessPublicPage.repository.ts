@@ -11,7 +11,7 @@ export const businessPublicPageRepository = {
       where: { id: businessId },
       select: {
         slug: true, pixKey: true, pixKeyType: true, logoUrl: true, brandColor: true, galleryPhotos: true, address: true,
-        coverUrl: true, description: true, comodidades: true, mostrarNota: true, botCobraSinal: true, sinalPadraoPct: true,
+        coverUrl: true, description: true, comodidades: true, mostrarNota: true, instagramHandle: true, botCobraSinal: true, sinalPadraoPct: true,
       },
     });
     return business && comPercentualNumerico(business);
@@ -31,7 +31,7 @@ export const businessPublicPageRepository = {
       data,
       select: {
         slug: true, pixKey: true, pixKeyType: true, logoUrl: true, brandColor: true, galleryPhotos: true, address: true,
-        coverUrl: true, description: true, comodidades: true, mostrarNota: true, botCobraSinal: true, sinalPadraoPct: true,
+        coverUrl: true, description: true, comodidades: true, mostrarNota: true, instagramHandle: true, botCobraSinal: true, sinalPadraoPct: true,
       },
     });
     return comPercentualNumerico(atualizado);

@@ -12,7 +12,7 @@ import { Button, Icon } from '@/components/ui';
 import { ClubeVitrine } from '@/components/clube/AdesaoClube';
 import { cn } from '@/lib/cn';
 import { termosDe } from '@/lib/vocabulario';
-import { dataCurta, dataPorExtenso, formatarDuracao, hojeIso } from '@/lib/agendamentoPublico';
+import { dataCurta, dataPorExtenso, formatarDuracao, formatCurrency, hojeIso } from '@/lib/agendamentoPublico';
 import {
   CabecalhoPublico, CascaPublica, MarcaPlataforma, NavegacaoPublica, ProgressoEtapas, type AbaPublica,
 } from './CascaPublica';
@@ -24,8 +24,8 @@ import { PerfilNegocio } from './PerfilNegocio';
 
 type Step = 'perfil' | 'servico' | 'profissional' | 'horario' | 'pagamento';
 
-const ABA_DA_ETAPA: Record<Exclude<Step, 'pagamento'>, AbaPublica> = {
-  perfil: 'inicio', servico: 'servicos', profissional: 'servicos', horario: 'horario',
+const ABA_DA_ETAPA: Record<Exclude<Step, 'perfil' | 'pagamento'>, AbaPublica> = {
+  servico: 'servicos', profissional: 'servicos', horario: 'horario',
 };
 
 const INTERVALO_SITUACAO_MS = 10_000;
@@ -46,8 +46,6 @@ const SEM_SERVICOS = 'Nenhum serviço disponível para agendamento online no mom
 const formatDeadline = (expiresAt: string): string =>
   new Date(expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-const formatCurrency = (value: number): string =>
-  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const numeroWhatsapp = (whatsapp: string | null | undefined): string | null => {
   const digitos = (whatsapp ?? '').replace(/\D/g, '');
@@ -251,15 +249,15 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
       .finally(() => setLoading(false));
   }, [slug]);
 
-  const loadAvailability = async (selectedDate: string, profissional = professionalId) => {
+  const loadAvailability = async (selectedDate: string, profissional = professionalId, servico = serviceId) => {
     setDate(selectedDate);
     setTime(null);
     setError(null);
-    if (!serviceId || !profissional || !selectedDate) return;
+    if (!servico || !profissional || !selectedDate) return;
     const consulta = ++consultaHorarios.current;
     setLoadingSlots(true);
     try {
-      const slots = await publicBookingApi.getAvailabilityGrid(slug, { serviceId, professionalId: profissional, date: selectedDate });
+      const slots = await publicBookingApi.getAvailabilityGrid(slug, { serviceId: servico, professionalId: profissional, date: selectedDate });
       if (consulta === consultaHorarios.current) setAvailableSlots(slots);
     } catch {
       if (consulta !== consultaHorarios.current) return;
@@ -271,10 +269,10 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
   };
 
   /** Sem as vagas a faixa de dias ainda funciona, então uma falha aqui não interrompe o fluxo. */
-  const loadVagas = async (profissional: string): Promise<string | undefined> => {
-    if (!serviceId) return undefined;
+  const loadVagas = async (profissional: string, servico: string | null): Promise<string | undefined> => {
+    if (!servico) return undefined;
     try {
-      const dias = await publicBookingApi.getAvailabilityDays(slug, { serviceId, professionalId: profissional });
+      const dias = await publicBookingApi.getAvailabilityDays(slug, { serviceId: servico, professionalId: profissional });
       setVagasPorDia(Object.fromEntries(dias.map((d) => [d.date, d.vagas])));
       return dias.find((d) => d.vagas > 0)?.date;
     } catch {
@@ -283,32 +281,41 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
     }
   };
 
-  const goToHorario = async (profissional: string) => {
+  const goToHorario = async (profissional: string, servico = serviceId) => {
     setStep('horario');
-    const primeiroDiaComVaga = await loadVagas(profissional);
-    await loadAvailability(date || primeiroDiaComVaga || hojeIso(), profissional);
+    const primeiroDiaComVaga = await loadVagas(profissional, servico);
+    await loadAvailability(date || primeiroDiaComVaga || hojeIso(), profissional, servico);
   };
 
-  const confirmService = async () => {
-    if (!serviceId) return;
+  // O serviço vem por parâmetro quando é escolhido no perfil: o estado só muda no próximo render.
+  const confirmService = async (servico = serviceId) => {
+    if (!servico) return;
     setError(null);
     setLoadingNext(true);
     try {
       const list = professionals.length > 0 ? professionals : await publicBookingApi.getProfessionals(slug);
       setProfessionals(list);
       if (list.length === 0) {
+        setStep('servico');
         setError('O agendamento online está indisponível no momento. Entre em contato diretamente com o estabelecimento.');
       } else if (list.length === 1) {
         setProfessionalId(list[0].id);
-        void goToHorario(list[0].id);
+        void goToHorario(list[0].id, servico);
       } else {
         setStep('profissional');
       }
     } catch {
+      setStep('servico');
       setError(`Não foi possível carregar ${prof.osP}. Tente novamente.`);
     } finally {
       setLoadingNext(false);
     }
+  };
+
+  /** Serviço tocado no perfil: pula a etapa Serviços. Se algo falhar, ela abre com o serviço marcado. */
+  const escolherNoPerfil = (id: string) => {
+    setServiceId(id);
+    void confirmService(id);
   };
 
   const confirmProfessional = () => {
@@ -457,7 +464,7 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
             </a>
           )}
         </div>
-        <MarcaPlataforma />
+        <MarcaPlataforma className="bg-surface" />
       </CascaPublica>
     );
   }
@@ -483,18 +490,21 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
       : null;
   const sinalDoResumo = reserva ? reserva.sinal : (selectedService?.depositAmount ?? 0);
   const semSinal = sinalDoResumo <= 0;
-  const tituloEtapa: Record<Step, string> = {
-    perfil: 'Perfil', servico: 'Serviços', profissional: prof.S, horario: 'Horário', pagamento: 'Pagamento',
+  const tituloEtapa: Record<Exclude<Step, 'perfil'>, string> = {
+    servico: 'Serviços', profissional: prof.S, horario: 'Horário', pagamento: 'Pagamento',
   };
 
   return (
     <CascaPublica cor={vitrine.brandColor}>
-      <CabecalhoPublico
-        negocio={vitrine.name}
-        titulo={reservaFinalizada ? 'Confirmação' : tituloEtapa[step]}
-        logoUrl={vitrine.logoUrl}
-        onVoltar={step === 'pagamento' && !reserva ? () => setStep('horario') : undefined}
-      />
+      {/* No perfil o nome e a logo já aparecem na capa. */}
+      {step !== 'perfil' && (
+        <CabecalhoPublico
+          negocio={vitrine.name}
+          titulo={reservaFinalizada ? 'Confirmação' : tituloEtapa[step]}
+          logoUrl={vitrine.logoUrl}
+          onVoltar={step === 'pagamento' && !reserva ? () => setStep('horario') : undefined}
+        />
+      )}
 
       <main className={cn('flex-1', step !== 'perfil' && 'px-4 pb-6 pt-4')}>
         {error && (
@@ -512,6 +522,10 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
             storefront={vitrine}
             especialidade={segmento === 'outro' ? null : prof.S}
             semServicos={semServicos ? SEM_SERVICOS : null}
+            whatsapp={whatsapp}
+            ocupado={loadingNext}
+            onServico={escolherNoPerfil}
+            onVerTodos={() => setStep('servico')}
           />
         )}
 
@@ -809,29 +823,20 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
         )}
       </main>
 
-      <div className="sticky bottom-0 z-20 shadow-lg">
-        {step === 'perfil' && (!semServicos || whatsapp) && (
-          <BarraAcao>
-            <div className="flex flex-col gap-1">
-              {!semServicos && (
-                <Button type="button" size="lg" fullWidth onClick={() => setStep('servico')}>
-                  <Icon name="calendar_month" />
-                  Agendar horário
-                </Button>
-              )}
-              {whatsapp && (
-                <a
-                  href={`https://wa.me/${whatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center justify-center gap-2 text-[13px] font-bold text-whatsapp"
-                >
-                  <Icon name="chat" />
-                  Tirar dúvidas no WhatsApp
-                </a>
-              )}
-            </div>
-          </BarraAcao>
+      <div className={cn('sticky bottom-0 z-20', step === 'perfil' ? 'pointer-events-none' : 'shadow-lg')}>
+        {step === 'perfil' && !semServicos && (
+          <div className="px-4 pb-4 pt-2">
+            <Button
+              type="button"
+              size="lg"
+              fullWidth
+              onClick={() => setStep('servico')}
+              className="pointer-events-auto rounded-full shadow-lg"
+            >
+              <Icon name="calendar_month" />
+              Agendar horário
+            </Button>
+          </div>
         )}
 
         {step === 'servico' && !semServicos && (
@@ -850,7 +855,7 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
                   <p className="text-[13px] text-muted">Nenhum serviço selecionado</p>
                 )}
               </div>
-              <Button type="button" size="lg" disabled={!serviceId} loading={loadingNext} onClick={confirmService}>
+              <Button type="button" size="lg" disabled={!serviceId} loading={loadingNext} onClick={() => void confirmService()}>
                 Continuar
               </Button>
             </div>
@@ -890,7 +895,7 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
           </BarraAcao>
         )}
 
-        {step !== 'pagamento' && (
+        {step !== 'perfil' && step !== 'pagamento' && (
           <NavegacaoPublica
             ativa={ABA_DA_ETAPA[step]}
             iconeServicos={segmento === 'barbearia' ? 'content_cut' : 'spa'}
@@ -900,7 +905,7 @@ export function PublicBookingFlow({ slug }: { slug: string }) {
             onHorario={() => (step === 'profissional' ? confirmProfessional() : void confirmService())}
           />
         )}
-        <MarcaPlataforma />
+        {step !== 'perfil' && <MarcaPlataforma className="bg-surface" />}
       </div>
     </CascaPublica>
   );
