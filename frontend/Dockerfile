@@ -44,4 +44,8 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
+# Commit desta imagem, informado pelo EasyPanel na montagem: a rota de saúde o devolve, e o deploy confere.
+ARG GIT_SHA
+ENV GIT_SHA=$GIT_SHA
+
 CMD ["node", "frontend/server.js"]

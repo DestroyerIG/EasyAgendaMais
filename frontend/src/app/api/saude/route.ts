@@ -1,10 +1,9 @@
-// Saúde do site, para o deploy automático (.github/workflows/ci.yml). O uptime diz há quanto tempo
-// este processo está no ar: logo depois de um deploy, só um contêiner novo responde com uptime baixo.
+// Saúde do site, para o deploy automático (.github/scripts/deploy.mjs), que confere o commit da imagem.
 export const dynamic = 'force-dynamic';
 
 export function GET() {
   return Response.json(
-    { status: 'ok', uptime: process.uptime() },
+    { status: 'ok', uptime: process.uptime(), versao: process.env.GIT_SHA || null },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }

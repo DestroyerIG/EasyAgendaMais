@@ -398,6 +398,8 @@ app.get(
         status: 'ok',
         db: 'connected',
         uptime: process.uptime(),
+        // Commit da imagem, conferido pelo deploy (.github/scripts/deploy.mjs).
+        versao: process.env.GIT_SHA || null,
       });
     } catch {
       return res.status(503).json({
