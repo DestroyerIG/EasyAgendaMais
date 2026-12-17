@@ -8,6 +8,8 @@ import {
   logoutInstance,
   deleteInstance,
   sendTextMessage,
+  sendInteractiveMessage,
+  evolutionSuportaBotoes,
   getEvolutionConfig,
   EvolutionApiError,
   isSessionStateError,
@@ -36,6 +38,7 @@ import {
   normalizeWhatsAppInstanceName,
 } from './whatsapp/whatsappInstanceService.js';
 import { businessSettingsRepository } from '../repositories/businessSettingsRepository.js';
+import type { EnvioInterativo } from './whatsapp/whatsappOpcoes.js';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -79,6 +82,8 @@ interface SendWhatsAppTextContext {
   businessId?: string | null;
   knownInstanceNumbers?: string[];
   onProviderResult?: (r: { providerMessageId: string | null }) => void;
+  /** Versão clicável da mensagem; `message` é a reserva em texto. */
+  interativo?: EnvioInterativo;
   [key: string]: unknown;
 }
 
@@ -1145,6 +1150,27 @@ const runSessionRecoveryFlow = async (context: RecoveryContext = {}): Promise<Se
 export const recoverWhatsAppSession = async (context: RecoveryContext = {}): Promise<SessionRecoveryResult> =>
   runSessionRecoveryFlow(context);
 
+/**
+ * Tenta mandar a versão com botões. Devolve null quando a Evolution não suporta ou recusou (resposta de
+ * erro): aí vai o texto. Sem resposta (timeout) o erro sobe, porque a mensagem pode ter saído.
+ */
+const tentarEnvioInterativo = async (
+  interativo: EnvioInterativo,
+  destino: { phone: string; instanceName: string | null; allowLidPhone: boolean },
+): Promise<Awaited<ReturnType<typeof sendInteractiveMessage>> | null> => {
+  if (!await evolutionSuportaBotoes()) return null;
+  try {
+    return await sendInteractiveMessage({ ...interativo, ...destino });
+  } catch (error) {
+    if (!(error instanceof EvolutionApiError) || !error.status) throw error;
+    logger.warn(
+      { err: error, rota: interativo.rota, instanceName: destino.instanceName, status: error.status },
+      'Evolution recusou a mensagem com botões; enviando em texto'
+    );
+    return null;
+  }
+};
+
 export const sendWhatsAppText = async (
   phone: string,
   message: string,
@@ -1325,7 +1351,12 @@ export const sendWhatsAppText = async (
       'Enviando para Evolution API'
     );
 
-    const sendResult = await sendTextMessage({
+    const enviadoComBotoes = context.interativo
+      ? await tentarEnvioInterativo(context.interativo, {
+          phone: destination, instanceName: resolvedInstanceName, allowLidPhone: isLidDirectSend,
+        })
+      : null;
+    const sendResult = enviadoComBotoes ?? await sendTextMessage({
       phone: destination,
       text: normalizedMessage,
       remoteJidOriginal,

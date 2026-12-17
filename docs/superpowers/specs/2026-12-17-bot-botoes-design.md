@@ -1,0 +1,44 @@
+# Botões clicáveis no robô do WhatsApp
+
+## Objetivo
+
+A cliente toca na opção em vez de digitar o número. Digitar continua funcionando em todas as etapas.
+
+## Restrições
+
+- Só a Evolution API 2.4 ou mais nova entrega botões e listas. A 2.3 responde 201 e a mensagem pode não chegar.
+- A 2.4 ainda é pré-lançamento (2.4.0-rc2, testada em 2026-12-17). Produção usa a 2.3.7.
+- O WhatsApp mostra no máximo 3 botões; acima disso é lista.
+
+## Abordagens
+
+1. **Texto numerado + opções estruturadas em cada etapa (escolhida).** O texto é a reserva e nada muda para quem não tem botões.
+2. Ler os números do texto pronto e gerar os botões dele. Menos código, mas quebra quando o negócio personaliza a mensagem.
+3. Reescrever o fluxo em torno de botões. Mais limpo no fim, com risco alto para um fluxo que já funciona.
+
+## Como funciona
+
+| Etapa | Formato |
+|---|---|
+| Menu, serviços, profissionais, datas, horários, escolha do agendamento | lista |
+| Ver serviços, informativos, remarcar/cancelar, lista de espera | até 3 botões |
+| Nome, pagamento do sinal | texto |
+
+- Horários vão numa lista única, em seções Manhã, Tarde e Noite, sem pergunta de período antes.
+- O id de cada opção é `ea:<código>:<número>`. O código é calculado da sessão (id, etapa e dados) e não é gravado.
+- Toque com código diferente do atual não escolhe nada: avisa e repete a pergunta. Sem conversa aberta, avisa e reabre o menu.
+- Toque do robô nunca é SAIR/VOLTAR nem resposta de lembrete.
+- A central de conversas mostra o texto da opção.
+
+## Quando vai em texto
+
+- Negócio fora de `WHATSAPP_BOTOES_BUSINESS_IDS` (vazia por padrão) ou simulador.
+- Evolution anterior à 2.4 ou sem resposta em `GET /` (resultado guardado por 10 minutos).
+- Mais de 10 opções numa lista (`MAX_OPCOES_LISTA`) ou corpo acima de 1024 caracteres.
+- A Evolution recusou o envio. Em timeout o texto não é mandado, para não duplicar a pergunta.
+
+A lista de 48 horários funcionou no iPhone. O limite pode subir depois do mesmo teste no Android e no Web.
+
+## Fora do escopo
+
+Botões em lembretes e avaliação, opção no painel e um segundo servidor Evolution para um negócio piloto.

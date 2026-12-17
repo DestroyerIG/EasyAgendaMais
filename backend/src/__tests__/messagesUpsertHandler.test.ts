@@ -297,4 +297,35 @@ describe('handleMessagesUpsert', () => {
       });
     });
   });
+
+  describe('toque em opção do robô', () => {
+    const toque = (titulo: string, rowId: string) => ({
+      ...DIRECT_PAYLOAD,
+      data: {
+        ...DIRECT_PAYLOAD.data,
+        key: { ...DIRECT_PAYLOAD.data.key, id: `toque-${titulo}-${rowId}` },
+        message: { listResponseMessage: { title: titulo, singleSelectReply: { selectedRowId: rowId } } },
+        messageType: 'listResponseMessage',
+      },
+    });
+    const ID = 'ea:abcdef012345:4';
+
+    it('"Sair" do menu é escolha, não descadastro, e não vai para a automação', async () => {
+      await handleMessagesUpsert(toque('Sair', ID), { instanceName: INSTANCE });
+      expect(inboxRecorder.registrarOptOut).not.toHaveBeenCalled();
+      expect(respostas.tratar).not.toHaveBeenCalled();
+      expect(mockBotProcess).toHaveBeenCalledWith(expect.objectContaining({ text: 'Sair', opcaoId: ID }));
+    });
+
+    it('a central guarda o texto da opção', async () => {
+      await handleMessagesUpsert(toque('Corte', ID), { instanceName: INSTANCE });
+      expect(inboxRecorder.registrarEntrada).toHaveBeenCalledWith(expect.objectContaining({ texto: 'Corte' }));
+    });
+
+    it('botão que não é do robô segue como texto comum', async () => {
+      await handleMessagesUpsert(toque('Oi', 'outro-sistema'), { instanceName: INSTANCE });
+      expect(respostas.tratar).toHaveBeenCalled();
+      expect(mockBotProcess.mock.calls[0]![0]).not.toHaveProperty('opcaoId');
+    });
+  });
 });

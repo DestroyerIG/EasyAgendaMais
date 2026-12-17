@@ -7,6 +7,7 @@
 
 import logger from '../../../utils/logger.js';
 import { parseEvolutionWebhook } from '../utils/payloadParser.js';
+import { lerToque } from '../whatsappOpcoes.js';
 import { resolveAuthorPhone, isSelfMessage, canonicalizePhone, extractPhoneFromJid } from '../utils/phoneUtils.js';
 import { resolveTenant } from '../tenant/tenantResolver.js';
 import { deduplicator } from '../utils/deduplication.js';
@@ -140,7 +141,10 @@ export const handleMessagesUpsert = async (
     sessaoRoboAtiva: sessaoAtiva,
   });
 
-  let palavra = detectarPalavraChave(parsed.text);
+  // Toque numa opção do robô é escolha, nunca palavra-chave (um botão "Sair" não é opt-out) nem resposta a lembrete.
+  const opcaoId = lerToque(parsed.opcaoId) ? parsed.opcaoId : null;
+
+  let palavra = opcaoId ? null : detectarPalavraChave(parsed.text);
   // VOLTAR só é opt-in para quem está em opt-out; fora disso é conversa com o robô.
   if (palavra === 'voltar' && !(await inboxRecorder.estaEmOptOut(businessId, phone))) palavra = null;
   if (palavra) {
@@ -152,7 +156,7 @@ export const handleMessagesUpsert = async (
   }
 
   // Conversa com a equipe ou com o robô em andamento: o "1"/"2" é para eles, não para a automação.
-  if (await respostas.tratar({
+  if (!opcaoId && await respostas.tratar({
     businessId, phone, texto: parsed.text, instanceName: effectiveInstance,
     atendimentoHumano: conversa?.handler === 'humano',
     sessaoRoboDesde: sessaoAtiva && sessao ? sessao.updatedAt : null,
@@ -186,6 +190,7 @@ export const handleMessagesUpsert = async (
     businessId: tenant.business.id,
     authorPhone: resolved.phone as string,
     text: parsed.text,
+    ...(opcaoId ? { opcaoId } : {}),
     messageId: parsed.messageId,
     instanceName: effectiveInstance,
     rawPayload,

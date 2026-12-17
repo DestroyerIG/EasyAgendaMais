@@ -24,6 +24,8 @@ interface BotProcessContext {
   businessId: string;
   authorPhone: string;
   text: string;
+  /** Id da opção tocada (botão ou lista). */
+  opcaoId?: string | null;
   messageId: string | null;
   instanceName: string;
   rawPayload?: unknown;
@@ -40,6 +42,7 @@ export const process = async ({
   businessId,
   authorPhone,
   text,
+  opcaoId,
   messageId,
   instanceName,
   rawPayload,
@@ -66,6 +69,7 @@ export const process = async ({
       preExtractedText: text,
       preExtractedInstanceName: instanceName,
       ...(messageId ? { messageId, dedupeKey: messageId } : {}),
+      ...(opcaoId ? { opcaoId } : {}),
       eventName: 'messages-upsert',
       ...(connectedNumber ? { connectedNumber } : {}),
       instanceName,

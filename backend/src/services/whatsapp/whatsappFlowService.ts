@@ -38,6 +38,23 @@ import type { WhatsAppSession } from './whatsappSessionService.js';
 import { getBotConfig, type MenuOptionRow } from './whatsappConfigService.js';
 import { carregarMenuVisivel, resolverEscolha } from './whatsappMenu.js';
 import { STEPS, AVISO_TESTE } from './whatsappConstants.js';
+import {
+  AVISO_TOQUE_ANTIGO,
+  ENTRADA_TOQUE_ANTIGO,
+  botoesLigados,
+  codigoDaSessao,
+  lerToque,
+  montarEnvioInterativo,
+  opcaoVoltar,
+  opcoesDeHorarios,
+  opcoesDeNomes,
+  opcoesDeServicos,
+  opcoesDeTextos,
+  opcoesDepoisDosServicos,
+  opcoesDoMenu,
+  opcoesListaDeEspera,
+  type MensagemDoRobo,
+} from './whatsappOpcoes.js';
 import type { BotConfig } from './whatsappConstants.js';
 import { formatTimeHm } from './utils/timeUtils.js';
 import { cruzaAlgum, paraMinutos } from '../../utils/periodos.js';
@@ -124,6 +141,8 @@ interface HandleIncomingMessageOptions {
   dedupeKey?: string;
   preExtractedPhone?: string;
   preExtractedText?: string;
+  /** Id da opção tocada (botão ou lista). */
+  opcaoId?: string;
   preExtractedInstanceName?: string;
   preExtractedInstanceNumbers?: string[];
   preResolvedAuthorExtraction?: PhoneExtraction | null;
@@ -934,7 +953,28 @@ const getBusinessName = async (businessId: string): Promise<string> => {
   }
 };
 
-const buildMenuMessage = async (businessId: string, contexto?: string): Promise<string> => {
+/**
+ * Envia a pergunta da etapa. Com botões ligados para o negócio, a versão clicável vai junto com o código da
+ * sessão: chame sempre depois de gravar a etapa nova.
+ */
+const enviar = async (
+  phone: string,
+  businessId: string,
+  { message, opcoes }: MensagemDoRobo,
+  sendContext: SendWhatsAppMessageContext,
+): Promise<boolean> => {
+  if (!opcoes || sendContext.simulate === true || !botoesLigados(businessId)) {
+    return sendWhatsAppMessage(phone, message, sendContext);
+  }
+  const sessao = await getSession(phone, businessId).catch(() => null);
+  const interativo = sessao ? montarEnvioInterativo(message, opcoes, codigoDaSessao(sessao)) : null;
+  return sendWhatsAppMessage(phone, message, interativo ? { ...sendContext, interativo } : sendContext);
+};
+
+const comAviso = (aviso: string, mensagem: MensagemDoRobo): MensagemDoRobo =>
+  ({ ...mensagem, message: `${aviso}\n\n${mensagem.message}` });
+
+const buildMenuMessage = async (businessId: string, contexto?: string): Promise<MensagemDoRobo> => {
   const [config, businessName] = await Promise.all([
     getBotConfig(businessId),
     getBusinessName(businessId),
@@ -953,8 +993,10 @@ const buildMenuMessage = async (businessId: string, contexto?: string): Promise<
     businessName,
     contexto,
   );
-  if (!visiveis.length) return `${cabecalho.trimEnd()}\n\n${await formatarTexto(config.attendant_message, businessId, { businessName })}`;
-  return cabecalho;
+  if (!visiveis.length) {
+    return { message: `${cabecalho.trimEnd()}\n\n${await formatarTexto(config.attendant_message, businessId, { businessName })}` };
+  }
+  return { message: cabecalho, opcoes: opcoesDoMenu(visiveis) };
 };
 
 /** Títulos de lista entram em `*${titulo}:*`: tira ':' e espaços do fim para não sair '::'. */
@@ -1013,15 +1055,18 @@ const buildContextualMenuMessage = async (
   businessSettings: BusinessSettings,
   config: BotConfig,
   now: Date = new Date(),
-): Promise<string> => {
+): Promise<MensagemDoRobo> => {
   const contexto = await buildBusinessContextMessage(businessSettings, config, businessId, now);
   return buildMenuMessage(businessId, contexto || undefined);
 };
 
-export const goBackToMainMenu = async (phone: string, businessId: string): Promise<{ message: string }> => {
+const opcoesDaSessaoDeServicos = (services: ServiceRow[]) =>
+  opcoesDeServicos(services.map((s) => ({ name: s.name, price: s.price, duracao: s.duration_minutes })));
+
+export const goBackToMainMenu = async (phone: string, businessId: string): Promise<MensagemDoRobo> => {
   await deleteSession(phone, businessId);
   await createSession(phone, businessId);
-  return { message: await buildMenuMessage(businessId) };
+  return buildMenuMessage(businessId);
 };
 
 const logGreetingEvaluation = (
@@ -1105,7 +1150,9 @@ const startScheduleFlow = async (
         duration_minutes: s.durationMinutes,
       })),
     });
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, {
+      message: msg, opcoes: opcoesDeServicos(services.map((s) => ({ ...s, duracao: s.durationMinutes }))),
+    }, sendContext);
   } else {
     await updateSession(phone, businessId, STEPS.ASK_NAME, {});
     await sendWhatsAppMessage(phone, await formatarTexto(config.ask_name_message, businessId), sendContext);
@@ -1121,7 +1168,7 @@ const sendInfoAndKeepSession = async (
   sendContext: SendWhatsAppMessageContext
 ): Promise<{ ok: boolean }> => {
   await updateSession(phone, businessId, STEPS.INFO, {});
-  await sendWhatsAppMessage(phone, message + BACK_TO_MENU_FOOTER, sendContext);
+  await enviar(phone, businessId, { message: message + BACK_TO_MENU_FOOTER, opcoes: opcaoVoltar() }, sendContext);
   return { ok: true };
 };
 
@@ -1134,7 +1181,7 @@ const handleViewServicesStep = async (
 ): Promise<{ ok: boolean }> => {
   if (isBackToMenu(text)) {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
@@ -1143,7 +1190,9 @@ const handleViewServicesStep = async (
     return startScheduleFlow(phone, businessId, config, sendContext);
   }
 
-  await sendWhatsAppMessage(phone, config.invalid_option_message + viewServicesFooter(podeAgendar), sendContext);
+  await enviar(phone, businessId, {
+    message: config.invalid_option_message + viewServicesFooter(podeAgendar), opcoes: opcoesDepoisDosServicos(podeAgendar),
+  }, sendContext);
   return { ok: true };
 };
 
@@ -1156,11 +1205,11 @@ const handleInfoStep = async (
 ): Promise<{ ok: boolean }> => {
   if (isBackToMenu(text)) {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
-  await sendWhatsAppMessage(phone, config.invalid_option_message + BACK_TO_MENU_FOOTER, sendContext);
+  await enviar(phone, businessId, { message: config.invalid_option_message + BACK_TO_MENU_FOOTER, opcoes: opcaoVoltar() }, sendContext);
   return { ok: true };
 };
 
@@ -1175,14 +1224,14 @@ const handleMenuStep = async (
   const choice = normalizeChoice(text);
 
   if (!choice) {
-    await sendWhatsAppMessage(phone, config.invalid_option_message + '\n\n' + await buildMenuMessage(businessId), sendContext);
+    await enviar(phone, businessId, comAviso(config.invalid_option_message, await buildMenuMessage(businessId)), sendContext);
     return { ok: true };
   }
 
   const visiveis = await carregarMenuVisivel(businessId, config);
   const option = resolverEscolha(visiveis, choice);
   if (!option) {
-    await sendWhatsAppMessage(phone, config.invalid_option_message + '\n\n' + await buildMenuMessage(businessId), sendContext);
+    await enviar(phone, businessId, comAviso(config.invalid_option_message, await buildMenuMessage(businessId)), sendContext);
     return { ok: true };
   }
 
@@ -1209,25 +1258,28 @@ const handleMenuStep = async (
         return sendInfoAndKeepSession(phone, businessId, msg, sendContext);
       }
       await updateSession(phone, businessId, STEPS.VIEW_SERVICES, {});
-      await sendWhatsAppMessage(phone, msg + viewServicesFooter(await agendarVisivel(businessId, config)), sendContext);
+      const podeAgendar = await agendarVisivel(businessId, config);
+      await enviar(phone, businessId, {
+        message: msg + viewServicesFooter(podeAgendar), opcoes: opcoesDepoisDosServicos(podeAgendar),
+      }, sendContext);
       return { ok: true };
     }
 
     case 'cancel': {
       const result = await handleCancelAppointment(phone, businessId, config, sendContext.simulate === true);
-      await sendWhatsAppMessage(phone, result.message, sendContext);
+      await enviar(phone, businessId, result, sendContext);
       return { ok: true };
     }
 
     case 'reschedule': {
       const result = await handleRescheduleAppointment(phone, businessId, config, sendContext.simulate === true);
-      await sendWhatsAppMessage(phone, result.message, sendContext);
+      await enviar(phone, businessId, result, sendContext);
       return { ok: true };
     }
 
     case 'manage': {
       const result = await handleManageAppointments(phone, businessId, config, sendContext.simulate === true);
-      await sendWhatsAppMessage(phone, result.message, sendContext);
+      await enviar(phone, businessId, result, sendContext);
       return { ok: true };
     }
 
@@ -1269,7 +1321,7 @@ const handleMenuStep = async (
       return { ok: true };
 
     default: {
-      await sendWhatsAppMessage(phone, config.invalid_option_message + '\n\n' + await buildMenuMessage(businessId), sendContext);
+      await enviar(phone, businessId, comAviso(config.invalid_option_message, await buildMenuMessage(businessId)), sendContext);
       return { ok: true };
     }
   }
@@ -1284,7 +1336,7 @@ const handleAskNameStep = async (
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const result = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, result.message, sendContext);
+    await enviar(phone, businessId, result, sendContext);
     return { ok: true };
   }
 
@@ -1346,7 +1398,9 @@ const handleAskNameStep = async (
       duration_minutes: s.durationMinutes,
     })),
   });
-  await sendWhatsAppMessage(phone, msg, sendContext);
+  await enviar(phone, businessId, {
+    message: msg, opcoes: opcoesDeServicos(services.map((s) => ({ ...s, duracao: s.durationMinutes }))),
+  }, sendContext);
   return { ok: true };
 };
 
@@ -1360,7 +1414,7 @@ const handleChooseServiceStep = async (
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
@@ -1373,7 +1427,7 @@ const handleChooseServiceStep = async (
       msg += `*${i + 1}* • 💈 *${s.name}* — R$ ${Number(s.price).toFixed(2)} (${s.duration_minutes} min)\n`;
     });
     msg += '\n*0* • ↩️ Voltar ao menu';
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, { message: msg, opcoes: opcoesDaSessaoDeServicos(services) }, sendContext);
     return { ok: true };
   }
 
@@ -1407,7 +1461,7 @@ const handleChooseServiceStep = async (
   let msg = `${await formatarTexto(config.service_selected_message, businessId, { serviceName: sel.name })}\n\n👤 *${tituloLista(config.choose_professional_title)}:*\n\n`;
   professionals.forEach((b, i) => { msg += `*${i + 1}* • 👤 *${b.name}*\n`; });
   msg += '\n*0* • ↩️ Voltar ao menu';
-  await sendWhatsAppMessage(phone, msg, sendContext);
+  await enviar(phone, businessId, { message: msg, opcoes: opcoesDeNomes(professionals) }, sendContext);
   return { ok: true };
 };
 
@@ -1423,7 +1477,7 @@ const handleChooseProfessionalStep = async (
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
@@ -1434,7 +1488,7 @@ const handleChooseProfessionalStep = async (
     let msg = `${config.invalid_option_message}\n\n👤 *${tituloLista(config.choose_professional_title)}:*\n\n`;
     professionals.forEach((b, i) => { msg += `*${i + 1}* • 👤 *${b.name}*\n`; });
     msg += '\n*0* • ↩️ Voltar ao menu';
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, { message: msg, opcoes: opcoesDeNomes(professionals) }, sendContext);
     return { ok: true };
   }
 
@@ -1454,14 +1508,18 @@ const handleChooseProfessionalStep = async (
     availableDates,
   });
 
-  const msg = `${await formatarTexto(config.professional_selected_message, businessId, { professionalName: sel.name })}\n\n${listaDeDatas(config, availableDates)}`;
-  await sendWhatsAppMessage(phone, msg, sendContext);
+  const selecionado = await formatarTexto(config.professional_selected_message, businessId, { professionalName: sel.name });
+  await enviar(phone, businessId, comAviso(selecionado, listaDeDatas(config, availableDates)), sendContext);
   return { ok: true };
 };
 
-const listaDeDatas = (config: BotConfig, datas: string[]): string => {
-  const linhas = datas.map((d, i) => `*${i + 1}* • 📅 ${formatDateBR(d, { weekday: 'long', day: '2-digit', month: '2-digit' })}\n`);
-  return `📅 *${tituloLista(config.choose_date_title)}:*\n\n${linhas.join('')}\n*0* • ↩️ Voltar ao menu`;
+const listaDeDatas = (config: BotConfig, datas: string[]): MensagemDoRobo => {
+  const dias = datas.map((d) => formatDateBR(d, { weekday: 'long', day: '2-digit', month: '2-digit' }));
+  const linhas = dias.map((dia, i) => `*${i + 1}* • 📅 ${dia}\n`);
+  return {
+    message: `📅 *${tituloLista(config.choose_date_title)}:*\n\n${linhas.join('')}\n*0* • ↩️ Voltar ao menu`,
+    opcoes: opcoesDeTextos(dias, 'Ver datas'),
+  };
 };
 
 /** A linha "*0* • Voltar" no fim do texto de agenda cheia: sai quando as opções da lista de espera já trazem a delas. */
@@ -1489,7 +1547,7 @@ const responderSemHorarios = async (
     await updateSession(phone, businessId, STEPS.WAITLIST_OFFER, { ...sessionData, selectedDate });
   }
 
-  await sendWhatsAppMessage(phone, msg, sendContext);
+  await enviar(phone, businessId, { message: msg, ...(oferecerLista ? { opcoes: opcoesListaDeEspera() } : {}) }, sendContext);
   return { ok: true };
 };
 
@@ -1505,19 +1563,19 @@ const handleWaitlistOfferStep = async (
 
   if (choice === 0 || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
   if (choice === 2) {
     await updateSession(phone, businessId, STEPS.CHOOSE_DATE, sessionData);
-    await sendWhatsAppMessage(phone, listaDeDatas(config, (sessionData.availableDates as string[]) || []), sendContext);
+    await enviar(phone, businessId, listaDeDatas(config, (sessionData.availableDates as string[]) || []), sendContext);
     return { ok: true };
   }
 
   if (choice !== 1) {
     const opcoes = await formatarTexto(config.waitlist_options_message, businessId);
-    await sendWhatsAppMessage(phone, `${config.invalid_option_message}\n\n${opcoes}`, sendContext);
+    await enviar(phone, businessId, { message: `${config.invalid_option_message}\n\n${opcoes}`, opcoes: opcoesListaDeEspera() }, sendContext);
     return { ok: true };
   }
 
@@ -1568,7 +1626,7 @@ const handleChooseDateStep = async (
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
@@ -1576,8 +1634,7 @@ const handleChooseDateStep = async (
   const availableDates = (sessionData.availableDates as string[]) || [];
 
   if (!choice || choice < 1 || choice > availableDates.length) {
-    const msg = `${config.invalid_option_message}\n\n${listaDeDatas(config, availableDates)}`;
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, comAviso(config.invalid_option_message, listaDeDatas(config, availableDates)), sendContext);
     return { ok: true };
   }
 
@@ -1646,7 +1703,7 @@ const handleChooseDateStep = async (
   }
 
   msg += '\n*0* • ↩️ Voltar ao menu';
-  await sendWhatsAppMessage(phone, msg, sendContext);
+  await enviar(phone, businessId, { message: msg, opcoes: opcoesDeHorarios(availableSlots) }, sendContext);
   return { ok: true };
 };
 
@@ -1671,7 +1728,7 @@ const handleChooseTimeStep = async (
 ): Promise<{ ok: boolean }> => {
   if (text === '0' || text.toLowerCase() === 'menu') {
     const r = await goBackToMainMenu(phone, businessId);
-    await sendWhatsAppMessage(phone, r.message, sendContext);
+    await enviar(phone, businessId, r, sendContext);
     return { ok: true };
   }
 
@@ -1682,7 +1739,7 @@ const handleChooseTimeStep = async (
     let msg = `${config.invalid_option_message}\n\n⏰ *${tituloLista(config.choose_time_title)}:*\n\n`;
     availableSlots.forEach((slot, index) => { msg += `*${index + 1}* • 🕐 ${slot}\n`; });
     msg += '\n*0* • ↩️ Voltar ao menu';
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, { message: msg, opcoes: opcoesDeHorarios(availableSlots) }, sendContext);
     return { ok: true };
   }
 
@@ -1726,7 +1783,7 @@ const handleChooseTimeStep = async (
     let msg = `⏰ *${tituloLista(config.choose_time_title)}:*\n\n`;
     newSlots.forEach((slot, index) => { msg += `*${index + 1}* • 🕐 ${slot}\n`; });
     msg += '\n*0* • ↩️ Voltar ao menu';
-    await sendWhatsAppMessage(phone, msg, sendContext);
+    await enviar(phone, businessId, { message: msg, opcoes: opcoesDeHorarios(newSlots) }, sendContext);
     return { ok: true };
   };
 
@@ -1744,7 +1801,7 @@ const handleChooseTimeStep = async (
       if (error instanceof NotFoundError || error instanceof ForbiddenError) {
         // O agendamento foi cancelado, concluído ou mudou enquanto ela escolhia: volta ao menu.
         const menu = await goBackToMainMenu(phone, businessId);
-        await sendWhatsAppMessage(phone, `${config.reschedule_inactive_message}\n\n${menu.message}`, sendContext);
+        await enviar(phone, businessId, comAviso(config.reschedule_inactive_message, menu), sendContext);
         return { ok: true };
       }
       logger.error({ err: error, phone, businessId, rescheduleAppointmentId }, 'Falha ao remarcar agendamento via WhatsApp bot');
@@ -1914,7 +1971,7 @@ const handleAwaitingDepositStep = async (
   const reabrirMenu = async (): Promise<{ ok: boolean }> => {
     await deleteSession(phone, businessId);
     await createSession(phone, businessId);
-    return { ok: await sendWhatsAppMessage(phone, await buildContextualMenuMessage(businessId, businessSettings, config), sendContext) };
+    return { ok: await enviar(phone, businessId, await buildContextualMenuMessage(businessId, businessSettings, config), sendContext) };
   };
 
   if (!espera || !appointmentId) return reabrirMenu();
@@ -2379,6 +2436,12 @@ export const handleIncomingMessage = async (
     let session: WhatsAppSession | null = await getSession(normalizedPhone!, businessId);
     const sessionExpired = Boolean(session && isSessionExpired(session));
 
+    // Toque em botão ou lista: vale como o número da opção, e só se for da pergunta que está aberta agora.
+    const toque = lerToque(options?.opcaoId);
+    const toqueAntigo = Boolean(toque && !(session && !sessionExpired && toque.codigo === codigoDaSessao(session)));
+    // Conversa encerrada ou expirada: o toque reabre o menu, como uma saudação, em vez de ficar sem resposta.
+    const abreMenu = toque ? (!session || sessionExpired) : greetingEvaluation.isGreeting;
+
     logGreetingEvaluation(
       {
         ...flowDebugBase,
@@ -2399,7 +2462,7 @@ export const handleIncomingMessage = async (
       const estadoConta = await estadoContaService.doNegocio(businessId);
       if (estadoConta.tipo !== 'ativa') {
         const sessaoAtiva = Boolean(session && !sessionExpired);
-        if (!greetingEvaluation.isGreeting && !sessaoAtiva) {
+        if (!abreMenu && !sessaoAtiva) {
           return { ok: true, ignored: true, reason: 'agenda_pausada' };
         }
         if (session) await deleteSession(normalizedPhone!, businessId);
@@ -2415,17 +2478,14 @@ export const handleIncomingMessage = async (
     // O robô atende 24h. Os horários oferecidos seguem o expediente (generateAvailableTimeSlots)
     // e, fora dele, o pedido de atendente recebe o aviso de horário de atendimento.
 
-    if (greetingEvaluation.isGreeting) {
+    if (abreMenu) {
       if (session) {
         await deleteSession(normalizedPhone!, businessId);
       }
 
       await createSession(normalizedPhone!, businessId);
-      const sent = await sendWhatsAppMessage(
-        normalizedPhone!,
-        await buildContextualMenuMessage(businessId, businessSettings, config, now),
-        sendContext
-      );
+      const menu = await buildContextualMenuMessage(businessId, businessSettings, config, now);
+      const sent = await enviar(normalizedPhone!, businessId, toque ? comAviso(AVISO_TOQUE_ANTIGO, menu) : menu, sendContext);
 
       logger.info(
         {
@@ -2434,13 +2494,13 @@ export const handleIncomingMessage = async (
           phone: normalizedPhone,
           originalText: greetingEvaluation.originalText,
           normalizedText: greetingEvaluation.normalizedText,
-          greetingMatched: true,
+          greetingMatched: greetingEvaluation.isGreeting,
           greetingRule: greetingEvaluation.rule,
           greetingCanonical: greetingEvaluation.canonicalGreeting,
           previousSessionState: session
             ? (sessionExpired ? 'expired' : 'active')
             : 'missing',
-          decision: 'greeting_menu',
+          decision: toque ? 'toque_antigo_menu' : 'greeting_menu',
           sent,
         },
         'Decisao de fluxo WhatsApp aplicada'
@@ -2495,90 +2555,99 @@ export const handleIncomingMessage = async (
       'Processando step'
     );
 
+    const entrada = !toque ? normalizedText : toqueAntigo ? ENTRADA_TOQUE_ANTIGO : String(toque.numero);
+    // Com toque antigo a etapa cai na resposta de "opção inválida", que repete a pergunta: só muda o aviso.
+    const configDaEtapa: BotConfig = toqueAntigo ? {
+      ...config,
+      invalid_option_message: AVISO_TOQUE_ANTIGO,
+      invalid_list_choice_message: AVISO_TOQUE_ANTIGO,
+      name_validation_message: `${AVISO_TOQUE_ANTIGO}\n\n${config.name_validation_message}`,
+      deposit_waiting_message: `${AVISO_TOQUE_ANTIGO}\n\n${config.deposit_waiting_message}`,
+    } : config;
     let stepResult: { ok: boolean } = { ok: false };
 
     switch (currentStep) {
       case STEPS.MENU:
         stepResult = await handleMenuStep(
           normalizedPhone!,
-          normalizedText,
+          entrada,
           businessId,
-          config,
+          configDaEtapa,
           sendContext,
           estaAtendendoAgora(businessSettings, now) ? null : { businessSettings }
         );
         break;
       case STEPS.VIEW_SERVICES:
-        stepResult = await handleViewServicesStep(normalizedPhone!, normalizedText, businessId, config, sendContext);
+        stepResult = await handleViewServicesStep(normalizedPhone!, entrada, businessId, configDaEtapa, sendContext);
         break;
       case STEPS.INFO:
-        stepResult = await handleInfoStep(normalizedPhone!, normalizedText, businessId, config, sendContext);
+        stepResult = await handleInfoStep(normalizedPhone!, entrada, businessId, configDaEtapa, sendContext);
         break;
       case STEPS.ASK_NAME:
-        stepResult = await handleAskNameStep(normalizedPhone!, normalizedText, businessId, config, sendContext);
+        stepResult = await handleAskNameStep(normalizedPhone!, entrada, businessId, configDaEtapa, sendContext);
         break;
       case STEPS.CHOOSE_SERVICE:
-        stepResult = await handleChooseServiceStep(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext);
+        stepResult = await handleChooseServiceStep(normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext);
         break;
       case STEPS.CHOOSE_PROFESSIONAL:
         stepResult = await handleChooseProfessionalStep(
-          normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext, businessSettings, now
+          normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext, businessSettings, now
         );
         break;
       case STEPS.CHOOSE_DATE:
         stepResult = await handleChooseDateStep(
           normalizedPhone!,
-          normalizedText,
+          entrada,
           businessId,
           sessionData,
-          config,
+          configDaEtapa,
           sendContext,
           businessSettings,
           { now }
         );
         break;
       case STEPS.WAITLIST_OFFER:
-        stepResult = await handleWaitlistOfferStep(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext);
+        stepResult = await handleWaitlistOfferStep(normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext);
         break;
       case STEPS.CHOOSE_TIME:
         stepResult = await handleChooseTimeStep(
           normalizedPhone!,
-          normalizedText,
+          entrada,
           businessId,
           sessionData,
-          config,
+          configDaEtapa,
           sendContext,
           businessSettings
         );
         break;
       case STEPS.AWAITING_DEPOSIT:
         stepResult = await handleAwaitingDepositStep(
-          normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext, businessSettings
+          normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext, businessSettings
         );
         break;
       case STEPS.CONFIRM_CANCEL: {
-        const r = await handleConfirmCancel(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext.simulate === true);
-        await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
+        const r = await handleConfirmCancel(normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext.simulate === true);
+        await enviar(normalizedPhone!, businessId, r, sendContext);
         stepResult = { ok: true };
         break;
       }
       case STEPS.CONFIRM_RESCHEDULE: {
-        const r = await handleConfirmReschedule(normalizedPhone!, normalizedText, businessId, sessionData, config, { businessSettings, now });
-        await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
+        const r = await handleConfirmReschedule(normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, { businessSettings, now });
+        await enviar(normalizedPhone!, businessId, r, sendContext);
         stepResult = { ok: true };
         break;
       }
       case STEPS.MANAGE_CHOOSE: {
-        const r = await handleManageChoose(normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext.simulate === true);
-        await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
+        const r = await handleManageChoose(normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext.simulate === true);
+        await enviar(normalizedPhone!, businessId, r, sendContext);
         stepResult = { ok: true };
         break;
       }
       case STEPS.MANAGE_ACTION: {
         const r = await handleManageAction(
-          normalizedPhone!, normalizedText, businessId, sessionData, config, sendContext.simulate === true, { businessSettings, now }
+          normalizedPhone!, entrada, businessId, sessionData, configDaEtapa, sendContext.simulate === true, { businessSettings, now }
         );
-        await sendWhatsAppMessage(normalizedPhone!, r.message, sendContext);
+        await enviar(normalizedPhone!, businessId, r, sendContext);
         stepResult = { ok: true };
         break;
       }
@@ -2586,10 +2655,8 @@ export const handleIncomingMessage = async (
         logger.warn({ phone: normalizedPhone, step: currentStep }, 'Step desconhecido, resetando sessão');
         await deleteSession(normalizedPhone!, businessId);
         await createSession(normalizedPhone!, businessId);
-        const sent = await sendWhatsAppMessage(
-          normalizedPhone!,
-          await buildContextualMenuMessage(businessId, businessSettings, config, now),
-          sendContext
+        const sent = await enviar(
+          normalizedPhone!, businessId, await buildContextualMenuMessage(businessId, businessSettings, configDaEtapa, now), sendContext
         );
         stepResult = { ok: sent };
         break;

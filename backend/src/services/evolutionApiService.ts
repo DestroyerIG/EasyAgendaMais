@@ -48,6 +48,8 @@ interface RequestCandidate {
   body?: Record<string, unknown>;
   expectedStatuses?: number[];
   instanceName?: string | null;
+  /** Sobrepõe EVOLUTION_API_RETRY_ATTEMPTS. */
+  retryAttempts?: number;
 }
 
 interface RequestWithPayloadResult {
@@ -455,7 +457,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const isRetriableStatus = (status: number): boolean => [408, 429, 500, 502, 503, 504].includes(status);
 
-const request = async ({ method, path, body = undefined, expectedStatuses = [200, 201], instanceName = null }: RequestCandidate): Promise<unknown> => {
+const request = async ({ method, path, body = undefined, expectedStatuses = [200, 201], instanceName = null, retryAttempts: retryOverride }: RequestCandidate): Promise<unknown> => {
   const requestConfig = getConfig({ instanceName });
   ensureConfigured(requestConfig);
 
@@ -466,7 +468,7 @@ const request = async ({ method, path, body = undefined, expectedStatuses = [200
     instanceName: resolvedInstanceName,
   } = requestConfig;
   const url = `${baseURL}${normalizePath(path)}`;
-  const maxAttempts = retryAttempts + 1;
+  const maxAttempts = (retryOverride ?? retryAttempts) + 1;
   let lastError: EvolutionApiError | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -1369,6 +1371,63 @@ export const sendTextMessage = async ({
         : null,
     },
   };
+};
+
+/**
+ * Envia botões ou lista (Evolution 2.4+). Uma tentativa só: repetir depois de um timeout mandaria a
+ * pergunta duas vezes. Fica fora do circuit breaker porque uma recusa aqui tem o texto como reserva e
+ * não pode derrubar o envio de texto dos outros negócios.
+ */
+export const sendInteractiveMessage = async ({
+  phone, rota, corpo, instanceName = null, allowLidPhone = false,
+}: {
+  phone: string;
+  rota: 'sendButtons' | 'sendList';
+  corpo: Record<string, unknown>;
+  instanceName?: string | null;
+  allowLidPhone?: boolean;
+}): Promise<{ payload: unknown; meta: { endpoint: string } }> => {
+  const resolvedInstanceName = instanceName?.trim().toLowerCase() || getConfig().instanceName;
+  const number = allowLidPhone && isLidJidDestination(phone) ? phone.trim() : normalizePhoneForSend(phone);
+  if (!number) {
+    throw new EvolutionApiError('Numero de telefone invalido para envio', { code: 'EVOLUTION_INVALID_PHONE' });
+  }
+  const endpoint = `/message/${rota}/${resolvedInstanceName}`;
+  const payload = await request({
+    method: 'POST', path: endpoint, body: { number, ...corpo }, instanceName: resolvedInstanceName, retryAttempts: 0,
+  });
+  return { payload, meta: { endpoint } };
+};
+
+const VERSAO_TTL_MS = 10 * 60 * 1000;
+const VERSAO_FALHA_TTL_MS = 60 * 1000;
+let versaoComBotoes: { baseURL: string; suporta: boolean; expiraEm: number } | null = null;
+
+/**
+ * Antes da 2.4 a Evolution aceita botões e listas (201), mas a mensagem pode nunca chegar à cliente.
+ * Na dúvida (servidor fora, versão ilegível) responde false e o robô segue com texto.
+ */
+export const evolutionSuportaBotoes = async (): Promise<boolean> => {
+  const { baseURL } = getConfig();
+  if (!baseURL) return false;
+  if (versaoComBotoes?.baseURL === baseURL && versaoComBotoes.expiraEm > Date.now()) return versaoComBotoes.suporta;
+
+  let suporta = false;
+  let ttl = VERSAO_FALHA_TTL_MS;
+  try {
+    const response = await fetch(`${baseURL}/`, { signal: AbortSignal.timeout(5_000) });
+    const { version } = await response.json() as { version?: unknown };
+    const partes = /^v?(\d+)\.(\d+)/.exec(String(version ?? ''));
+    if (partes) {
+      const [maior, menor] = [Number(partes[1]), Number(partes[2])];
+      suporta = maior > 2 || (maior === 2 && menor >= 4);
+      ttl = VERSAO_TTL_MS;
+    }
+  } catch (error) {
+    logger.warn({ err: error }, 'Não consegui ler a versão da Evolution API; o robô segue com texto');
+  }
+  versaoComBotoes = { baseURL, suporta, expiraEm: Date.now() + ttl };
+  return suporta;
 };
 
 // Resolve a WhatsApp @lid JID to an actual customer phone number via Evolution API contact store.
