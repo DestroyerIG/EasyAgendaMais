@@ -71,6 +71,17 @@ describe('montarEnvioInterativo', () => {
     expect(secoes(montarEnvioInterativo('x', opcoesDeHorarios(['09:00']), CODIGO)).map((s) => s.title)).toEqual(['Manhã', 'Outras opções']);
   });
 
+  it('um dia de 48 horários (de 15 em 15 min) vai em lista; com 49 vai em texto', () => {
+    const dia = (q: number) => Array.from({ length: q }, (_, i) => {
+      const m = 8 * 60 + i * 15;
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    });
+    const texto = (horas: string[]) => ['Escolha um horário:', ...horas.map((h, i) => `*${i + 1}* • ${h}`), '*0* • Voltar ao menu'].join('\n');
+    const envio = montarEnvioInterativo(texto(dia(48)), opcoesDeHorarios(dia(48)), CODIGO);
+    expect(secoes(envio).flatMap((s) => s.rows)).toHaveLength(49);
+    expect(montarEnvioInterativo(texto(dia(49)), opcoesDeHorarios(dia(49)), CODIGO)).toBeNull();
+  });
+
   it('não monta quando passa do limite, falta opção ou o texto é longo demais', () => {
     const n = (q: number) => opcoesDeTextos(Array.from({ length: q }, (_, i) => `Opção ${i}`));
     expect(montarEnvioInterativo('x', n(MAX_OPCOES_LISTA - 1), CODIGO)).not.toBeNull();
