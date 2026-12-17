@@ -59,5 +59,9 @@ USER appuser
 
 EXPOSE 5000
 
+# Commit desta imagem, informado pelo EasyPanel na montagem: a rota de saúde o devolve, e o deploy confere.
+ARG GIT_SHA
+ENV GIT_SHA=$GIT_SHA
+
 # Só sobe o servidor. As migrações rodam antes, no serviço `migrate` do compose.
 CMD ["npm", "start"]

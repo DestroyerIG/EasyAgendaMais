@@ -164,7 +164,7 @@ O proxy reverso é o **Traefik do próprio EasyPanel**: HTTPS (Let's Encrypt), r
 
 ### Deploy automático
 
-A cada push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) roda os testes e o build e chama os webhooks de deploy do EasyPanel (secrets `EASYPANEL_DEPLOY_BACKEND` e `EASYPANEL_DEPLOY_FRONTEND`). Depois espera até `https://api.easyagendamais.com.br/health` e `https://www.easyagendamais.com.br/api/saude` responderem com um processo que subiu **depois** do início do deploy (pelo `uptime`). Se o build falhar no EasyPanel, o contêiner antigo segue no ar e o job falha em 20 min, em vez de passar. O deploy não roda migrações (veja abaixo).
+A cada push na `main`, o GitHub Actions (`.github/workflows/ci.yml`) roda os testes e o build e publica no EasyPanel com `.github/scripts/deploy.mjs` (secrets `EASYPANEL_DEPLOY_BACKEND` e `EASYPANEL_DEPLOY_FRONTEND`). Monta **um serviço por vez**, primeiro o backend, para não pesar na VPS. Cada um só conta como publicado quando a rota de saúde (`/health` e `/api/saude`) devolve em `versao` o commit do deploy, ou um mais novo que o contenha; o `GIT_SHA` vem do EasyPanel na montagem. Se não trocar em 30 min, o job falha, e com o backend falhando o site não é publicado. O deploy não roda migrações (veja abaixo).
 
 ### Migrações em produção
 
@@ -267,10 +267,10 @@ Evite `MESSAGES_SET` — payload pesado, bloqueado automaticamente.
 
 ```bash
 curl https://api.easyagendamais.com.br/health
-# Espera: {"status":"ok","db":"connected","uptime":...}
+# Espera: {"status":"ok","db":"connected","uptime":...,"versao":"<commit>"}
 
 curl https://www.easyagendamais.com.br/api/saude
-# Espera: {"status":"ok","uptime":...}
+# Espera: {"status":"ok","uptime":...,"versao":"<commit>"}
 
 curl https://api.easyagendamais.com.br/api/v1/auth/me
 # Espera: 401 (sem token)
