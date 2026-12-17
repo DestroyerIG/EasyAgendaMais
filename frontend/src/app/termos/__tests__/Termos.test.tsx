@@ -14,4 +14,12 @@ describe('Termos de Uso', () => {
     expect(container.querySelector('.dark')).toBeNull();
     expect(container.querySelector('.section-eyebrow')).toBeNull();
   });
+
+  it('traz a regra de reembolso, com as seções numeradas em sequência', () => {
+    const { container } = render(<TermosPage />);
+    expect(container.textContent).toContain('até 7 dias corridos do primeiro pagamento');
+    const titulos = [...container.querySelectorAll('h2')].map((h) => h.textContent ?? '');
+    expect(titulos).toContain('5. Cancelamento e reembolso');
+    expect(titulos.map((t) => parseInt(t, 10))).toEqual(titulos.map((_, i) => i + 1));
+  });
 });

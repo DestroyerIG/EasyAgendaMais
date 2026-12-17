@@ -8,7 +8,7 @@ export const metadata = {
   description: 'Termos e condições de uso da plataforma EasyAgenda+.',
 };
 
-const LAST_UPDATE = '28 de maio de 2026';
+const LAST_UPDATE = '17 de dezembro de 2026';
 
 const sections = [
   {
@@ -40,45 +40,56 @@ const sections = [
     ],
   },
   {
-    title: '5. Responsabilidades do usuário',
+    title: '5. Cancelamento e reembolso',
+    paragraphs: [
+      'Você pode cancelar a assinatura quando quiser, em "Plano e cobrança", no painel. O cancelamento impede as próximas cobranças, e o acesso continua até o fim do período já pago. Se você cancelar durante o período de teste, nada é cobrado.',
+      'Se você desistir em até 7 dias corridos do primeiro pagamento da assinatura, devolvemos o valor integral, sem necessidade de justificativa. Com a devolução, o acesso aos recursos pagos é encerrado.',
+      'Depois desse prazo, e nas renovações mensais, não há reembolso total ou proporcional do período já pago, mesmo que a plataforma não tenha sido utilizada, salvo quando a lei exigir.',
+      'Pagamentos em duplicidade ou cobrados por engano são devolvidos a qualquer momento, e a conta continua ativa com o pagamento que permanecer válido.',
+      'Para pedir o reembolso, escreva para contato@easyconnectcg.com.br a partir do e-mail cadastrado na conta, informando a data e o valor do pagamento. A devolução é feita pelo mesmo meio de pagamento; no cartão, o prazo para o valor aparecer na fatura depende da administradora.',
+      'Esta seção trata da assinatura do EasyAgenda+. Pagamentos feitos por clientes finais aos estabelecimentos, como sinal, serviços, pacotes e clube, seguem as regras de cada estabelecimento, a quem o reembolso deve ser solicitado.',
+    ],
+  },
+  {
+    title: '6. Responsabilidades do usuário',
     paragraphs: [
       'Você se compromete a utilizar a plataforma de forma lícita, sem violar direitos de terceiros, e a não inserir conteúdo ilegal, ofensivo ou que infrinja a legislação vigente.',
       'O usuário é o único responsável pelos dados que cadastra, incluindo informações de clientes, e por obter as autorizações necessárias para o tratamento desses dados.',
     ],
   },
   {
-    title: '6. Disponibilidade e suporte',
+    title: '7. Disponibilidade e suporte',
     paragraphs: [
       'Empenhamo-nos para manter a plataforma disponível de forma contínua, mas não garantimos operação ininterrupta ou livre de erros. Manutenções programadas e eventuais indisponibilidades podem ocorrer.',
       'O suporte é prestado pelos canais oficiais informados na plataforma, em horário comercial.',
     ],
   },
   {
-    title: '7. Propriedade intelectual',
+    title: '8. Propriedade intelectual',
     paragraphs: [
       'Todo o conteúdo, marca, software e elementos da plataforma pertencem ao EasyAgenda+ e à EasyConnect, sendo protegidos pela legislação aplicável. É vedada a reprodução, distribuição ou modificação sem autorização expressa.',
     ],
   },
   {
-    title: '8. Limitação de responsabilidade',
+    title: '9. Limitação de responsabilidade',
     paragraphs: [
       'Na máxima extensão permitida pela lei, o EasyAgenda+ não se responsabiliza por danos indiretos, lucros cessantes ou perdas decorrentes do uso ou da impossibilidade de uso da plataforma.',
     ],
   },
   {
-    title: '9. Rescisão',
+    title: '10. Rescisão',
     paragraphs: [
       'Você pode encerrar sua conta a qualquer momento. Podemos suspender ou encerrar o acesso em caso de violação destes termos, fraude ou inadimplência, observada a legislação aplicável.',
     ],
   },
   {
-    title: '10. Alterações dos termos',
+    title: '11. Alterações dos termos',
     paragraphs: [
       'Estes termos podem ser atualizados periodicamente. A versão vigente estará sempre disponível nesta página, com a data da última atualização. O uso continuado após alterações representa concordância com a nova versão.',
     ],
   },
   {
-    title: '11. Contato',
+    title: '12. Contato',
     paragraphs: [
       'Dúvidas sobre estes Termos de Uso podem ser encaminhadas para contato@easyconnectcg.com.br.',
     ],
