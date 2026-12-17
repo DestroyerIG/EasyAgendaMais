@@ -57,7 +57,7 @@ O desconto reaproveita o caminho do cupom: valor menor no Pix; no cartão, `meta
 - Com cupom, vale o maior desconto; não somam. Se a indicação vencer, o uso do cupom não é consumido. Cupom de 100% continua ativando a conta de graça e não conta como pagante.
 - **Pix:** a cobrança já nasce com desconto, e o direito é gasto quando ela é paga. Pix vencido e refeito mantém o desconto.
 - **Cartão no teste:** entra na primeira cobrança, e o direito é gasto quando o valor é alterado no Asaas.
-- **Cartão fora do teste:** o Asaas cobra o valor cheio na hora da assinatura; o desconto entra na segunda mensalidade. A tela avisa antes do pagamento.
+- **Cartão fora do teste:** o desconto entra na primeira mensalidade, cobrada na hora (mudança de 2026-12-17; antes, entrava na segunda). Paga a primeira, a assinatura volta ao valor cheio.
 - O webhook confere se o direito ainda existe antes de baixar o valor: pagar o Pix com desconto e depois assinar no cartão não dá um segundo.
 - As telas de pagamento mostram valor cheio, desconto, total e "Indicação de {primeiro nome}".
 

@@ -16,7 +16,7 @@ vi.mock('@/lib/billing', () => ({ billingApi: billing }));
 
 import PagamentoPage from '../page';
 
-const ana = { nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'], cartaoNaSegunda: true };
+const ana = { nome: 'Ana', percentual: 30, planos: ['basico', 'profissional'] };
 const abrir = async (plano = 'basico') => {
   billing.getStatus.mockResolvedValue({ subscriptionStatus: 'incomplete', paymentRequired: true, plan: plano, desiredPlan: plano, valorSalao: 450 });
   render(<PagamentoPage />);
@@ -36,14 +36,9 @@ describe('/pagamento com indicação', () => {
     expect(screen.getAllByText(/49,90/)[0]).toHaveClass('line-through');
     expect(screen.getByText(/Indicação de Ana/)).toBeInTheDocument();
   });
-  it('fora do teste, avisa que no cartão o desconto entra na segunda mensalidade', async () => {
+  it('avisa que o desconto vale no Pix e no cartão, e só na primeira', async () => {
     await abrir();
-    expect(await screen.findByText(/segunda mensalidade/)).toBeInTheDocument();
-  });
-  it('no teste, não fala em segunda mensalidade', async () => {
-    billing.getDescontoIndicacao.mockResolvedValue({ ...ana, cartaoNaSegunda: false });
-    await abrir();
-    await screen.findByText(/Indicação de Ana/);
+    expect(await screen.findByText(/Vale no Pix e no cartão\. Depois, o plano segue no valor normal/)).toBeInTheDocument();
     expect(screen.queryByText(/segunda mensalidade/)).not.toBeInTheDocument();
   });
   it('cupom menor: avisa que o desconto da indicação vale no lugar', async () => {
