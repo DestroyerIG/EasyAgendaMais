@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // Estorno ou contestação de um pagamento que não sustenta mais a conta: fica só no histórico. Antes,
 // removia no Asaas a assinatura que estava valendo e cancelava a conta de quem está em dia.
@@ -14,9 +14,17 @@ const repo = vi.hoisted(() => ({
   storeBillingWebhookEvent: vi.fn(),
   mesclarMetadataCobranca: vi.fn(),
   cobrancasAbertas: vi.fn(),
+  cobrancasPagas: vi.fn(),
 }));
 const asaas = vi.hoisted(() => ({
-  resolveBillingPeriodFromPayment: vi.fn(() => ({ periodStart: null, periodEnd: null })),
+  // Como no serviço: um mês a partir do pagamento.
+  resolveBillingPeriodFromPayment: vi.fn((p: { confirmedDate?: string | null }) => {
+    if (!p?.confirmedDate) return { periodStart: null, periodEnd: null };
+    const ini = new Date(p.confirmedDate);
+    const fim = new Date(ini);
+    fim.setUTCMonth(fim.getUTCMonth() + 1);
+    return { periodStart: ini, periodEnd: fim };
+  }),
   buscarAssinatura: vi.fn(),
   cancelSubscription: vi.fn(),
   getPaymentWithPixData: vi.fn(),
@@ -75,8 +83,15 @@ beforeEach(() => {
   repo.hasProcessedBillingWebhookEvent.mockResolvedValue(false);
   repo.findByProviderPaymentId.mockResolvedValue(null);
   repo.cobrancasAbertas.mockResolvedValue([]);
+  repo.cobrancasPagas.mockResolvedValue([]);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-05T12:00:00-03:00'));
   asaas.buscarAssinatura.mockResolvedValue(null);
   usar();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('estorno de um pagamento antigo', () => {
@@ -137,6 +152,74 @@ describe('estorno do que sustenta a conta continua cancelando', () => {
   it('cartão estornado com um Pix só gerado, ainda não pago', async () => {
     usar({ payment_method: 'pix', subscription_status: 'pending', provider_subscription_id: 'sub_A', provider_payment_id: 'pix_9' });
     await estorno(cartaoA);
+    cancelou();
+  });
+});
+
+describe('dois Pix pagos por engano', () => {
+  // pix_2, pago por último, é a cobrança em vigor; pix_1 foi pago um dia antes.
+  const pago = (id: string, dia: string, extra: Record<string, unknown> = {}) => ({
+    provider_payment_id: id, payment_method: 'pix', tipo: 'mensalidade', plano: 'basico',
+    due_date: new Date(`${dia}T00:00:00Z`), paid_at: new Date(`${dia}T00:00:00Z`), ...extra,
+  });
+  const pix2 = { ...pix, id: 'pix_2' };
+  beforeEach(() => {
+    usar({ plan: 'basico', payment_method: 'pix', provider_subscription_id: null, provider_payment_id: 'pix_2' });
+  });
+
+  it('devolve o primeiro: o segundo sustenta a conta', async () => {
+    repo.cobrancasPagas.mockResolvedValue([pago('pix_2', '2026-11-03')]);
+    await estorno(pix);
+    expect(repo.cobrancasPagas).toHaveBeenCalledWith(ID, 'pix_1');
+    soHistorico('pix_1', 'pix');
+  });
+
+  it('devolve o segundo: a conta segue com o período do primeiro, sem mexer no status', async () => {
+    repo.cobrancasPagas.mockResolvedValue([pago('pix_1', '2026-11-02')]);
+    await estorno(pix2);
+    expect(repo.updateSubscriptionState).toHaveBeenCalledTimes(1);
+    expect(repo.updateSubscriptionState).toHaveBeenCalledWith(ID, {
+      plan: 'basico', providerPaymentId: 'pix_1', nextDueDate: new Date('2026-11-02T00:00:00Z'),
+      lastPaymentDate: new Date('2026-11-02T00:00:00Z'),
+      currentPeriodStart: new Date('2026-11-02T00:00:00Z'), currentPeriodEnd: new Date('2026-12-02T00:00:00Z'),
+    });
+    expect(repo.upsertBillingPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ providerPaymentId: 'pix_2', internalStatus: 'canceled' }), null
+    );
+  });
+
+  it('planos diferentes: devolvido o Salão, vale o Solo que ficou pago', async () => {
+    usar({ plan: 'premium', payment_method: 'pix', provider_subscription_id: null, provider_payment_id: 'pix_2' });
+    repo.cobrancasPagas.mockResolvedValue([pago('pix_1', '2026-11-02')]);
+    await estorno(pix2);
+    expect(repo.updateSubscriptionState).toHaveBeenCalledWith(ID, expect.objectContaining({ plan: 'basico' }));
+  });
+
+  it('upgrade pago entre os dois: o plano novo continua', async () => {
+    usar({ plan: 'profissional', payment_method: 'pix', provider_subscription_id: null, provider_payment_id: 'pix_2' });
+    repo.cobrancasPagas.mockResolvedValue([
+      pago('up_1', '2026-11-03', { tipo: 'upgrade', plano: 'profissional' }), pago('pix_1', '2026-11-02'),
+    ]);
+    await estorno(pix2);
+    expect(repo.updateSubscriptionState).toHaveBeenCalledWith(
+      ID, expect.objectContaining({ plan: 'profissional', providerPaymentId: 'pix_1' })
+    );
+  });
+
+  it('devolve os dois: o segundo estorno cancela', async () => {
+    await estorno(pix2);
+    cancelou();
+  });
+
+  it('o outro Pix é de um mês que já acabou: cancela', async () => {
+    repo.cobrancasPagas.mockResolvedValue([pago('pix_1', '2026-10-03')]);
+    await estorno(pix2);
+    cancelou();
+  });
+
+  it('só um upgrade pago não sustenta a mensalidade devolvida', async () => {
+    repo.cobrancasPagas.mockResolvedValue([pago('up_1', '2026-11-03', { tipo: 'upgrade' })]);
+    await estorno(pix2);
     cancelou();
   });
 });

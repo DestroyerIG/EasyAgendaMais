@@ -18,6 +18,15 @@ const COLUNAS_CORTESIA = Prisma.sql`
   (SELECT c.plano_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano_anterior,
   (SELECT c.status_assinatura_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_status_anterior`;
 
+export interface CobrancaPaga {
+  provider_payment_id: string;
+  payment_method: string | null;
+  tipo: string;
+  plano: string | null;
+  due_date: Date | null;
+  paid_at: Date;
+}
+
 export interface CobrancaAberta {
   provider_payment_id: string;
   payment_method: string | null;
@@ -193,6 +202,16 @@ export const subscriptionRepository = {
       WHERE business_id = ${businessId}::uuid AND provider = 'asaas'
         AND paid_at IS NULL AND internal_status IN ('pending', 'incomplete', 'past_due')
       ORDER BY due_date ASC NULLS LAST, created_at ASC
+    `);
+  },
+
+  /** Cobranças do Asaas pagas e não devolvidas (estorno muda internal_status), da mais nova para a mais antiga. */
+  async cobrancasPagas(businessId: string, menosEsta: string): Promise<CobrancaPaga[]> {
+    return prisma.$queryRaw<CobrancaPaga[]>(Prisma.sql`
+      SELECT provider_payment_id, payment_method, tipo, plano, due_date, paid_at FROM billing_payments
+      WHERE business_id = ${businessId}::uuid AND provider = 'asaas' AND provider_payment_id <> ${menosEsta}::text
+        AND paid_at IS NOT NULL AND internal_status = 'active'
+      ORDER BY paid_at DESC, created_at DESC
     `);
   },
 

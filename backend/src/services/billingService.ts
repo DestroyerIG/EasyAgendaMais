@@ -580,21 +580,55 @@ const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: 
 };
 
 /**
+ * Pix devolvido de quem paga no Pix: se outro Pix pago ainda cobre hoje (pagou dois por engano), a conta
+ * segue com ele. Se o devolvido era o que valia, o período e o plano passam a ser os do que ficou.
+ */
+const outroPixSustenta = async (business: BusinessBillingContext, paymentId: string): Promise<boolean> => {
+  const pagas = await subscriptionRepository.cobrancasPagas(business.id, paymentId);
+  const outro = pagas.find((c) => c.tipo === 'mensalidade' && c.payment_method === 'pix');
+  if (!outro) return false;
+  const { periodStart, periodEnd } = asaasService.resolveBillingPeriodFromPayment({
+    confirmedDate: outro.paid_at.toISOString(),
+  } as AsaasWebhookPayment);
+  if (!periodEnd || periodEnd.getTime() <= Date.now()) return false;
+  if (paymentId === business.provider_payment_id) {
+    // O status não muda: quem já tinha cancelado continua cancelado.
+    await subscriptionRepository.updateSubscriptionState(business.id, {
+      // Plano do último pagamento que ficou: pode ser um upgrade pago depois deste Pix.
+      plan: pagas[0]?.plano ?? business.plan,
+      providerPaymentId: outro.provider_payment_id,
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      nextDueDate: outro.due_date,
+      lastPaymentDate: outro.paid_at,
+    });
+    estadoContaService.invalidar(business.id);
+  }
+  return true;
+};
+
+/**
  * Estorno ou contestação de um pagamento que não sustenta mais a conta: só o registro dele. No fluxo comum,
  * a assinatura que está valendo seria removida no Asaas e a conta, em dia, cancelada. É antigo quando não é
  * a cobrança em vigor e:
  * - é de outra assinatura de cartão (na reativada com o cartão salvo, a cobrança em vigor ainda é a da antiga);
  * - ou é da outra forma de pagamento, com a conta paga na atual.
+ * No Pix, que não tem assinatura, vale haver outro pago que ainda cobre hoje (`outroPixSustenta`).
  */
 const tratarEstornoAntigo = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<boolean> => {
   const estorno = /^(REFUND|CHARGEBACK)/.test(String(payload.externalStatus ?? '').toUpperCase());
   if (!estorno || ehReferenciaUpgrade(payload.externalReference)) return false;
-  if (!payload.paymentId || payload.paymentId === business.provider_payment_id) return false;
-  const mesmaForma = payload.formaPagamento === business.payment_method;
-  const antigo = mesmaForma
-    ? payload.formaPagamento === 'card' && !!business.provider_subscription_id && ehAssinaturaNova(business, payload)
-    : normalizeInternalSubscriptionStatus(business.subscription_status) === 'active';
-  if (!antigo) return false;
+  if (!payload.paymentId) return false;
+  const emVigor = payload.paymentId === business.provider_payment_id;
+  let naoSustenta: boolean;
+  if (payload.formaPagamento !== business.payment_method) {
+    naoSustenta = !emVigor && normalizeInternalSubscriptionStatus(business.subscription_status) === 'active';
+  } else if (payload.formaPagamento === 'pix') {
+    naoSustenta = await outroPixSustenta(business, payload.paymentId);
+  } else {
+    naoSustenta = !emVigor && !!business.provider_subscription_id && ehAssinaturaNova(business, payload);
+  }
+  if (!naoSustenta) return false;
   await saveAsaasPaymentSnapshot({
     businessId: business.id,
     payment: payload.payment as unknown as AsaasPayment,
@@ -604,7 +638,7 @@ const tratarEstornoAntigo = async (business: BusinessBillingContext, payload: No
     paymentMethod: payload.formaPagamento,
     client: null,
   });
-  logger.info({ businessId: business.id, paymentId: payload.paymentId }, 'Estorno de pagamento antigo: a conta não muda');
+  logger.info({ businessId: business.id, paymentId: payload.paymentId }, 'Estorno de pagamento que não sustenta a conta: ela segue ativa');
   return true;
 };
 
