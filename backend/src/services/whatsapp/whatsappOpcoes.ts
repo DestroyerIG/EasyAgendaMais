@@ -213,3 +213,17 @@ export const montarEnvioInterativo = (
     },
   };
 };
+
+/**
+ * Pedido do sinal com o botão que abre o link. O link continua escrito no texto. Não há botão de copiar o
+ * código Pix: a mensagem é dada como entregue, mas não aparece no iPhone (testado em 2026-12-17).
+ */
+export const montarBotaoDePagamento = (texto: string, url: string): EnvioInterativo | null =>
+  texto.length > MAX_CORPO || !/^https?:\/\//i.test(url) ? null : {
+    rota: 'sendButtons',
+    corpo: {
+      title: '💳 Pagamento do sinal',
+      description: texto,
+      buttons: [{ type: 'url', displayText: 'Pagar sinal', url }],
+    },
+  };

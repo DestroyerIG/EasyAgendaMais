@@ -22,13 +22,16 @@ A cliente toca na opção em vez de digitar o número. Digitar continua funciona
 |---|---|
 | Menu, serviços, profissionais, datas, horários, escolha do agendamento | lista |
 | Ver serviços, informativos, remarcar/cancelar, lista de espera | até 3 botões |
-| Nome, pagamento do sinal | texto |
+| Link de pagamento do sinal | botão "Pagar sinal", com o link também no texto |
+| Nome, código Pix do sinal | texto |
 
 - Horários vão numa lista única, em seções Manhã, Tarde e Noite, sem pergunta de período antes.
 - O id de cada opção é `ea:<código>:<número>`. O código é calculado da sessão (id, etapa e dados) e não é gravado.
 - Toque com código diferente do atual não escolhe nada: avisa e repete a pergunta. Sem conversa aberta, avisa e reabre o menu.
 - Toque do robô nunca é SAIR/VOLTAR nem resposta de lembrete.
 - A central de conversas mostra o texto da opção.
+
+O código Pix não ganha botão de copiar: em teste de 2026-12-17 a mensagem apareceu no Web, mas não no iPhone, e mesmo assim constou como entregue.
 
 ## Quando vai em texto
 
