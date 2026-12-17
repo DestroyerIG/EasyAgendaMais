@@ -12,6 +12,7 @@ import { recebimentosRepository } from '../../modules/recebimentos/recebimentos.
 import { googleAgendaService } from '../../modules/googleAgenda/googleAgenda.service.js';
 import { sendWhatsAppMessage, formatMessage, type SendWhatsAppMessageContext } from './whatsappMessageService.js';
 import { updateSession } from './whatsappSessionService.js';
+import { botoesLigados, montarBotaoDePagamento } from './whatsappOpcoes.js';
 import { STEPS, AVISO_TESTE, type BotConfig } from './whatsappConstants.js';
 
 export interface SinalDoRobo { reserva: ReservaComSinal; negocio: { name: string }; servico: { name: string } }
@@ -91,7 +92,8 @@ interface EnvioDoSinal {
 }
 
 /**
- * Envia o pedido do sinal (Pix: texto + código puro em mensagem separada; cartão/link: texto com o link)
+ * Envia o pedido do sinal (Pix: texto + código puro em mensagem separada; cartão/link: texto com o link e,
+ * com botões ligados, o botão "Pagar sinal")
  * e põe a sessão em espera. Se alguma mensagem não sai, cancela a reserva na hora: horário não fica
  * preso sem a cliente ter recebido como pagar.
  */
@@ -107,9 +109,14 @@ export async function enviarPedidoDoSinal(sinal: SinalDoRobo, e: EnvioDoSinal): 
     ? [formatMessage(e.config.deposit_checkout_message, { ...dados, paymentLink: reserva.checkoutUrl! })]
     : [formatMessage(e.config.deposit_request_message, dados), reserva.pixPayload ?? ''];
 
+  const interativo = comLink && botoesLigados(e.businessId)
+    ? montarBotaoDePagamento(textos[0]!, reserva.checkoutUrl!)
+    : null;
+  const sendContext = interativo ? { ...e.sendContext, interativo } : e.sendContext;
+
   let enviado = true;
   for (const texto of textos) {
-    enviado = await sendWhatsAppMessage(e.phone, texto, e.sendContext).catch(() => false);
+    enviado = await sendWhatsAppMessage(e.phone, texto, sendContext).catch(() => false);
     if (!enviado) break;
   }
 

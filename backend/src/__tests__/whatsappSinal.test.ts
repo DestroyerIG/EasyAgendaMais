@@ -1,4 +1,4 @@
-import { vi, describe, it, beforeEach, expect } from 'vitest';
+import { vi, describe, it, beforeEach, afterEach, expect } from 'vitest';
 
 const mockPoolQuery = vi.hoisted(() => vi.fn());
 const mockSendWhatsAppMessage = vi.hoisted(() => vi.fn());
@@ -182,6 +182,39 @@ describe('robô cobra o sinal ao agendar', () => {
     expect(msgs[0]).toContain('https://pay.exemplo/abc');
     expect(msgs[0]).toContain('R$ 20,00');
     expect(msgs[0]).not.toContain('{');
+  });
+
+  describe('botão "Pagar sinal"', () => {
+    const comLink = () => mockCriarReserva.mockResolvedValue(
+      reserva({ forma: 'cartao', pixPayload: null, checkoutUrl: 'https://pay.exemplo/abc', automatica: true }));
+    const interativos = () => mockSendWhatsAppMessage.mock.calls.map((chamada) => (chamada[2] as { interativo?: unknown } | undefined)?.interativo);
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('acompanha o link quando o negócio tem botões ligados', async () => {
+      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', NEGOCIO);
+      sessaoEscolhendoHorario();
+      comLink();
+      await enviar('1');
+      expect(interativos()).toEqual([expect.objectContaining({
+        corpo: expect.objectContaining({ buttons: [{ type: 'url', displayText: 'Pagar sinal', url: 'https://pay.exemplo/abc' }] }),
+      })]);
+    });
+
+    it('não entra com os botões desligados', async () => {
+      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', '');
+      sessaoEscolhendoHorario();
+      comLink();
+      await enviar('1');
+      expect(interativos()).toEqual([undefined]);
+    });
+
+    it('o código Pix continua em texto puro, sem botão', async () => {
+      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', NEGOCIO);
+      sessaoEscolhendoHorario();
+      await enviar('1');
+      expect(enviadas()[1]).toBe(PIX);
+      expect(interativos()).toEqual([undefined, undefined]);
+    });
   });
 
   it('coloca a sessão em awaiting_deposit com appointmentId e expiresAt', async () => {

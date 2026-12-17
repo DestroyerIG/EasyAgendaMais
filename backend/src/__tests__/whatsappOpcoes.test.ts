@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  MAX_OPCOES_LISTA, botoesLigados, codigoDaSessao, lerToque, montarEnvioInterativo, opcaoVoltar, opcoesDeHorarios,
+  MAX_OPCOES_LISTA, botoesLigados, codigoDaSessao, lerToque, montarBotaoDePagamento, montarEnvioInterativo, opcaoVoltar, opcoesDeHorarios,
   opcoesDeServicos, opcoesDeTextos, opcoesDoMenu, opcoesRemarcarOuCancelar, textoSemNumeros,
 } from '../services/whatsapp/whatsappOpcoes.js';
 
@@ -81,6 +81,21 @@ describe('montarEnvioInterativo', () => {
 
   it('tira só as linhas das opções; lista numerada do próprio negócio fica', () => {
     expect(textoSemNumeros('Promoções\n1 • Corte em dobro\n\n*0* • ↩️ Voltar ao menu', [0])).toBe('Promoções\n1 • Corte em dobro');
+  });
+});
+
+describe('montarBotaoDePagamento', () => {
+  it('abre o link e mantém o link no texto', () => {
+    const url = 'https://pay.exemplo/abc';
+    expect(montarBotaoDePagamento(`Pague aqui: ${url}`, url)).toEqual({
+      rota: 'sendButtons',
+      corpo: { title: '💳 Pagamento do sinal', description: `Pague aqui: ${url}`, buttons: [{ type: 'url', displayText: 'Pagar sinal', url }] },
+    });
+  });
+
+  it('sem endereço web ou com texto longo demais, vai só em texto', () => {
+    expect(montarBotaoDePagamento('x', 'pagar')).toBeNull();
+    expect(montarBotaoDePagamento('a'.repeat(1100), 'https://pay.exemplo/abc')).toBeNull();
   });
 });
 
