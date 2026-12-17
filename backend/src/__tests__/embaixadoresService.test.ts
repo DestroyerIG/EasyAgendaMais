@@ -139,7 +139,7 @@ describe('painel', () => {
     expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toEqual({
       status: 'aprovado',
       apelido: 'bia',
-      link: 'https://site.test/?ref=bia',
+      link: 'https://site.test/cadastro?ref=bia',
       cadastros: 7,
       pagantes: 4,
       progresso,
@@ -203,7 +203,7 @@ describe('decidir', () => {
     expect(await embaixadoresService.decidir(ID, 'aprovar', admin)).toEqual({ emailEnviado: true });
     expect(executadas.some((e) => e.sql.includes('FROM businesses b') && e.valores.includes(ID))).toBe(true);
     expect(emailMock.sendAprovacaoEmbaixador).toHaveBeenCalledWith({
-      to: 'ana@x.com', nome: 'Ana Souza', link: 'https://site.test/?ref=ana', codigo: 'ana',
+      to: 'ana@x.com', nome: 'Ana Souza', link: 'https://site.test/cadastro?ref=ana', codigo: 'ana',
     });
   });
 
@@ -269,7 +269,7 @@ describe('listar', () => {
     ]]);
     relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 4, pagantes: 2, progresso: null }]]));
     const itens = await embaixadoresService.listar('aprovados');
-    expect(itens[0]).toMatchObject({ link: 'https://site.test/?ref=ana', cadastros: 4, pagantes: 2, progresso: null });
+    expect(itens[0]).toMatchObject({ link: 'https://site.test/cadastro?ref=ana', cadastros: 4, pagantes: 2, progresso: null });
     expect(itens[1]).toMatchObject({ cadastros: 0, pagantes: 0, progresso: null });
     expect(itens[0]?.avisoWhatsapp).toMatch(/^https:\/\/wa\.me\/5511988887777\?text=/);
     expect(itens[1]?.avisoWhatsapp).toBeNull();

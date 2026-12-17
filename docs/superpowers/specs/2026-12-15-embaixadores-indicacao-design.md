@@ -87,4 +87,4 @@ Regras puras; cadastro por e-mail e Google; checkout Pix e cartão, dentro e for
 A migração entra **antes** do código, junto com as duas das etapas 1 e 2. Nada é enviado ao GitHub sem pedido. O desconto no cartão precisa ser conferido no sandbox do Asaas.
 
 ## Fica para quem implementa
-Nomes das rotas, textos finais, posição dos elementos nas telas e formato do link copiado (página inicial com `?ref`).
+Nomes das rotas, textos finais, posição dos elementos nas telas e formato do link copiado (cadastro com `?ref`; até 2026-12-17 era a página inicial, que agora redireciona).

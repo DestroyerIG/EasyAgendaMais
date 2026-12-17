@@ -62,7 +62,7 @@ describe('aviso no WhatsApp', () => {
   });
   it('aprovação traz o link, o código, os 3 pagantes e os 30% do indicado', () => {
     const link = linkIndicacao('https://site.test', 'ana');
-    expect(link).toBe('https://site.test/?ref=ana');
+    expect(link).toBe('https://site.test/cadastro?ref=ana');
     const t = textoAvisoWhatsapp({ nome: 'Ana Souza', status: 'aprovado', link, apelido: 'ana' });
     expect(t).toContain('Olá, Ana!');
     expect(t).toContain(link);
