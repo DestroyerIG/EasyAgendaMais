@@ -4,7 +4,7 @@ Guia detalhado do ambiente de desenvolvimento. Para o caminho curto, veja `QUICK
 
 ## 1. Pré-requisitos
 
-- Node.js 20+ e npm 10+
+- Node.js 24+ e npm 11+
 - Git
 - PostgreSQL 14+ (recomendado 16) com `psql`, ou um projeto Supabase
 - Projeto Supabase (Auth, e também Storage para fotos, logo e galeria)
