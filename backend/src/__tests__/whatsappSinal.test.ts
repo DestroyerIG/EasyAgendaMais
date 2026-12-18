@@ -190,8 +190,8 @@ describe('robô cobra o sinal ao agendar', () => {
     const interativos = () => mockSendWhatsAppMessage.mock.calls.map((chamada) => (chamada[2] as { interativo?: unknown } | undefined)?.interativo);
     afterEach(() => vi.unstubAllEnvs());
 
-    it('acompanha o link quando o negócio tem botões ligados', async () => {
-      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', NEGOCIO);
+    it('acompanha o link em qualquer negócio', async () => {
+      vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', '');
       sessaoEscolhendoHorario();
       comLink();
       await enviar('1');
@@ -201,7 +201,7 @@ describe('robô cobra o sinal ao agendar', () => {
     });
 
     it('não entra com os botões desligados', async () => {
-      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', '');
+      vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', 'true');
       sessaoEscolhendoHorario();
       comLink();
       await enviar('1');
@@ -209,7 +209,7 @@ describe('robô cobra o sinal ao agendar', () => {
     });
 
     it('o código Pix continua em texto puro, sem botão', async () => {
-      vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', NEGOCIO);
+      vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', '');
       sessaoEscolhendoHorario();
       await enviar('1');
       expect(enviadas()[1]).toBe(PIX);

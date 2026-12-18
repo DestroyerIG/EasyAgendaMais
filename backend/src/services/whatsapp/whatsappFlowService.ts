@@ -954,7 +954,7 @@ const getBusinessName = async (businessId: string): Promise<string> => {
 };
 
 /**
- * Envia a pergunta da etapa. Com botões ligados para o negócio, a versão clicável vai junto com o código da
+ * Envia a pergunta da etapa. Com os botões ligados, a versão clicável vai junto com o código da
  * sessão: chame sempre depois de gravar a etapa nova.
  */
 const enviar = async (
@@ -963,7 +963,7 @@ const enviar = async (
   { message, opcoes }: MensagemDoRobo,
   sendContext: SendWhatsAppMessageContext,
 ): Promise<boolean> => {
-  if (!opcoes || sendContext.simulate === true || !botoesLigados(businessId)) {
+  if (!opcoes || sendContext.simulate === true || !botoesLigados()) {
     return sendWhatsAppMessage(phone, message, sendContext);
   }
   const sessao = await getSession(phone, businessId).catch(() => null);

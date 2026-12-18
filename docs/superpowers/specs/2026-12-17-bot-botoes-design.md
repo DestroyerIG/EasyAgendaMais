@@ -7,7 +7,7 @@ A cliente toca na opção em vez de digitar o número. Digitar continua funciona
 ## Restrições
 
 - Só a Evolution API 2.4 ou mais nova entrega botões e listas. A 2.3 responde 201 e a mensagem pode não chegar.
-- A 2.4 ainda é pré-lançamento (2.4.0-rc2, testada em 2026-12-17). Produção usa a 2.3.7.
+- A 2.4 ainda é pré-lançamento (2.4.0-rc2, testada em 2026-12-17). Produção usa a 2.4.0-rc2 desde 2026-12-18.
 - O WhatsApp mostra no máximo 3 botões; acima disso é lista.
 
 ## Abordagens
@@ -35,12 +35,12 @@ O código Pix não ganha botão de copiar: em teste de 2026-12-17 a mensagem apa
 
 ## Quando vai em texto
 
-- Negócio fora de `WHATSAPP_BOTOES_BUSINESS_IDS` (vazia por padrão) ou simulador.
+- Simulador, ou `WHATSAPP_BOTOES_DESLIGADOS=true` no backend (chave geral, vazia por padrão). Fora isso, os botões valem para todos os negócios desde 2026-12-18.
 - Evolution anterior à 2.4 ou sem resposta em `GET /` (resultado guardado por 10 minutos).
 - Mais de 10 opções numa lista (`MAX_OPCOES_LISTA`) ou corpo acima de 1024 caracteres.
 - A Evolution recusou o envio. Em timeout o texto não é mandado, para não duplicar a pergunta.
 
-A lista de 48 horários funcionou no iPhone, e o limite subiu para 48 opções mais o "Voltar ao menu". O Android e o Web são conferidos no negócio piloto, o único com botões ligados.
+A lista de 48 horários funcionou no iPhone, e o limite subiu para 48 opções mais o "Voltar ao menu". Os botões foram testados no negócio piloto antes de valer para todos.
 
 ## Fora do escopo
 
