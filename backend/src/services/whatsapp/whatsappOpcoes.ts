@@ -122,11 +122,9 @@ export const AVISO_TOQUE_ANTIGO = 'Essa opção é de uma mensagem anterior e n�
 
 // ── Montagem do envio ─────────────────────────────────────────────────────────
 
-/** Negócios com botões ligados: `WHATSAPP_BOTOES_BUSINESS_IDS`, separados por vírgula. Vazia = ninguém. */
-export const botoesLigados = (businessId: string | null | undefined): boolean =>
-  Boolean(businessId) && (process.env.WHATSAPP_BOTOES_BUSINESS_IDS || '')
-    .split(',')
-    .some((id) => id.trim().toLowerCase() === String(businessId).toLowerCase());
+/** Botões valem para todos os negócios. `WHATSAPP_BOTOES_DESLIGADOS=true` volta todos ao texto numerado. */
+export const botoesLigados = (): boolean =>
+  (process.env.WHATSAPP_BOTOES_DESLIGADOS || '').trim().toLowerCase() !== 'true';
 
 const cortar = (texto: string, max: number): string => {
   const letras = Array.from(texto.trim());

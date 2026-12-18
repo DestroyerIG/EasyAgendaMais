@@ -101,7 +101,7 @@ const etapa = () => (banco.sessao as Sessao | null)?.step ?? null;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', NEGOCIO);
+  vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', '');
   Object.assign(banco, { sessao: null, expirada: false });
   mockEnviar.mockResolvedValue(true);
   mockEstado.mockResolvedValue({ tipo: 'ativa' });
@@ -258,8 +258,8 @@ describe('toque em mensagem antiga', () => {
 });
 
 describe('quando os botões não entram', () => {
-  it('negócio fora da variável recebe só texto, sem leitura extra da sessão', async () => {
-    vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', 'outro');
+  it('com os botões desligados recebe só texto, sem leitura extra da sessão', async () => {
+    vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', 'true');
     await receber('oi');
     expect(ultimo().rota).toBeUndefined();
     expect(ultimo().texto).toContain('*1* • *Agendar*');

@@ -112,10 +112,8 @@ describe('montarBotaoDePagamento', () => {
 
 describe('botoesLigados', () => {
   afterEach(() => vi.unstubAllEnvs());
-  it('só para os negócios da variável; vazia desliga para todos', () => {
-    vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', '');
-    expect(botoesLigados('b1')).toBe(false);
-    vi.stubEnv('WHATSAPP_BOTOES_BUSINESS_IDS', 'b1, B2');
-    expect([botoesLigados('b1'), botoesLigados('b2'), botoesLigados('b3'), botoesLigados(null)]).toEqual([true, true, false, false]);
+  it.each([['', true], ['false', true], ['true', false], [' TRUE ', false]])('WHATSAPP_BOTOES_DESLIGADOS="%s" → %s', (valor, ligados) => {
+    vi.stubEnv('WHATSAPP_BOTOES_DESLIGADOS', valor);
+    expect(botoesLigados()).toBe(ligados);
   });
 });

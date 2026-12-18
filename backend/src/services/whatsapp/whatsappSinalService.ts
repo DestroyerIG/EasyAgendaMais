@@ -109,7 +109,7 @@ export async function enviarPedidoDoSinal(sinal: SinalDoRobo, e: EnvioDoSinal): 
     ? [formatMessage(e.config.deposit_checkout_message, { ...dados, paymentLink: reserva.checkoutUrl! })]
     : [formatMessage(e.config.deposit_request_message, dados), reserva.pixPayload ?? ''];
 
-  const interativo = comLink && botoesLigados(e.businessId)
+  const interativo = comLink && botoesLigados()
     ? montarBotaoDePagamento(textos[0]!, reserva.checkoutUrl!)
     : null;
   const sendContext = interativo ? { ...e.sendContext, interativo } : e.sendContext;
