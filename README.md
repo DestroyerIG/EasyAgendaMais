@@ -57,7 +57,7 @@ O guia completo, tela por tela, está em [`docs/FUNCIONALIDADES.md`](./docs/FUNC
 
 | Tecnologia | Uso |
 |---|---|
-| Node.js 20+ e TypeScript (strict, ESM) | Runtime e linguagem |
+| Node.js 24+ e TypeScript (strict, ESM) | Runtime e linguagem |
 | Express 4 | HTTP |
 | Prisma 5 e PostgreSQL 17 | ORM, migrações e banco |
 | Login próprio (bcrypt, JWT e OAuth do Google) | Identidade, confirmação de e-mail e login com Google |

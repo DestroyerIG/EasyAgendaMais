@@ -2,7 +2,7 @@
 # (ambiente local). Ver DEPLOY.md.
 
 # Estágio 1: Build
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Prisma Client requer openssl no Alpine
 RUN apk add --no-cache openssl
@@ -28,11 +28,12 @@ RUN npm run build
 RUN npm prune --omit=dev && npm cache clean --force
 
 # Estágio 2: Produção
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 # Prisma Client requer openssl no Alpine. O cliente do Postgres (pg_dump, psql) roda a
 # migração do Supabase para a VPS pelo console do contêiner (prisma/migracao/).
-RUN apk add --no-cache openssl postgresql17-client
+# O upgrade traz as correções de segurança do Alpine publicadas depois da imagem base.
+RUN apk upgrade --no-cache && apk add --no-cache openssl postgresql17-client
 
 WORKDIR /app
 

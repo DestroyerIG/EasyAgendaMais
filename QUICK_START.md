@@ -4,7 +4,7 @@ Caminho curto para subir o projeto em desenvolvimento.
 
 ## Pré-requisitos
 
-- Node.js 20+ e npm 10+
+- Node.js 24+ e npm 11+
 - PostgreSQL 14+ (recomendado 16) ou um projeto Supabase
 - Projeto Supabase para o Auth
 

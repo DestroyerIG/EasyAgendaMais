@@ -32,7 +32,7 @@ Guia de entrada para quem acabou de clonar o EasyAgenda+.
 
 ## Checklist de onboarding
 
-- Instalar Node.js 20+, npm 10+, PostgreSQL 14+ e Git.
+- Instalar Node.js 24+, npm 11+, PostgreSQL 14+ e Git.
 - `npm run install:all`.
 - Criar `backend/.env` e `frontend/.env.local` a partir dos exemplos.
 - Configurar o Supabase Auth (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e as redirect URLs).

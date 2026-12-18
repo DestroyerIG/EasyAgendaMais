@@ -1,6 +1,6 @@
 # Estrutura do projeto — EasyAgenda+
 
-Stack: Node.js 20 + Express 4 + TypeScript + Prisma 5 + PostgreSQL (Supabase) no backend, e Next.js 15 (App Router) + React 18 + Tailwind no frontend. Atualizado em 11/11/2026.
+Stack: Node.js 24 + Express 4 + TypeScript + Prisma 5 + PostgreSQL (Supabase) no backend, e Next.js 15 (App Router) + React 18 + Tailwind no frontend. Atualizado em 11/11/2026.
 
 ```
 EasyAgendaMais/

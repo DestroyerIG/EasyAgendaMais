@@ -1,6 +1,6 @@
 # Deploy — EasyAgenda+
 
-Guia de produção. Stack: Node.js 20 + Express + Prisma + PostgreSQL 17, tudo numa VPS com EasyPanel (backend, site e banco). O login (senha e Google) e as fotos são do próprio backend. Produção: site em https://www.easyagendamais.com.br e API em `api.easyagendamais.com.br`. A migração de Vercel + Render + Supabase para a VPS, com o passo a passo da virada, está em `docs/deploy-easypanel.md`.
+Guia de produção. Stack: Node.js 24 + Express + Prisma + PostgreSQL 17, tudo numa VPS com EasyPanel (backend, site e banco). O login (senha e Google) e as fotos são do próprio backend. Produção: site em https://www.easyagendamais.com.br e API em `api.easyagendamais.com.br`. A migração de Vercel + Render + Supabase para a VPS, com o passo a passo da virada, está em `docs/deploy-easypanel.md`.
 
 > **Regra de ouro:** a migração do banco vai **antes** do deploy do código que depende dela, e só com autorização do dono. Rode `npx prisma migrate status` antes e depois.
 
@@ -8,7 +8,7 @@ Guia de produção. Stack: Node.js 20 + Express + Prisma + PostgreSQL 17, tudo n
 
 ## Pré-requisitos
 
-- Node.js 20+
+- Node.js 24+
 - PostgreSQL 17 (serviço `db` no EasyPanel)
 - Volume para as fotos, montado em `/data/uploads` no backend e incluído no backup
 
@@ -202,7 +202,24 @@ npm run db:migrate -- --name descricao_da_mudanca
 
 ### Backup
 
-Não há backup automático: `pg_dump` diário do `db` **e** cópia do volume `/data/uploads`, enviados para fora da VPS, com pelo menos 14 dias de retenção. Teste uma restauração por mês.
+Configurado no EasyPanel (serviço → Cópias de segurança), com destino no Backblaze B2, fora da VPS:
+
+| O quê | Base ou pasta | Horário (do servidor) | Retenção |
+|---|---|---|---|
+| `db` | `easyagenda` | 02:00 | 14 cópias |
+| Volume de fotos | `/data/uploads` | 02:30 | espelho, sem histórico |
+| `evolution-db` | `evolution` | 03:00 | 14 cópias |
+
+Confira de tempos em tempos, no Backblaze, se há um arquivo por dia. Teste uma restauração por mês.
+
+**Restaurar o `db` num Postgres novo:** as políticas herdadas do Supabase citam papéis que não vão na cópia, e sem eles a restauração termina com erro. Crie antes a base e os papéis:
+
+```sql
+CREATE DATABASE easyagenda;
+CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
+```
+
+Depois use **Restaurar**, com o caminho do arquivo (`easyagenda/db/<data>.sql.gz`) e a base `easyagenda`. Para testar, use um serviço temporário, nunca o `db` de produção, e apague-o no fim: ele guarda dados reais.
 
 ---
 

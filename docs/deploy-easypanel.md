@@ -131,7 +131,7 @@ Com o banco copiado, usando domínios de teste (por exemplo `novo.easyagendamais
 
 ## 6. Depois: o que o Supabase fazia por você
 
-- **Backup:** não há mais backup automático. Configure um `pg_dump` diário **e** a cópia do volume `/data/uploads`, **enviados para fora da VPS** (Backblaze B2, Cloudflare R2, S3), com retenção de pelo menos 14 dias. Teste uma restauração uma vez por mês.
+- **Backup:** configurado no EasyPanel, com destino no Backblaze B2. Horários, retenção e restauração: seção "Backup" do `DEPLOY.md`.
 - **Monitoramento:** um uptime externo (UptimeRobot, Better Stack) em `https://api.easyagendamais.com.br/health` e no site.
 - **E-mail:** SPF e DKIM do domínio conferidos no Resend antes da virada (os e-mails de login agora saem por ele).
 - **Segurança:** Postgres sem porta pública; acesso à VPS só com chave SSH.
