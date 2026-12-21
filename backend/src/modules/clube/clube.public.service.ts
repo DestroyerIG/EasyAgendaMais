@@ -23,7 +23,7 @@ async function negocioDoSlug(slug: string) {
   return b;
 }
 
-// A vitrine só existe no plano Salão em dia e com chave Pix (a mensalidade é paga por Pix).
+// A vitrine só existe a partir do plano Equipe, em dia e com chave Pix (a mensalidade é paga por Pix).
 const vitrineLiberada = (b: Awaited<ReturnType<typeof negocioDoSlug>>) =>
   !!b.pixKey && evaluateFeatureAccess({ feature: 'clube', plan: b.plan, subscriptionStatus: b.subscriptionStatus }).allowed;
 

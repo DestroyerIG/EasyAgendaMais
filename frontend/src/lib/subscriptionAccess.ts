@@ -52,7 +52,7 @@ const FEATURE_REQUIREMENTS: Record<FeatureKey, PlanId> = {
   reports: 'profissional',
   exports: 'profissional',
   salao_parceiro: 'premium',
-  clube: 'premium',
+  clube: 'profissional',
   app_profissional: 'profissional',
   whatsapp_automation: 'basico',
   advanced_admin: 'basico',

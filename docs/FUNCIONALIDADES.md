@@ -148,7 +148,7 @@ Os arquivos ficam em `frontend/src/app/dashboard/`, mas o endereço no navegador
 - Fechamento com o valor contado e a diferença. Também é possível reabrir.
 - Despesas e resumo mensal. Exportação do financeiro em PDF no plano Equipe.
 
-### Clube e pacotes (`/dashboard/clube`), plano Salão
+### Clube e pacotes (`/dashboard/clube`), planos Equipe e Salão
 - **Ofertas:**
   - clube por assinatura mensal, com sessões por mês (não acumulam), intervalo mínimo entre sessões e desconto de sócia;
   - pacote pré-pago, com total de sessões e validade contada a partir da primeira sessão.

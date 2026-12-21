@@ -38,7 +38,7 @@ export const FEATURE_REQUIREMENTS: Readonly<Record<Feature, PlanId>> = Object.fr
   reports: 'profissional',
   exports: 'profissional',
   salao_parceiro: 'premium',
-  clube: 'premium',
+  clube: 'profissional',
   app_profissional: 'profissional',
   whatsapp_automation: 'basico',
   advanced_admin: 'basico',

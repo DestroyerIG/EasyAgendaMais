@@ -230,8 +230,8 @@ Endpoints em [`API_DOCS.md`](./API_DOCS.md).
 | Salão | `premium` | Sob consulta (valor combinado por negócio no SuperAdmin) | Ilimitadas |
 
 - O Solo já tem WhatsApp, página, Hora de voltar, ficha e caixa.
-- O Equipe soma comissões, relatórios e o app da profissional.
-- O Salão soma salão-parceiro, clube e pacotes.
+- O Equipe soma comissões, clube e pacotes, relatórios e o app da profissional.
+- O Salão soma salão-parceiro e profissionais sem limite.
 
 Regras completas em [`PLANOS.md`](./PLANOS.md). Fonte única: `backend/src/config/planCatalog.ts`.
 

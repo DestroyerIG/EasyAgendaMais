@@ -270,8 +270,8 @@ describe('adesão pública', () => {
     expect(r).toMatchObject({ repetida: true, cobranca: { pixCopiaCola: '000201abc', vencimento: '2026-10-23' } });
   });
 
-  it('fora do plano Salão a vitrine fica vazia e a adesão não existe', async () => {
-    (db as unknown as { business: unknown }).business = { findFirst: vi.fn().mockResolvedValue({ ...negocioSlug, plan: 'profissional' }) };
+  it('no plano Solo a vitrine fica vazia e a adesão não existe', async () => {
+    (db as unknown as { business: unknown }).business = { findFirst: vi.fn().mockResolvedValue({ ...negocioSlug, plan: 'basico' }) };
     expect((await clubePublicService.vitrine('studio-aurora')).ofertas).toEqual([]);
     await expect(clubePublicService.aderir('studio-aurora', 'of1', { nome: 'Mariana', telefone: '83999990000', consentimento: true }))
       .rejects.toThrow(/não encontrad/);

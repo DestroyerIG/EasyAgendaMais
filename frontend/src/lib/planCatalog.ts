@@ -33,7 +33,7 @@ export const CATALOGO_PLANOS: CatalogoPlanos = {
       limiteProfissionais: 5,
       publico: 'Estúdios',
       descricao: 'Para estúdios e espaços com equipe integrada em atendimento compartilhado.',
-      destaques: ['Comissões', 'App da profissional', 'Relatórios e exportação'],
+      destaques: ['Comissões', 'App da profissional', 'Clube e pacotes', 'Relatórios e exportação'],
       emBreve: [],
     },
     {
@@ -44,7 +44,7 @@ export const CATALOGO_PLANOS: CatalogoPlanos = {
       limiteProfissionais: null,
       publico: 'Salões',
       descricao: 'Gestão completa para grandes salões, múltiplas unidades e parcerias.',
-      destaques: ['Clube e pacotes', 'Salão-parceiro'],
+      destaques: ['Salão-parceiro'],
       emBreve: ['Várias unidades'],
     },
   ],
@@ -61,7 +61,7 @@ export const CATALOGO_PLANOS: CatalogoPlanos = {
     { id: 'reports', grupo: 'Equipe e operação', titulo: 'Relatórios e exportação', basico: false, profissional: true, premium: true },
     { id: 'acesso_profissionais', grupo: 'Equipe e operação', titulo: 'App da profissional', basico: false, profissional: true, premium: true },
     { id: 'salao_parceiro', grupo: 'Expansão e gestão avançada', titulo: 'Salão-parceiro', basico: false, profissional: false, premium: true },
-    { id: 'clube', grupo: 'Expansão e gestão avançada', titulo: 'Clube e pacotes de serviços', basico: false, profissional: false, premium: true },
+    { id: 'clube', grupo: 'Expansão e gestão avançada', titulo: 'Clube e pacotes de serviços', basico: false, profissional: true, premium: true },
     { id: 'unidades', grupo: 'Expansão e gestão avançada', titulo: 'Gestão de várias unidades', basico: false, profissional: false, premium: 'em_breve' },
   ],
 };

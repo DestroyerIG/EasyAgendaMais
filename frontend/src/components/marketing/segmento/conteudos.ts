@@ -1,8 +1,8 @@
 import type { ConteudoSegmento } from './tipos';
 
 // Textos das páginas de venda por segmento. Tudo aqui precisa ser verdade no produto:
-// comissões e acesso individual só nos planos Equipe e Salão; clube e pacotes só no Salão
-// (sob consulta). O teste promessasProibidas.test.ts barra frases que o sistema não cumpre.
+// comissões, acesso individual, clube e pacotes só nos planos Equipe e Salão; salão-parceiro
+// só no Salão (sob consulta). O teste promessasProibidas.test.ts barra frases que o sistema não cumpre.
 
 const RESPOSTA_SINAL_NA_CONTA =
   'Sim, o pagamento via Pix cai instantaneamente na chave cadastrada no seu banco de preferência. Não retemos o valor nem cobramos porcentagem sobre o sinal.';
@@ -344,7 +344,7 @@ export const SALAO: ConteudoSegmento = {
     ],
   },
   planos: {
-    recomendacao: 'Mais de 5 profissionais? O plano Salão é sob consulta e inclui clube e pacotes.',
+    recomendacao: 'Mais de 5 profissionais? O plano Salão é sob consulta e não tem limite de equipe.',
     title: 'Planos para salões de todos os tamanhos',
     subtitle: 'Até 5 profissionais no plano Equipe. Acima disso, o plano Salão é montado com você.',
   },
@@ -355,12 +355,12 @@ export const SALAO: ConteudoSegmento = {
       {
         question: 'Tenho mais de 5 profissionais. Qual plano uso?',
         answer:
-          'O plano Salão, sob consulta. Ele não tem limite de profissionais e inclui clube e pacotes de serviços e salão-parceiro. Fale com a gente pelo WhatsApp para montar o valor.',
+          'O plano Salão, sob consulta. Ele não tem limite de profissionais e soma o salão-parceiro a tudo o que o Equipe já tem, como comissões, clube e pacotes. Fale com a gente pelo WhatsApp para montar o valor.',
       },
       {
         question: 'Consigo vender clube de assinatura e pacotes?',
         answer:
-          'Sim, no plano Salão. Você monta clubes mensais e pacotes de sessões com os serviços e as profissionais que escolher.',
+          'Sim, a partir do plano Equipe. Você monta clubes mensais e pacotes de sessões com os serviços e as profissionais que escolher.',
       },
       {
         question: 'A lista de espera funciona sozinha?',
@@ -475,7 +475,7 @@ export const ESTETICA: ConteudoSegmento = {
       {
         question: 'Consigo vender pacotes de sessões?',
         answer:
-          'Sim, no plano Salão (sob consulta). Você monta pacotes de sessões e clubes mensais com os serviços e as profissionais que escolher.',
+          'Sim, a partir do plano Equipe. Você monta pacotes de sessões e clubes mensais com os serviços e as profissionais que escolher.',
       },
       {
         question: 'A cliente recebe lembrete antes do atendimento?',
