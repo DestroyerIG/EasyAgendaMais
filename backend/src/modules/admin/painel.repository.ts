@@ -52,7 +52,7 @@ export interface RegistroAuditoria {
 
 const FILTRO_CATEGORIA: Record<CategoriaAuditoria, Prisma.Sql> = {
   todos: Prisma.empty,
-  financeiro: Prisma.sql`AND a.action_type ~ '^(SUBSCRIPTION|TRIAL|BILLING)'`,
+  financeiro: Prisma.sql`AND a.action_type ~ '^(SUBSCRIPTION|TRIAL|BILLING|ANUAL|SALAO)'`,
   sistema: Prisma.sql`AND a.actor_user_id IS NULL`,
   operador: Prisma.sql`AND u.role = 'platform_admin'`,
 };

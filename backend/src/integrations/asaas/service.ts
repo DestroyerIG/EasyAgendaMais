@@ -1572,13 +1572,23 @@ export const asaasService = {
     });
   },
 
-  /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
+  /** Devolve todas as parcelas de uma vez. Sai do saldo da conta Asaas. */
+  async estornarParcelamento(installmentId: string): Promise<void> {
+    await asaasClient.post(`/installments/${installmentId}/refund`, {});
+  },
+
+  /** Devolve uma cobrança inteira (Pix ou cartão à vista). */
+  async estornarCobranca(paymentId: string): Promise<void> {
+    await asaasClient.post(`/payments/${paymentId}/refund`, {});
+  },
+
   /** Situação de cada parcela de um parcelamento (no máximo 21). */
   async statusDasParcelas(installmentId: string): Promise<string[]> {
     const { data } = (await asaasClient.get(`/installments/${installmentId}/payments?limit=100`)) as { data?: { status?: string }[] };
     return (data ?? []).map((p) => String(p.status ?? '').toUpperCase());
   },
 
+  /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
   async cancelarCobranca(paymentId: string): Promise<void> {
     await asaasClient.delete(`/payments/${paymentId}`);
   },

@@ -5,6 +5,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { requireAdmin } from '../middleware/rbac.js';
 import { ConcederSchema, EncerrarSchema, RenovarSchema } from '../modules/cortesias/cortesias.types.js';
 import { concederCortesia, encerrarCortesia, renovarCortesia } from '../modules/cortesias/cortesias.admin.controller.js';
+import { EstornarAnualSchema, EstornoParamsSchema, ValorAnualSalaoSchema, definirValorAnualSalao, estornarAnual } from '../modules/anual/anual.admin.js';
 // @ts-ignore
 import { validate } from '../middleware/validate.js';
 // @ts-ignore
@@ -89,6 +90,8 @@ router.get('/subscriptions', validate({ query: adminSubscriptionListQuerySchema 
 router.post('/subscriptions/:id/resync', validate({ params: adminActionParamsSchema, body: adminActionBodySchema }), resyncSubscription);
 router.patch('/subscriptions/:id/plan', validate({ params: adminActionParamsSchema, body: adminOverridePlanBodySchema }), overridePlan);
 router.patch('/subscriptions/:id/valor-salao', validate({ params: adminActionParamsSchema, body: adminValorSalaoBodySchema }), definirValorSalao);
+router.patch('/subscriptions/:id/valor-anual-salao', validate({ params: adminActionParamsSchema, body: ValorAnualSalaoSchema }), definirValorAnualSalao);
+router.post('/subscriptions/:id/anual/:contratoId/estornar', validate({ params: EstornoParamsSchema, body: EstornarAnualSchema }), estornarAnual);
 router.patch('/subscriptions/:id/status', validate({ params: adminActionParamsSchema, body: adminOverrideStatusBodySchema }), overrideStatus);
 router.post('/subscriptions/:id/cancel', validate({ params: adminActionParamsSchema, body: adminCancelSubscriptionBodySchema }), cancelSubscriptionAdmin);
 
