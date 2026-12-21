@@ -5,11 +5,16 @@ import { createGzip } from 'node:zlib';
 
 const PRAZO_MS = 10 * 60_000;
 
+// Formato custom: o "Restaurar" do EasyPanel descompacta o arquivo e o entrega ao pg_restore, que
+// recusa SQL puro. A compactação fica só com o gzip.
 // Sem dono e sem permissões: a cópia entra num Postgres novo, com outro usuário.
-const PG_DUMP = { comando: 'pg_dump', argumentos: ['--no-owner', '--no-privileges'] };
+const PG_DUMP = {
+  comando: 'pg_dump',
+  argumentos: ['--format=custom', '--compress=0', '--no-owner', '--no-privileges'],
+};
 
 /**
- * Cópia do banco em SQL compactado (.sql.gz), o formato do "Restaurar" do EasyPanel.
+ * Cópia do banco como as do EasyPanel (.sql.gz no nome, formato custom do pg_dump por dentro).
  * Fica na memória, já compactada: serve enquanto a cópia tiver poucas dezenas de MB.
  */
 export const gerarCopia = async (databaseUrl: string, programa = PG_DUMP): Promise<Buffer> => {
