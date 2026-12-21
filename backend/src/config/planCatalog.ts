@@ -20,6 +20,8 @@ export interface PlanoCatalogo {
   nome: string;
   /** null no plano sob consulta (Salão): o valor é combinado com cada negócio. */
   preco: number | null;
+  /** Total do ano, pago de uma vez ou em até 12x. null no Salão. */
+  precoAnual: number | null;
   sobConsulta: boolean;
   limiteProfissionais: number | null;
   publico: string;
@@ -34,6 +36,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanoCatalogo>> = Object.free
     id: 'basico',
     nome: 'Solo',
     preco: 49.9,
+    precoAnual: 478.8,
     sobConsulta: false,
     limiteProfissionais: 1,
     publico: 'Autônomas',
@@ -54,6 +57,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanoCatalogo>> = Object.free
     id: 'profissional',
     nome: 'Equipe',
     preco: 99.9,
+    precoAnual: 958.8,
     sobConsulta: false,
     limiteProfissionais: 5,
     publico: 'Estúdios',
@@ -64,6 +68,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanoCatalogo>> = Object.free
     id: 'premium',
     nome: 'Salão',
     preco: null,
+    precoAnual: null,
     sobConsulta: true,
     limiteProfissionais: null,
     publico: 'Salões',

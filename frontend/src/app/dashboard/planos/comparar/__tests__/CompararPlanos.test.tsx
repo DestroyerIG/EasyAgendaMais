@@ -31,9 +31,9 @@ const { default: CompararPlanosPage } = await import('../page');
 
 const catalogo: CatalogoPlanos = {
   planos: [
-    { id: 'basico', nome: 'Solo', preco: 49.9, sobConsulta: false, limiteProfissionais: 1, publico: 'Autônomas', descricao: 'Para autônomas.', destaques: ['Caixa'], emBreve: [] },
-    { id: 'profissional', nome: 'Equipe', preco: 99.9, sobConsulta: false, limiteProfissionais: 5, publico: 'Estúdios', descricao: 'Para estúdios.', destaques: ['Comissões'], emBreve: ['Acesso das profissionais'] },
-    { id: 'premium', nome: 'Salão', preco: 199.9, sobConsulta: false, limiteProfissionais: null, publico: 'Salões', descricao: 'Para salões.', destaques: ['Suporte prioritário'], emBreve: ['Clube e pacotes'] },
+    { id: 'basico', nome: 'Solo', preco: 49.9, precoAnual: 478.8, sobConsulta: false, limiteProfissionais: 1, publico: 'Autônomas', descricao: 'Para autônomas.', destaques: ['Caixa'], emBreve: [] },
+    { id: 'profissional', nome: 'Equipe', preco: 99.9, precoAnual: 958.8, sobConsulta: false, limiteProfissionais: 5, publico: 'Estúdios', descricao: 'Para estúdios.', destaques: ['Comissões'], emBreve: ['Acesso das profissionais'] },
+    { id: 'premium', nome: 'Salão', preco: 199.9, precoAnual: null, sobConsulta: false, limiteProfissionais: null, publico: 'Salões', descricao: 'Para salões.', destaques: ['Suporte prioritário'], emBreve: ['Clube e pacotes'] },
   ],
   matriz: [
     { id: 'caixa', grupo: 'Equipe e operação', titulo: 'Controle de caixa', basico: true, profissional: true, premium: true },
