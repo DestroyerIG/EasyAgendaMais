@@ -931,6 +931,10 @@ const rethrowAsaasError = (
 // Exported service
 // ---------------------------------------------------------------------------
 
+/** Referência do Pix anual: leva o contrato, para o aviso de pagamento achar a compra. */
+export const referenciaAnual = (businessId: string, plano: string, contratoId: string): string =>
+  `${buildExternalReference({ businessId, plan: plano })}:anual:${contratoId}`;
+
 export const asaasService = {
   onlyNumbers,
   normalizeBrazilPhone,
@@ -1440,6 +1444,53 @@ export const asaasService = {
     return { checkoutId: checkout.id, url: checkout.link };
   },
 
+  /**
+   * Checkout do plano anual: uma compra só, à vista ou parcelada. As parcelas chegam como cobranças
+   * separadas, ligadas pelo `checkoutSession` (docs/design/asaas-anual-conferencia.md).
+   */
+  async criarCheckoutAnual({
+    businessId,
+    contratoId,
+    plano,
+    finalidade,
+    valor,
+    parcelasMax,
+    urlRetorno,
+  }: {
+    businessId: string;
+    contratoId: string;
+    plano: PlanId;
+    finalidade: 'compra' | 'renovacao' | 'upgrade';
+    valor: number;
+    parcelasMax: number;
+    urlRetorno: string;
+  }): Promise<{ checkoutId: string; url: string }> {
+    const nome = PLAN_CATALOG[plano]?.nome ?? plano;
+    const checkout = (await asaasClient.post('/checkouts', {
+      billingTypes: ['CREDIT_CARD'],
+      chargeTypes: parcelasMax > 1 ? ['DETACHED', 'INSTALLMENT'] : ['DETACHED'],
+      ...(parcelasMax > 1 ? { installment: { maxInstallmentCount: parcelasMax } } : {}),
+      minutesToExpire: 60,
+      externalReference: referenciaAnual(businessId, plano, contratoId),
+      callback: { successUrl: urlRetorno, cancelUrl: urlRetorno, expiredUrl: urlRetorno },
+      items: [
+        {
+          name: `EasyAgenda+ ${nome} anual`,
+          description:
+            finalidade === 'upgrade'
+              ? `Diferença para o plano ${nome} até o fim do seu ano.`
+              : `Plano ${nome} por 12 meses. Não renova sozinho.`,
+          quantity: 1,
+          value: valor,
+        },
+      ],
+    })) as { id?: string; link?: string };
+    if (!checkout?.id || !checkout.link) {
+      throw new AppError('O Asaas não devolveu a página de pagamento do cartão', 502, 'ASAAS_CHECKOUT_ERROR');
+    }
+    return { checkoutId: checkout.id, url: checkout.link };
+  },
+
   /** Cobrança avulsa no cartão, paga na página da fatura do Asaas (diferença do upgrade). */
   async criarCobrancaCartao({
     customerId,
@@ -1522,6 +1573,12 @@ export const asaasService = {
   },
 
   /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
+  /** Situação de cada parcela de um parcelamento (no máximo 21). */
+  async statusDasParcelas(installmentId: string): Promise<string[]> {
+    const { data } = (await asaasClient.get(`/installments/${installmentId}/payments?limit=100`)) as { data?: { status?: string }[] };
+    return (data ?? []).map((p) => String(p.status ?? '').toUpperCase());
+  },
+
   async cancelarCobranca(paymentId: string): Promise<void> {
     await asaasClient.delete(`/payments/${paymentId}`);
   },

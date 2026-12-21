@@ -112,6 +112,17 @@ Tudo passa pelo **Asaas**. O Stripe foi removido do código e do banco (migraç�
 - Variáveis: `ASAAS_API_KEY`, `ASAAS_BASE_URL`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_BILLING_DESCRIPTION`, `ASAAS_TIMEOUT_MS`.
 - O cupom vale só na primeira mensalidade, no cartão e no Pix.
 
+### Plano anual
+- Solo R$ 478,80 e Equipe R$ 958,80 por 12 meses. No Salão, o SuperAdmin combina o valor (`metadata.valorAnualCombinado`).
+- Pagamento único: Pix ou cartão em até 12x no Checkout do Asaas. **Não renova sozinho**; a renovação abre 30 dias antes do fim.
+- Cada compra é uma linha de `contratos_anuais`. O pagamento libera os 12 meses uma vez só, qualquer que seja a ordem ou a repetição dos avisos do Asaas (`modules/anual/anual.webhook.ts`).
+- Depois do pagamento, a assinatura mensal do cartão é removida do Asaas e os Pix abertos são cancelados. Se o Asaas falhar, a rotina tenta de novo a cada 15 minutos.
+- Com o ano valendo, assinar, cancelar, reativar e trocar de plano no mensal respondem 409 `ANUAL_VIGENTE`. Uma mensalidade paga nesse período só é registrada e gera um alerta no contrato.
+- Estorno: no parcelado, o ano só é desfeito quando todas as parcelas foram devolvidas.
+- Assinatura mensal do cartão que aparece com o ano já pago (checkout que ficou aberto) é removida no primeiro aviso, antes de cobrar.
+- A diferença de um upgrade vale só para o fim do ano para o qual foi calculada. Com um plano menor na fila, ela parte do plano da fila, que é o que o ano pagou.
+- `PLANO_ANUAL_ATIVO=true` libera a primeira compra. Desligada, quem já comprou continua podendo renovar.
+
 ## Troca de plano (`/billing/change-plan`)
 
 - **Upgrade** vale na hora e cobra a diferença proporcional:

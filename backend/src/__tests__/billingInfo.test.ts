@@ -8,6 +8,8 @@ const repo = vi.hoisted(() => ({
 }));
 const subs = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn() }));
 
+const periodos = vi.hoisted(() => vi.fn());
+vi.mock('../modules/anual/anual.repository.js', () => ({ anualRepository: { periodosPorCobranca: periodos } }));
 vi.mock('../modules/billing/planChange.repository.js', () => ({ planChangeRepository: repo }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: subs }));
 vi.mock('../utils/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -64,6 +66,21 @@ describe('faturas', () => {
     const { itens } = await billingInfoService.faturas('b1', null);
     expect(itens).toHaveLength(1);
     expect(itens[0]).toMatchObject({ referencia: 'Diferença do upgrade para Salão', tipo: 'upgrade', periodoInicio: null });
+  });
+
+  it('plano anual: uma fatura com o período do contrato; a cancelada some', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue({ id: 'b1', plan: 'profissional' });
+    periodos.mockResolvedValue(new Map([['ano1', { inicio: new Date('2026-12-26T15:00:00Z'), fim: new Date('2027-12-26T15:00:00Z') }]]));
+    repo.pagamentosPix.mockResolvedValue([
+      pagamento({ providerPaymentId: 'ano1', tipo: 'anual', amount: 958.8 }),
+      pagamento({ providerPaymentId: 'ano2', tipo: 'anual', externalStatus: 'DELETED', internalStatus: 'canceled' }),
+    ]);
+    const { itens } = await billingInfoService.faturas('b1', null);
+    expect(itens).toHaveLength(1);
+    expect(itens[0]).toMatchObject({
+      referencia: 'Plano anual EasyAgenda+ Equipe', tipo: 'anual', valor: 958.8,
+      periodoInicio: '2026-12-26T15:00:00.000Z', periodoFim: '2027-12-26T15:00:00.000Z',
+    });
   });
 
   it('status do Asaas: em aberto, vencido e estornado', async () => {

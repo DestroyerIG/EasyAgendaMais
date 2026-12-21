@@ -30,6 +30,7 @@ export interface AsaasWebhookPayment {
   [key: string]: unknown;
   billingType?: string | null;
   checkoutSession?: string | null;
+  installment?: string | null;
 }
 
 export interface AsaasWebhookPayload {
@@ -76,6 +77,8 @@ export interface NormalizedAsaasWebhookPayload {
   payment: AsaasWebhookPayment;
   formaPagamento: 'card' | 'pix';
   checkoutSession: string | null;
+  /** Parcelamento do cartão: o mesmo em todas as parcelas; null à vista e no Pix. */
+  installmentId: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -241,6 +244,7 @@ export const normalizeAsaasWebhookPayload = (
     customerId: payment?.customer || null,
     formaPagamento: payment?.billingType === 'CREDIT_CARD' ? 'card' : 'pix',
     checkoutSession: payment?.checkoutSession || null,
+    installmentId: payment?.installment || null,
     externalReference: payment?.externalReference || null,
     businessId: extractBusinessIdFromExternalReference(payment?.externalReference),
     amount: typeof payment?.value === 'number' ? payment.value : null,

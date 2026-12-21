@@ -30,6 +30,8 @@ const asaas = vi.hoisted(() => ({
   getPaymentWithPixData: vi.fn(),
 }));
 
+// Nenhuma cobrança destes testes é de contrato anual (anualConvivencia.test.ts cobre esse caso).
+vi.mock('../modules/anual/anual.webhook.js', () => ({ contratoDoAviso: async () => null, tratarAvisoAnual: vi.fn() }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: repo }));
 vi.mock('../integrations/asaas/service.js', () => ({ asaasService: asaas }));
 vi.mock('../modules/conta/estadoConta.service.js', () => ({ estadoContaService: { invalidar: vi.fn() } }));
@@ -181,7 +183,7 @@ describe('dois Pix pagos por engano', () => {
     expect(repo.updateSubscriptionState).toHaveBeenCalledWith(ID, {
       plan: 'basico', providerPaymentId: 'pix_1', nextDueDate: new Date('2026-11-02T00:00:00Z'),
       lastPaymentDate: new Date('2026-11-02T00:00:00Z'),
-      currentPeriodStart: new Date('2026-11-02T00:00:00Z'), currentPeriodEnd: new Date('2026-12-02T00:00:00Z'),
+      currentPeriodStart: new Date('2026-11-02T00:00:00Z'), currentPeriodEnd: new Date('2026-12-02T00:00:00Z'), seMensal: true,
     });
     expect(repo.upsertBillingPayment).toHaveBeenCalledWith(
       expect.objectContaining({ providerPaymentId: 'pix_2', internalStatus: 'canceled' }), null

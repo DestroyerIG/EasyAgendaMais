@@ -18,6 +18,7 @@ const mockAsaasService = vi.hoisted(() => ({
 
 const mockAsaasMapper = vi.hoisted(() => ({
   mapAsaasPaymentToPixData: vi.fn(),
+  normalizeAsaasWebhookPayload: vi.fn((p: { payment: { id: string } }) => ({ payment: p.payment, paymentId: p.payment.id })),
   extractBusinessIdFromExternalReference: vi.fn(),
 }));
 
@@ -28,6 +29,8 @@ const mockLogger = vi.hoisted(() => ({
   debug: vi.fn(),
 }));
 
+// Nenhuma cobrança destes testes é de contrato anual (anualConvivencia.test.ts cobre esse caso).
+vi.mock('../modules/anual/anual.webhook.js', () => ({ contratoDoAviso: async () => null, tratarAvisoAnual: vi.fn() }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({
   subscriptionRepository: mockSubscriptionRepository,
 }));

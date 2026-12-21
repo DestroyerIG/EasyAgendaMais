@@ -6,9 +6,13 @@ import { Prisma } from '@prisma/client';
 import { subscriptionRepository } from '../repositories/subscriptionRepository.js';
 import { PLAN_PRICES } from '../config/planCatalog.js';
 import { fimDoTesteComCartao } from '../config/trial.js';
-import { valorMensal, valorMensalOuErro } from '../config/valorPlano.js';
+import { valorAnualCombinadoDe, valorMensal, valorMensalOuErro } from '../config/valorPlano.js';
 import type { PlanId } from '../types/domain.js';
 import { planChangeService } from '../modules/billing/planChange.service.js';
+import { recusarSeAnual } from '../modules/anual/anual.guarda.js';
+import { anualRepository } from '../modules/anual/anual.repository.js';
+import { JANELA_RENOVACAO_DIAS, anualVigente } from '../modules/anual/anual.rules.js';
+import { contratoDoAviso, removerAssinaturaNoAnual, tratarAvisoAnual } from '../modules/anual/anual.webhook.js';
 import { ehReferenciaUpgrade } from '../modules/billing/planChange.rules.js';
 import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
@@ -107,6 +111,7 @@ interface NormalizedWebhookPayload {
   confirmedDate: string | null;
   formaPagamento: 'card' | 'pix';
   checkoutSession: string | null;
+  installmentId: string | null;
   payment: AsaasWebhookPayment;
 }
 
@@ -364,6 +369,9 @@ const updateBusinessFromAsaasPayment = async ({
       nextDueDate: dueDate,
       lastPaymentDate: paidAt,
       canceledAt: internalStatus === 'canceled' ? new Date() : null,
+      seMensal: true,
+      // Mensalidade paga depois que o anual acabou: a assinatura volta a ser mensal.
+      ...(internalStatus === 'active' && business.ciclo === 'anual' ? { ciclo: 'mensal' as const } : {}),
       metadata: buildAsaasMetadata({
         eventType,
         externalStatus: payment?.status,
@@ -633,6 +641,41 @@ const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: 
 };
 
 /**
+ * Cobrança do mensal que chega com o ano já pago (assinatura antiga cobrada na véspera, Pix esquecido): só o
+ * registro dela. No fluxo comum, o prazo de 12 meses cairia para um. Se foi paga agora, avisa o SuperAdmin.
+ * A assinatura do cartão sai do Asaas já no primeiro aviso, mesmo pendente: esperar seria cobrar duas vezes.
+ */
+const mensalidadeDuranteAnual = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<boolean> => {
+  if (!anualVigente(business as { ciclo?: unknown }, new Date())) return false;
+  const registro = payload.paymentId
+    ? ((await subscriptionRepository.findBillingPaymentByProviderPaymentId('asaas', payload.paymentId)) as { paid_at?: unknown } | null)
+    : null;
+  await saveAsaasPaymentSnapshot({
+    businessId: business.id,
+    payment: payload.payment as unknown as AsaasPayment,
+    subscriptionId: payload.subscriptionId,
+    internalStatus: payload.internalStatus,
+    pixData: null,
+    paymentMethod: payload.formaPagamento,
+    client: null,
+  });
+  if (payload.payment.deleted === true || payload.eventType === 'PAYMENT_DELETED') {
+    if (payload.paymentId) await subscriptionRepository.marcarCobrancasCanceladas([payload.paymentId]);
+    return true;
+  }
+  const contrato = await anualRepository.vigenteDoNegocio(business.id);
+  if (payload.internalStatus === 'active' && !registro?.paid_at) {
+    if (contrato) await anualRepository.alertar(contrato.id, 'mensalidade_paga_no_anual');
+    logger.warn({ businessId: business.id, paymentId: payload.paymentId }, 'Mensalidade paga com o plano anual valendo: conferir devolução');
+  }
+  if (payload.subscriptionId) {
+    if (contrato) await removerAssinaturaNoAnual(contrato, payload.subscriptionId);
+    else await removerAssinaturaCartao(business.id, payload.subscriptionId);
+  }
+  return true;
+};
+
+/**
  * Pix devolvido de quem paga no Pix: se outro Pix pago ainda cobre hoje (pagou dois por engano), a conta
  * segue com ele. Se o devolvido era o que valia, o período e o plano passam a ser os do que ficou.
  */
@@ -654,6 +697,7 @@ const outroPixSustenta = async (business: BusinessBillingContext, paymentId: str
       currentPeriodEnd: periodEnd,
       nextDueDate: outro.due_date,
       lastPaymentDate: outro.paid_at,
+      seMensal: true,
     });
     estadoContaService.invalidar(business.id);
   }
@@ -1008,6 +1052,7 @@ export const billingService = {
       if (!business) {
         throw new NotFoundError('Negócio');
       }
+      recusarSeAnual(business);
 
       const fallbackPlan = resolveCheckoutPlanFromBusiness(business);
       const requestedPlan = String(plan || '').trim().toLowerCase();
@@ -1083,6 +1128,7 @@ export const billingService = {
           subscriptionStatus: 'active',
           provider: 'coupon',
           cancelAtPeriodEnd: false,
+          ...(business.ciclo === 'anual' ? { ciclo: 'mensal' as const } : {}),
         });
 
         couponReservadoId = null; // ativação concluída: o uso fica consumido
@@ -1277,6 +1323,7 @@ export const billingService = {
 
     const paymentRequired = !hasActivePaymentEvidence(data, provider);
     const fimCortesia = data.cortesia_fim ? new Date(data.cortesia_fim as string) : null;
+    const contrato = data.ciclo === 'anual' ? await anualRepository.vigenteDoNegocio(businessId) : null;
 
     return {
       plan: data.plan,
@@ -1306,6 +1353,17 @@ export const billingService = {
       // Salão sob consulta: o valor que vale para este negócio no Salão (combinado, ou o legado de quem
       // já está no Salão); null = sob consulta.
       valorSalao: valorMensal({ plan: data.plan, metadata: data.metadata }, 'premium'),
+      valorAnualSalao: valorAnualCombinadoDe(data.metadata),
+      // Plano anual: 'anual' com `anual` nulo é o ano que já acabou e pode ser renovado.
+      ciclo: data.ciclo === 'anual' ? 'anual' : 'mensal',
+      anual: contrato?.fim
+        ? {
+            contratoId: contrato.id,
+            plano: contrato.plano,
+            fim: contrato.fim.toISOString(),
+            podeRenovar: contrato.fim.getTime() - Date.now() <= JANELA_RENOVACAO_DIAS * 86_400_000,
+          }
+        : null,
       // Cartão fora do teste: a 1ª foi cheia e o desconto (indicação ou cupom) entra na mensalidade seguinte.
       descontoProximaCobranca: descontoDaProximaCobranca(data),
       // Programa de embaixadores: em cortesia, a tela de planos mostra o plano e até quando vale.
@@ -1426,6 +1484,7 @@ export const billingService = {
     if (!context) {
       throw new NotFoundError('Negócio');
     }
+    recusarSeAnual(context);
 
     const providerName = resolveBillingProviderFromContext(
       context as unknown as Record<string, unknown>
@@ -1488,6 +1547,7 @@ export const billingService = {
     if (!context) {
       throw new NotFoundError('Negócio');
     }
+    recusarSeAnual(context);
 
     const providerName = resolveBillingProviderFromContext(
       context as unknown as Record<string, unknown>
@@ -1590,6 +1650,28 @@ export const billingService = {
       payment?.status
     ) as InternalSubscriptionStatus;
 
+    const situacao = {
+      provider: 'asaas',
+      paymentId: payment?.id || paymentId,
+      subscriptionId: payment?.subscription || null,
+      status: internalStatus,
+      externalStatus: payment?.status || null,
+      qrCode: paymentResult.pixData?.qrCode || null,
+      pixCopyPaste: paymentResult.pixData?.pixCopyPaste || null,
+      expiresAt: paymentResult.pixData?.expiresAt || null,
+      dueDate: paymentResult.pixData?.dueDate || null,
+      confirmedDate: paymentResult.pixData?.confirmedDate || null,
+    };
+    const aviso = asaasMapper.normalizeAsaasWebhookPayload({ event: 'pix.status.refresh', payment } as never) as NormalizedWebhookPayload;
+    const contrato = await contratoDoAviso(aviso);
+    if (contrato) {
+      if (contrato.businessId !== businessId) {
+        throw new UnauthorizedError('Cobrança Pix não pertence ao negócio autenticado');
+      }
+      await tratarAvisoAnual(contrato, aviso);
+      return situacao;
+    }
+
     const business = semACortesia((await subscriptionRepository.getBusinessBillingContext(
       businessId
     )) as BusinessBillingContext | null);
@@ -1613,6 +1695,8 @@ export const billingService = {
     ) {
       throw new UnauthorizedError('Cobrança Pix não pertence ao negócio autenticado');
     }
+
+    if (await mensalidadeDuranteAnual(business, aviso)) return situacao;
 
     const resolvedPlan =
       resolvePlanFromExternalReference(payment?.externalReference) || business.plan || 'basico';
@@ -1651,7 +1735,7 @@ export const billingService = {
       internalStatus === 'canceled' &&
       (await tratarEstornoAntigo(
         business,
-        asaasMapper.normalizeAsaasWebhookPayload({ event: 'pix.status.refresh', payment } as never) as NormalizedWebhookPayload
+        aviso
       ))
     ) {
       // Estorno do que já foi substituído: o status não muda.
@@ -1659,7 +1743,7 @@ export const billingService = {
       payment?.billingType === 'CREDIT_CARD' &&
       (await tratarCobrancaCartao(
         business,
-        asaasMapper.normalizeAsaasWebhookPayload({ event: 'pix.status.refresh', payment } as never) as NormalizedWebhookPayload
+        aviso
       ))
     ) {
       // Cobrança de cartão já tratada (pendente futura, apagada ou antiga): o status não muda.
@@ -1667,7 +1751,7 @@ export const billingService = {
       await updateBusinessFromAsaasPayment({
         business,
         plan: payment?.billingType === 'CREDIT_CARD'
-          ? planoDoCartao(business, asaasMapper.normalizeAsaasWebhookPayload({ event: 'pix.status.refresh', payment } as never) as NormalizedWebhookPayload)
+          ? planoDoCartao(business, aviso)
           : resolvedPlan,
         payment,
         subscriptionId:
@@ -1691,18 +1775,7 @@ export const billingService = {
       });
     }
 
-    return {
-      provider: 'asaas',
-      paymentId: payment?.id || paymentId,
-      subscriptionId: payment?.subscription || null,
-      status: internalStatus,
-      externalStatus: payment?.status || null,
-      qrCode: paymentResult.pixData?.qrCode || null,
-      pixCopyPaste: paymentResult.pixData?.pixCopyPaste || null,
-      expiresAt: paymentResult.pixData?.expiresAt || null,
-      dueDate: paymentResult.pixData?.dueDate || null,
-      confirmedDate: paymentResult.pixData?.confirmedDate || null,
-    };
+    return situacao;
   },
 
   validateAsaasWebhook(headers: Record<string, unknown> = {}): true {
@@ -1767,11 +1840,17 @@ export const billingService = {
         };
       }
 
-      const business = semACortesia(await resolveAsaasWebhookBusiness(normalizedPayload, null));
+      // Contrato anual primeiro: as parcelas dele não podem passar pelo fluxo mensal.
+      const contrato = await contratoDoAviso(normalizedPayload);
+      const business = contrato ? null : semACortesia(await resolveAsaasWebhookBusiness(normalizedPayload, null));
       let processingStatus = 'ignored';
       let resolvedBusinessId: string | null = null;
 
-      if (business) {
+      if (contrato) {
+        resolvedBusinessId = contrato.businessId;
+        await tratarAvisoAnual(contrato, normalizedPayload);
+        processingStatus = 'processed';
+      } else if (business) {
         resolvedBusinessId = business.id;
         const resolvedPlan =
           resolvePlanFromExternalReference(normalizedPayload.externalReference) ||
@@ -1781,6 +1860,8 @@ export const billingService = {
         if (await avulsaCanceladaPorNos(business, normalizedPayload)) {
           // Pix ou upgrade que nós mesmos cancelamos: só o registro dele, a conta não muda.
           await subscriptionRepository.marcarCobrancasCanceladas([normalizedPayload.paymentId!]);
+        } else if (await mensalidadeDuranteAnual(business, normalizedPayload)) {
+          // Ano já pago: a mensalidade só fica registrada.
         } else if (ehReferenciaUpgrade(normalizedPayload.externalReference)) {
           // Diferença de upgrade (2D): só troca o plano, sem reiniciar o período.
           await planChangeService.webhookUpgradePix(

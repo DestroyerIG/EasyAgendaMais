@@ -4,6 +4,7 @@ import { normalizePlan } from '../../config/planPermissions.js';
 import { PLAN_CATALOG } from '../../config/planCatalog.js';
 import { subscriptionRepository } from '../../repositories/subscriptionRepository.js';
 import { resolveBillingProviderFromContext } from '../../services/billing/statusMapper.js';
+import { anualRepository } from '../anual/anual.repository.js';
 import { planChangeRepository } from './planChange.repository.js';
 
 // Leituras da tela Plano e cobrança (2D): faturas, forma de pagamento e o complemento do
@@ -11,6 +12,8 @@ import { planChangeRepository } from './planChange.repository.js';
 // sem dado do provedor ou do banco, a resposta vem vazia.
 
 export type StatusFatura = 'pago' | 'em_aberto' | 'vencido' | 'cancelado' | 'estornado';
+
+type TipoFatura = 'mensalidade' | 'upgrade' | 'anual';
 
 export interface FaturaDto {
   id: string;
@@ -22,7 +25,7 @@ export interface FaturaDto {
   forma: 'pix' | 'card';
   formaDetalhe: string;
   status: StatusFatura;
-  tipo: 'mensalidade' | 'upgrade';
+  tipo: TipoFatura;
   url: string | null;
 }
 
@@ -60,10 +63,10 @@ const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() 
 
 const nomePlano = (plano: unknown): string => PLAN_CATALOG[normalizePlan(plano)].nome;
 
-const referencia = (tipo: 'mensalidade' | 'upgrade', plano: unknown): string =>
-  tipo === 'upgrade'
-    ? `Diferença do upgrade para ${nomePlano(plano)}`
-    : `Mensalidade EasyAgenda+ ${nomePlano(plano)}`;
+const referencia = (tipo: TipoFatura, plano: unknown): string => {
+  if (tipo === 'upgrade') return `Diferença do upgrade para ${nomePlano(plano)}`;
+  return `${tipo === 'anual' ? 'Plano anual' : 'Mensalidade'} EasyAgenda+ ${nomePlano(plano)}`;
+};
 
 const statusAsaas = (p: BillingPayment): StatusFatura => {
   const externo = String(p.externalStatus ?? '').toUpperCase();
@@ -79,8 +82,13 @@ const urlDoPagamento = (p: BillingPayment): string | null => {
   return raw?.invoiceUrl ?? null;
 };
 
-export const faturaDoAsaas = (p: BillingPayment, planoNegocio: unknown): FaturaDto => {
-  const tipo = p.tipo === 'upgrade' ? 'upgrade' : 'mensalidade';
+export const faturaDoAsaas = (
+  p: BillingPayment,
+  planoNegocio: unknown,
+  /** Período do contrato, na fatura do anual. */
+  contrato?: { inicio: Date | null; fim: Date | null },
+): FaturaDto => {
+  const tipo: TipoFatura = p.tipo === 'upgrade' || p.tipo === 'anual' ? p.tipo : 'mensalidade';
   const inicio = p.paidAt ?? p.dueDate ?? null;
   const fim = tipo === 'mensalidade' && inicio ? new Date(inicio.getTime()) : null;
   if (fim) {
@@ -91,8 +99,8 @@ export const faturaDoAsaas = (p: BillingPayment, planoNegocio: unknown): FaturaD
     id: `asaas:${p.providerPaymentId}`,
     data: (p.paidAt ?? p.dueDate ?? p.createdAt).toISOString(),
     referencia: referencia(tipo, p.plano ?? planoNegocio),
-    periodoInicio: tipo === 'mensalidade' ? iso(inicio) : null,
-    periodoFim: iso(fim),
+    periodoInicio: tipo === 'anual' ? iso(contrato?.inicio) : tipo === 'mensalidade' ? iso(inicio) : null,
+    periodoFim: tipo === 'anual' ? iso(contrato?.fim) : iso(fim),
     valor: Number(p.amount ?? 0),
     forma: p.paymentMethod === 'card' ? 'card' : 'pix',
     formaDetalhe: p.paymentMethod === 'card' ? 'Cartão de crédito' : 'Pix',
@@ -113,10 +121,12 @@ const carregar = async (businessId: string) => {
 export const billingInfoService = {
   async faturas(businessId: string, ano: number | null): Promise<{ anos: number[]; itens: FaturaDto[] }> {
     const ctx = await carregar(businessId);
-    const todas = (await planChangeRepository.pagamentosPix(businessId))
-      // Cobrança da diferença cancelada antes de pagar não é fatura.
-      .filter((p) => !(p.tipo === 'upgrade' && statusAsaas(p) === 'cancelado'))
-      .map((p) => faturaDoAsaas(p, ctx.plan))
+    const pagamentos = await planChangeRepository.pagamentosPix(businessId);
+    const periodos = pagamentos.some((p) => p.tipo === 'anual') ? await anualRepository.periodosPorCobranca(businessId) : null;
+    const todas = pagamentos
+      // Diferença ou ano cancelados antes de pagar não são fatura.
+      .filter((p) => !((p.tipo === 'upgrade' || p.tipo === 'anual') && statusAsaas(p) === 'cancelado'))
+      .map((p) => faturaDoAsaas(p, ctx.plan, periodos?.get(p.providerPaymentId)))
       .sort((a, b) => b.data.localeCompare(a.data));
     const anos = [...new Set(todas.map((f) => new Date(f.data).getFullYear()))].sort((a, b) => b - a);
     const itens = ano ? todas.filter((f) => new Date(f.data).getFullYear() === ano) : todas;

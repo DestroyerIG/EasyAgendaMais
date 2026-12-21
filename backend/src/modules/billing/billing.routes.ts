@@ -4,6 +4,7 @@ import { authMiddleware } from '../../middleware/auth.js';
 import { requireRole, requireTenantRoles } from '../../middleware/rbac.js';
 import { requireFeature } from '../../middleware/subscriptionGuard.js';
 import { validate } from '../../middleware/validate.js';
+import anualRoutes from '../anual/anual.routes.js';
 import { semCortesia } from '../cortesias/semCortesia.middleware.js';
 import { AppError, UnauthorizedError } from '../../utils/errors.js';
 import logger from '../../utils/logger.js';
@@ -33,6 +34,8 @@ import {
 } from './billing.controller.js';
 
 const router = express.Router();
+
+router.use('/anual', anualRoutes);
 
 // ─── Asaas webhook — token validation com timing-safe compare ─────────────────
 

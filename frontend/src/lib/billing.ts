@@ -104,6 +104,8 @@ export interface PlanoCatalogo {
   nome: string;
   /** null no Salão, que é sob consulta. */
   preco: number | null;
+  /** Total do ano, pago de uma vez ou em até 12x. null no Salão. */
+  precoAnual: number | null;
   sobConsulta: boolean;
   limiteProfissionais: number | null;
   publico: string;
