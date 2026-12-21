@@ -49,6 +49,6 @@ describe('Política de Privacidade', () => {
 
   it('o embaixador vê só os totais', () => {
     const { container } = render(<PrivacidadePage />);
-    expect(container.textContent).toContain('o embaixador vê apenas os totais de cadastros e de pagantes');
+    expect(container.textContent).toContain('o embaixador vê apenas os totais de cadastros, de pagantes e de indicados ativos');
   });
 });

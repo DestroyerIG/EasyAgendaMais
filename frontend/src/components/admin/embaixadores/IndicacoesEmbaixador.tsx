@@ -17,24 +17,34 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
 function situacaoDe(i: IndicadoAdmin): string {
   if (i.situacao === 'autoindicacao') return `Não conta: ${i.motivo ? MOTIVO[i.motivo] : 'indicação do próprio negócio'}`;
-  return i.primeiroPagamentoEm ? `Pagou em ${formatDataPura(i.primeiroPagamentoEm)}` : 'Ainda não pagou';
+  if (!i.primeiroPagamentoEm) return 'Ainda não pagou';
+  return `${i.ativo ? 'Ativo' : 'Inativo'} · Pagou em ${formatDataPura(i.primeiroPagamentoEm)}`;
 }
 
-function Progresso({ e }: { e: EmbaixadorAdmin }) {
-  const p = e.progresso;
-  // Sem cortesia ou sem prazo não há meta: ficam só os totais.
-  if (!p?.meta || !p.fim) return null;
-  const bateu = p.pagantes >= p.meta;
+function situacaoDaGratuidade(g: EmbaixadorAdmin['gratuidade']): string | null {
+  if (!g) return null;
+  const fim = g.fim ? formatDataNegocio(g.fim) : '';
+  const textos: Record<typeof g.situacao, string> = {
+    inicial: `Cortesia até ${fim}`,
+    automatica: 'Grátis automático',
+    repor: `Repor até ${fim}`,
+    sem_prazo: 'Cortesia sem prazo',
+    pausada: `Cortesia até ${fim}, sem renovar`,
+    terminou: `Gratuidade terminou em ${fim}`,
+    encerrada: `Cortesia encerrada em ${fim}`,
+  };
+  return textos[g.situacao];
+}
+
+function Ativos({ e }: { e: EmbaixadorAdmin }) {
+  const ativos = e.ativos > e.meta ? `${e.ativos} ativos` : `${e.ativos} de ${e.meta} ativos`;
+  const situacao = situacaoDaGratuidade(e.gratuidade);
   return (
     <div className="space-y-2">
-      <p className="text-sm font-semibold text-ink">
-        {p.pagantes} de {p.meta} pagantes {p.encerrado ? 'no período encerrado em' : 'até'} {formatDataNegocio(p.fim)}
-      </p>
-      {p.renovadaAte ? (
-        <p className="text-sm font-semibold text-success-text">Renovada até {formatDataNegocio(p.renovadaAte)}</p>
-      ) : bateu && e.negocioId ? (
+      <p className="text-sm font-semibold text-ink">{situacao ? `${ativos} · ${situacao}` : ativos}</p>
+      {e.precisaConceder && e.negocioId ? (
         <Link href={`/admin/negocios/${e.negocioId}`} className={buttonVariants({ size: 'sm' })}>
-          Pode renovar
+          {`${e.ativos} ativos: conceder cortesia`}
         </Link>
       ) : null}
     </div>
@@ -84,7 +94,7 @@ export function IndicacoesEmbaixador({ embaixador: e }: { embaixador: Embaixador
       <p className="text-sm text-muted">
         {`${plural(e.cadastros, 'cadastro', 'cadastros')} · ${plural(e.pagantes, 'pagante', 'pagantes')}`}
       </p>
-      <Progresso e={e} />
+      <Ativos e={e} />
 
       <Button size="sm" variant="ghost" aria-expanded={aberto} onClick={() => void alternar()}>
         {aberto ? 'Esconder indicados' : 'Ver indicados'}

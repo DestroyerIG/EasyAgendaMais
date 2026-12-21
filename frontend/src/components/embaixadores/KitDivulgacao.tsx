@@ -12,9 +12,9 @@ export function KitDivulgacao({ textos }: { textos: TextoDoKit[] }) {
         o seu espaço, o seu trabalho e como você usa o EasyAgenda+. Se aparecer alguma cliente, peça antes a autorização de
         quem aparece.
       </p>
-      <ul className="grid gap-4 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {textos.map((t) => (
-          <li key={t.id} className="flex flex-col gap-3 rounded-control border border-line p-4">
+          <li key={t.id} className="flex min-w-0 flex-col gap-3 rounded-control border border-line p-4">
             <h3 className="font-bold text-ink">{t.titulo}</h3>
             <p className="flex-1 select-text whitespace-pre-line break-words text-sm text-muted">{t.texto}</p>
             <BotaoCopiar texto={t.texto} rotulo="Copiar" nome={`Copiar: ${t.titulo}`} />

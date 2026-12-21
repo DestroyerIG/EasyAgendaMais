@@ -41,16 +41,16 @@ describe('CardEmbaixador', () => {
 
   it('aprovado mostra o progresso e leva ao painel', async () => {
     api.minha.mockResolvedValue({ status: 'aprovado', apelido: 'bia' });
-    api.painel.mockResolvedValue({ cadastros: 4, pagantes: 5, progresso: { pagantes: 2, meta: 3, encerrado: false } });
+    api.painel.mockResolvedValue({ cadastros: 4, pagantes: 5, ativos: 2, meta: 3, gratuidade: { situacao: 'inicial', fim: '2027-03-16T15:00:00.000Z' } });
     render(<CardEmbaixador />);
     expect(await screen.findByText(/você é embaixador/i)).toBeInTheDocument();
-    expect(await screen.findByText('2 de 3 pagantes no período da sua cortesia.')).toBeInTheDocument();
+    expect(await screen.findByText('2 de 3 indicados ativos.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver meu painel' })).toHaveAttribute('href', '/embaixador');
   });
 
   it('aprovado sem meta mostra os totais', async () => {
     api.minha.mockResolvedValue({ status: 'aprovado', apelido: 'bia' });
-    api.painel.mockResolvedValue({ cadastros: 1, pagantes: 0, progresso: null });
+    api.painel.mockResolvedValue({ cadastros: 1, pagantes: 0, ativos: 0, meta: 3, gratuidade: null });
     render(<CardEmbaixador />);
     expect(await screen.findByText('1 cadastro e 0 pagantes até agora.')).toBeInTheDocument();
   });

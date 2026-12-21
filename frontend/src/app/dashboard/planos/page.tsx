@@ -265,7 +265,9 @@ export default function PlanosPage() {
             <div className="text-[14px]">
               <p className="font-semibold">
                 {`Plano de cortesia (${isPlanId(cortesia.plano) ? NOME_PLANO[cortesia.plano] : cortesia.plano}) ${
-                  cortesia.fim ? `até ${formatDataNegocio(cortesia.fim)}` : 'sem prazo'
+                  cortesia.gratuidade === 'automatica'
+                    ? 'enquanto seus indicados estiverem ativos'
+                    : cortesia.fim ? `até ${formatDataNegocio(cortesia.fim)}` : 'sem prazo'
                 }`}
               </p>
               <p className="text-muted">Você não paga nada durante a cortesia.</p>

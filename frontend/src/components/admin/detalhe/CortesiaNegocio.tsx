@@ -19,6 +19,12 @@ const cobranca = (c: CortesiaDetalhe): string => {
   return 'Sem assinatura para cobrar';
 };
 
+const ate = (c: CortesiaDetalhe): string => {
+  if (c.gratuidade === 'automatica') return 'grátis com indicados ativos';
+  if (!c.fim) return 'sem prazo';
+  return `${c.gratuidade === 'repor' ? 'repor indicados até' : 'até'} ${formatDataNegocio(c.fim)}`;
+};
+
 /** Cortesia do negócio: a atual e os períodos anteriores. Some para quem nunca teve cortesia. */
 export function CortesiaNegocio({ cortesia }: { cortesia: CortesiaNegocioAdmin }) {
   const { atual } = cortesia;
@@ -35,7 +41,7 @@ export function CortesiaNegocio({ cortesia }: { cortesia: CortesiaNegocioAdmin }
       {atual ? (
         <div className="space-y-3">
           <p className="text-[15px] font-bold text-ink">
-            {`${rotuloPlano(atual.plano)} · ${atual.fim ? `até ${formatDataNegocio(atual.fim)}` : 'sem prazo'}`}
+            {`${rotuloPlano(atual.plano)} · ${ate(atual)}`}
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted">Início</dt>

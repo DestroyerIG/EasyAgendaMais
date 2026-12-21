@@ -231,7 +231,7 @@ export default function AdminEmbaixadoresPage() {
       <section>
         <h1 className="text-3xl font-black text-ink">Embaixadores</h1>
         <p className="mt-2 text-sm text-muted">
-          Candidaturas ao programa. A cortesia é renovada para quem trouxer 3 pagantes no período.
+          Candidaturas ao programa. Com 3 indicados ativos, a cortesia se mantém sozinha.
         </p>
       </section>
 

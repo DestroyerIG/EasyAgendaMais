@@ -170,6 +170,12 @@ describe('Plano e cobrança', () => {
     expect(screen.queryByText(/Seu plano muda para/)).toBeNull();
   });
 
+  it('gratuidade automática não mostra data nem "sem prazo"', async () => {
+    api.getStatus.mockResolvedValue(status({ cortesia: { plano: 'profissional', fim: null, gratuidade: 'automatica' } }));
+    render(<PlanosPage />);
+    expect(await screen.findByText('Plano de cortesia (Equipe) enquanto seus indicados estiverem ativos')).toBeInTheDocument();
+  });
+
   it('cortesia sem prazo e sem assinatura não abre o checkout', async () => {
     api.getStatus.mockResolvedValue(status({ provider: null, paymentMethod: null, cortesia: { plano: 'premium', fim: null } }));
     api.getPaymentMethod.mockResolvedValue(null);

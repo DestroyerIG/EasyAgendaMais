@@ -64,7 +64,7 @@ export function PainelEmbaixador({ painel: p }: { painel: Painel }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Bloco titulo="Sua cortesia">
-          <ProgressoCortesia progresso={p.progresso} />
+          <ProgressoCortesia ativos={p.ativos} meta={p.meta} gratuidade={p.gratuidade} />
         </Bloco>
         <Bloco titulo="Resultados desde o início">
           <dl className="grid grid-cols-2 gap-4">
@@ -87,7 +87,8 @@ export function PainelEmbaixador({ painel: p }: { painel: Painel }) {
             <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-muted">
               <li>Conta quem se cadastra em até 60 dias depois de abrir o seu link, ou digita o seu código no cadastro.</li>
               <li>{`Quem você indica ganha ${p.descontoPercentual}% de desconto na primeira mensalidade dos planos Solo e Equipe.`}</li>
-              <li>{`Pagante é quem paga a primeira mensalidade. Com ${p.pagantesParaRenovar} no período, sua cortesia pode ser renovada.`}</li>
+              <li>Pagante é quem já pagou a primeira mensalidade. Ativo é o pagante com a assinatura em dia hoje.</li>
+              <li>{`Com ${p.meta} ativos, você não paga a mensalidade do seu plano de cortesia. Se faltar algum, você tem ${p.diasTolerancia} dias para repor.`}</li>
               <li>Indicar o próprio negócio não conta.</li>
             </ul>
           </Bloco>

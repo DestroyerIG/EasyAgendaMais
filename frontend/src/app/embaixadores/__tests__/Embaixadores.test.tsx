@@ -11,11 +11,13 @@ vi.mock('@/components/embaixadores/FormularioEmbaixador', () => ({
 const { default: EmbaixadoresPage, metadata } = await import('../page');
 
 describe('página /embaixadores', () => {
-  it('apresenta o programa e a regra dos 3 pagantes', () => {
+  it('apresenta o programa e a regra dos 3 ativos', () => {
     const { container, getByTestId } = render(<EmbaixadoresPage />);
     expect(container.textContent).toContain('Seja embaixador');
     expect(container.textContent).toContain('Como funciona');
-    expect(container.textContent).toContain('3 pagantes');
+    expect(container.textContent).toContain('3 indicados ativos');
+    expect(container.textContent).toContain('30 dias para repor');
+    expect(container.textContent).not.toMatch(/a cada período|novos negócios pagantes/);
     expect(getByTestId('formulario').getAttribute('data-modo')).toBe('publico');
   });
 

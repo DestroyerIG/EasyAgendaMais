@@ -1,3 +1,5 @@
+import type { Gratuidade } from './embaixadores';
+
 // Tipos da API do SuperAdmin (painel H2). Os nomes seguem o backend (painel.service / painel.rules).
 // Datas chegam como string ISO.
 
@@ -161,6 +163,8 @@ export interface CortesiaDetalhe {
   concedidaEm: string;
   concedidaPor: string | null;
   embaixador: { id: string; nome: string; apelido: string } | null;
+  /** Embaixador com indicados ativos; null = cortesia comum. */
+  gratuidade: 'automatica' | 'repor' | null;
   cobrancaAdiada: boolean;
   assinaturaCancelada: boolean;
 }
@@ -345,18 +349,11 @@ export interface EmbaixadorAdmin {
   link: string;
   cadastros: number;
   pagantes: number;
-  progresso: ProgressoIndicacoes | null;
-}
-
-/** Espelha Progresso de backend/src/modules/indicacoes/indicacoes.rules.ts. */
-export interface ProgressoIndicacoes {
-  inicio: string;
-  fim: string | null;
-  pagantes: number;
-  /** null = cortesia sem prazo. */
-  meta: number | null;
-  encerrado: boolean;
-  renovadaAte: string | null;
+  ativos: number;
+  meta: number;
+  gratuidade: Gratuidade | null;
+  /** Tem os indicados ativos, mas a cortesia não volta sozinha. */
+  precisaConceder: boolean;
 }
 
 /** Espelha Indicado de backend/src/modules/indicacoes/indicacoes.types.ts. */
@@ -368,4 +365,5 @@ export interface IndicadoAdmin {
   situacao: 'valida' | 'autoindicacao';
   motivo: 'email' | 'whatsapp' | 'cpf_cnpj' | null;
   primeiroPagamentoEm: string | null;
+  ativo: boolean;
 }
