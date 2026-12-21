@@ -931,6 +931,10 @@ const rethrowAsaasError = (
 // Exported service
 // ---------------------------------------------------------------------------
 
+/** Referência do Pix anual: leva o contrato, para o aviso de pagamento achar a compra. */
+export const referenciaAnual = (businessId: string, plano: string, contratoId: string): string =>
+  `${buildExternalReference({ businessId, plan: plano })}:anual:${contratoId}`;
+
 export const asaasService = {
   onlyNumbers,
   normalizeBrazilPhone,
@@ -1433,6 +1437,53 @@ export const asaasService = {
         cycle: 'MONTHLY',
         nextDueDate: nextDueDate.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }),
       },
+    })) as { id?: string; link?: string };
+    if (!checkout?.id || !checkout.link) {
+      throw new AppError('O Asaas não devolveu a página de pagamento do cartão', 502, 'ASAAS_CHECKOUT_ERROR');
+    }
+    return { checkoutId: checkout.id, url: checkout.link };
+  },
+
+  /**
+   * Checkout do plano anual: uma compra só, à vista ou parcelada. As parcelas chegam como cobranças
+   * separadas, ligadas pelo `checkoutSession` (docs/design/asaas-anual-conferencia.md).
+   */
+  async criarCheckoutAnual({
+    businessId,
+    contratoId,
+    plano,
+    finalidade,
+    valor,
+    parcelasMax,
+    urlRetorno,
+  }: {
+    businessId: string;
+    contratoId: string;
+    plano: PlanId;
+    finalidade: 'compra' | 'renovacao' | 'upgrade';
+    valor: number;
+    parcelasMax: number;
+    urlRetorno: string;
+  }): Promise<{ checkoutId: string; url: string }> {
+    const nome = PLAN_CATALOG[plano]?.nome ?? plano;
+    const checkout = (await asaasClient.post('/checkouts', {
+      billingTypes: ['CREDIT_CARD'],
+      chargeTypes: parcelasMax > 1 ? ['DETACHED', 'INSTALLMENT'] : ['DETACHED'],
+      ...(parcelasMax > 1 ? { installment: { maxInstallmentCount: parcelasMax } } : {}),
+      minutesToExpire: 60,
+      externalReference: referenciaAnual(businessId, plano, contratoId),
+      callback: { successUrl: urlRetorno, cancelUrl: urlRetorno, expiredUrl: urlRetorno },
+      items: [
+        {
+          name: `EasyAgenda+ ${nome} anual`,
+          description:
+            finalidade === 'upgrade'
+              ? `Diferença para o plano ${nome} até o fim do seu ano.`
+              : `Plano ${nome} por 12 meses. Não renova sozinho.`,
+          quantity: 1,
+          value: valor,
+        },
+      ],
     })) as { id?: string; link?: string };
     if (!checkout?.id || !checkout.link) {
       throw new AppError('O Asaas não devolveu a página de pagamento do cartão', 502, 'ASAAS_CHECKOUT_ERROR');

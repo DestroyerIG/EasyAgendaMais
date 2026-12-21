@@ -67,7 +67,12 @@ export function receitaMensal(
 export const podeReembolsar = (pagoEm: Date, agora: Date): boolean =>
   agora.getTime() - pagoEm.getTime() <= DIAS_REEMBOLSO * DIA_MS;
 
-export function anualVigente(n: { ciclo?: unknown; current_period_end?: unknown }, agora: Date): boolean {
+/** Anual pago e dentro do prazo. Com contestação a conta sai de 'active' e deixa de ser vigente. */
+export function anualVigente(
+  n: { ciclo?: unknown; current_period_end?: unknown; subscription_status?: unknown },
+  agora: Date,
+): boolean {
   const fim = data(n.current_period_end);
-  return n.ciclo === 'anual' && fim !== null && fim > agora;
+  const emDia = n.subscription_status === undefined || n.subscription_status === 'active';
+  return n.ciclo === 'anual' && emDia && fim !== null && fim > agora;
 }

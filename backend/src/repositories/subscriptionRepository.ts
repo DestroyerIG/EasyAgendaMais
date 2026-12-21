@@ -61,6 +61,7 @@ export const subscriptionRepository = {
              canceled_at,
              plano_agendado,
              plano_agendado_em,
+             ciclo,
              metadata,
              created_at,
              inadimplente_desde,
@@ -412,6 +413,7 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
+             ciclo,
              metadata,
              created_at,
              ${COLUNAS_CORTESIA}
@@ -523,7 +525,7 @@ export const subscriptionRepository = {
       paidAt?: string | Date | null;
       pixCopyPaste?: string | null;
       qrCode?: string | null;
-      tipo?: 'mensalidade' | 'upgrade' | null;
+      tipo?: 'mensalidade' | 'upgrade' | 'anual' | null;
       plano?: string | null;
       metadata?: unknown;
     },
