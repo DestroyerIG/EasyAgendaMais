@@ -534,7 +534,12 @@ Campanhas (`/whatsapp/campanhas`):
 | POST | `/change-plan/preview` | Sessão | Prévia da troca com o proporcional |
 | POST | `/change-plan` | Sessão | Upgrade na hora ou downgrade na renovação |
 | DELETE | `/change-plan` | Sessão | Cancela o downgrade agendado |
+| POST | `/anual/previa` | Sessão | Prévia da compra, renovação ou upgrade anual |
+| POST | `/anual` | Sessão | Compra no Pix ou no cartão em até 12x |
+| GET | `/anual/:contratoId` | Sessão | Situação do contrato (a tela consulta enquanto o pagamento é confirmado) |
 | POST | `/webhooks/asaas` e `/webhook/asaas` | Token do Asaas | Webhook Asaas |
+
+`GET /status` traz `ciclo` (`mensal` ou `anual`), `anual: { contratoId, plano, fim, podeRenovar } | null` e `valorAnualSalao`. Com o ano valendo, `/checkout/session`, `/cancel`, `/reactivate` e `/change-plan` respondem 409 `ANUAL_VIGENTE`.
 
 O Stripe foi removido (migração `20261104120000_remove_stripe`): não há rotas `/subscriptions` nem webhook do Stripe. O Salão devolve "sob consulta" no checkout até o SuperAdmin definir o valor combinado.
 
