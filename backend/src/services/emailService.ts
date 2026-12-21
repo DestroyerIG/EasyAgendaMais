@@ -429,6 +429,28 @@ export const emailService = {
     });
   },
 
+  /** Backup do banco que falhou, para quem cuida do servidor. Lança se não conseguir entregar. */
+  async sendAlertaBackup({ to, dia, falhas }: { to: string; dia: string; falhas: string[] }): Promise<EmailDeliveryResult> {
+    const subject = `Backup do EasyAgenda+ falhou em ${dia.split('-').reverse().join('/')}`;
+    const paragrafos = [
+      'A cópia diária do banco não foi enviada ao Backblaze:',
+      ...falhas,
+      'O sistema tenta de novo a cada hora. Confira no bucket se a cópia do dia chegou; se não, veja os logs do backend e faça uma cópia manual no EasyPanel.',
+    ];
+    const html = paragrafos.map((p) => `<p>${escaparHtml(p)}</p>`).join('\n');
+    const text = paragrafos.join('\n\n');
+
+    if (resendConfigurado()) {
+      await enviarPeloResend({ to, subject, html, text });
+      return { delivered: true, mode: 'smtp' };
+    }
+    const config = getSmtpConfig();
+    const mailTransport = config.isConfigured ? getTransporter() : null;
+    if (!mailTransport) throw new AppError('Envio de e-mail não configurado.', 503, 'SMTP_NOT_CONFIGURED');
+    await mailTransport.sendMail({ from: config.from, to, subject, html, text });
+    return { delivered: true, mode: 'smtp' };
+  },
+
   /**
    * Convite da profissional para o app. Nunca lança: a dona também recebe o link para copiar,
    * então um SMTP fora do ar não impede o convite.

@@ -202,15 +202,30 @@ npm run db:migrate -- --name descricao_da_mudanca
 
 ### Backup
 
-Configurado no EasyPanel (serviço → Cópias de segurança), com destino no Backblaze B2, fora da VPS:
+Tudo vai para o Backblaze B2, fora da VPS, no bucket `easyagendamais-backup`:
 
-| O quê | Base ou pasta | Horário (do servidor) | Retenção |
+| O quê | Quem faz | Quando | Pasta no bucket |
 |---|---|---|---|
-| `db` | `easyagenda` | 02:00 | 14 cópias |
-| Volume de fotos | `/data/uploads` | 02:30 | espelho, sem histórico |
-| `evolution-db` | `evolution` | 03:00 | 14 cópias |
+| `db` | backend | todo dia, a partir das 02:00 de Brasília | `easyagenda/diario/db` |
+| `evolution-db` | backend | todo dia, a partir das 02:00 de Brasília | `easyagenda/diario/evolution-db` |
+| Volume de fotos | EasyPanel | 02:30 do servidor, espelho sem histórico | `easyagenda/uploads` |
 
-Confira de tempos em tempos, no Backblaze, se há um arquivo por dia. Teste uma restauração por mês.
+O agendamento de banco do EasyPanel (serviço → Cópias de segurança) exige licença paga: no plano grátis ele aparece ligado, mas não roda nem avisa. Só a **Execução Manual** funciona, e grava em `easyagenda/db` e `easyagenda/evolution-db`. Use-a antes de uma migração.
+
+O backend confere de hora em hora se a cópia do dia já está no bucket e, se não está, faz. Uma queda ou um deploy de madrugada só atrasa a cópia. Se falhar, manda um e-mail por dia e continua tentando. Variáveis no serviço `backend`:
+
+```env
+BACKUP_B2_KEY_ID=<keyID>
+BACKUP_B2_APPLICATION_KEY=<applicationKey>
+BACKUP_EVOLUTION_DATABASE_URL=postgresql://<usuário>:<senha>@<host-interno-do-evolution-db>:5432/evolution
+BACKUP_ALERTA_EMAIL=<quem recebe o aviso de falha>
+```
+
+A chave é criada no Backblaze (Application Keys → Add a New Application Key): só o bucket `easyagendamais-backup`, **Read and Write**, com o prefixo `easyagenda/diario/`. Não reaproveite a chave do EasyPanel, que alcança o bucket inteiro.
+
+As cópias diárias não são apagadas sozinhas. São pequenas (perto de 0,15 MB por dia em 12/2026), mas guardam dados de clientes: apague as antigas quando não precisar mais delas.
+
+O e-mail não sai se o backend estiver parado ou sem as variáveis. Por isso, confira de tempos em tempos se há um arquivo por dia no bucket e teste uma restauração por mês.
 
 **Restaurar o `db` num Postgres novo:** as políticas herdadas do Supabase citam papéis que não vão na cópia, e sem eles a restauração termina com erro. Crie antes a base e os papéis:
 
@@ -219,7 +234,7 @@ CREATE DATABASE easyagenda;
 CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
 ```
 
-Depois use **Restaurar**, com o caminho do arquivo (`easyagenda/db/<data>.sql.gz`) e a base `easyagenda`. Para testar, use um serviço temporário, nunca o `db` de produção, e apague-o no fim: ele guarda dados reais.
+Depois use **Restaurar**, com o caminho do arquivo (`easyagenda/diario/db/<data>.sql.gz`) e a base `easyagenda`. Para testar, use um serviço temporário, nunca o `db` de produção, e apague-o no fim: ele guarda dados reais.
 
 ---
 

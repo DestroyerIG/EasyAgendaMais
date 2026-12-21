@@ -27,6 +27,7 @@ import { deleteSessaoDoSinal } from './whatsapp/whatsappSessionService.js';
 import { marcarConectadasOffline } from './whatsapp/whatsappPresenca.js';
 import { normalizeWhatsAppNumber } from '../utils/whatsapp.js';
 import { avisarHoraDoAtendimento } from '../modules/appointments/horaDoAtendimento.js';
+import { backupConfigurado, backupDiario } from '../modules/backup/backup.service.js';
 
 // Agendamentos gravam `time`/`date` no relógio local do negócio (BR), não UTC.
 // Render roda em UTC, então o alvo precisa ser calculado no fuso de negócio.
@@ -390,6 +391,15 @@ export const startReminderCron = (): void => {
       logger.info(r, 'Central de conversas: mensagens antigas apagadas');
     }
   });
+
+  // Cópia diária dos bancos no Backblaze: de hora em hora, faz a do dia se ela ainda não existe (nunca lança).
+  if (backupConfigurado()) {
+    cron.schedule('5 * * * *', async () => {
+      await backupDiario();
+    }, { noOverlap: true });
+  } else if (process.env.NODE_ENV === 'production') {
+    logger.warn('Backup diário do banco desligado: faltam BACKUP_B2_KEY_ID e BACKUP_B2_APPLICATION_KEY');
+  }
 
   logger.info('Cron de lembretes iniciado');
 };
