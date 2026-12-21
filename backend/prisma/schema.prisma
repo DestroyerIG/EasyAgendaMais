@@ -1419,6 +1419,12 @@ model Cortesia {
   concedidaPor             String?   @map("concedida_por") @db.Uuid
   encerradaEm              DateTime? @map("encerrada_em") @db.Timestamptz(6)
   encerradaPor             String?   @map("encerrada_por") @db.Uuid
+  garantidaAte             DateTime? @map("garantida_ate") @db.Timestamptz(6)
+  conquistadaEm            DateTime? @map("conquistada_em") @db.Timestamptz(6)
+  conquistaAvisadaEm       DateTime? @map("conquista_avisada_em") @db.Timestamptz(6)
+  toleranciaDesde          DateTime? @map("tolerancia_desde") @db.Timestamptz(6)
+  toleranciaAvisadaEm      DateTime? @map("tolerancia_avisada_em") @db.Timestamptz(6)
+  terminoAvisadoEm         DateTime? @map("termino_avisado_em") @db.Timestamptz(6)
   criadoEm                 DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm             DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz(6)
 

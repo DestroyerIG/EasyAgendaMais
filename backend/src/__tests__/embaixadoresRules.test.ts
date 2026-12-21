@@ -60,14 +60,16 @@ describe('aviso no WhatsApp', () => {
   it('não duplica o 55', () => {
     expect(linkWhatsapp('5511988887777', 'oi tudo')).toBe('https://wa.me/5511988887777?text=oi%20tudo');
   });
-  it('aprovação traz o link, o código, os 3 pagantes e os 30% do indicado', () => {
+  it('aprovação traz o link, o código, os 3 ativos e os 30% do indicado', () => {
     const link = linkIndicacao('https://site.test', 'ana');
     expect(link).toBe('https://site.test/cadastro?ref=ana');
     const t = textoAvisoWhatsapp({ nome: 'Ana Souza', status: 'aprovado', link, apelido: 'ana' });
     expect(t).toContain('Olá, Ana!');
     expect(t).toContain(link);
     expect(t).toContain('código "ana"');
-    expect(t).toContain('3 pagantes');
+    expect(t).toContain('Com 3 indicados ativos, você não paga');
+    expect(t).toContain('30 dias para repor');
+    expect(t).not.toContain('a cada período');
     expect(t).toContain('30%');
     expect(t).toContain('"Embaixador"');
     expect(t).toContain('mesmo e-mail da candidatura');

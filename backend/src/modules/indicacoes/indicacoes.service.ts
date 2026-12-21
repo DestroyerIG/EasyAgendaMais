@@ -1,12 +1,13 @@
 import logger from '../../utils/logger.js';
 import { apelidoValido, normalizarApelido } from '../embaixadores/embaixadores.rules.js';
-import { indicacoesRepository as repo } from './indicacoes.repository.js';
+import { gratuidadeDe } from '../cortesias/gratuidade.rules.js';
+import { indicacoesRepository as repo, type LinhaIndicado } from './indicacoes.repository.js';
 import {
   DESCONTO_INDICACAO_PERCENTUAL,
+  indicadoAtivo,
   motivoAutoindicacao,
   planoTemDesconto,
   primeiroNome,
-  progressoDoPeriodo,
   valorDoDesconto,
 } from './indicacoes.rules.js';
 import type { CodigoConferido, Indicado, OrigemIndicacao, ResumoIndicacoes, SituacaoIndicacao } from './indicacoes.types.js';
@@ -24,6 +25,20 @@ async function semDerrubar(oQue: string, dados: Record<string, unknown>, fazer: 
     logger.error({ err, ...dados }, `Falha na indicação: ${oQue}`);
   }
 }
+
+const estaAtivo = (i: LinhaIndicado, agora: Date): boolean =>
+  indicadoAtivo(
+    {
+      situacao: i.situacao,
+      primeiroPagamentoEm: i.primeiro_pagamento_em,
+      negocioAtivo: i.negocio_ativo,
+      emCortesia: i.em_cortesia,
+      status: i.status_assinatura,
+      inadimplenteDesde: i.inadimplente_desde,
+      fimDoPeriodo: i.fim_do_periodo,
+    },
+    agora,
+  );
 
 /** Contexto de cobrança do negócio (subscriptionRepository.getBusinessBillingContext). */
 type ContextoCobranca = Record<string, unknown> & { id?: unknown };
@@ -114,15 +129,28 @@ export const indicacoesService = {
       embaixadorIds.map((id) => {
         const validos = indicados.filter((i) => i.embaixador_id === id && i.situacao === 'valida');
         const pagos = validos.flatMap((i) => (i.primeiro_pagamento_em ? [i.primeiro_pagamento_em] : []));
-        const periodos = cortesias
-          .filter((c) => c.embaixador_id === id)
-          .map((c) => ({ concedidaEm: c.concedida_em, inicio: c.inicio, fim: c.fim, encerradaEm: c.encerrada_em, situacao: c.situacao }));
-        return [id, { cadastros: validos.length, pagantes: pagos.length, progresso: progressoDoPeriodo(periodos, pagos, agora) }];
+        const c = cortesias.find((l) => l.embaixador_id === id);
+        const gratuidade = gratuidadeDe(
+          c ? { situacao: c.situacao, fim: c.fim, encerradaEm: c.encerrada_em, conquistadaEm: c.conquistada_em, toleranciaDesde: c.tolerancia_desde } : null,
+          c?.aprovado ?? false,
+        );
+        const ativos = validos.filter((i) => estaAtivo(i, agora)).length;
+        return [id, { cadastros: validos.length, pagantes: pagos.length, ativos, gratuidade }];
       }),
     );
   },
 
-  async indicados(embaixadorId: string): Promise<Indicado[]> {
+  /** Indicados com a assinatura em dia, por embaixador. */
+  async ativosDe(embaixadorIds: string[], agora: Date = new Date()): Promise<Map<string, number>> {
+    const total = new Map(embaixadorIds.map((id) => [id, 0]));
+    if (total.size === 0) return total;
+    for (const i of await repo.indicadosDe([...total.keys()])) {
+      if (estaAtivo(i, agora)) total.set(i.embaixador_id, (total.get(i.embaixador_id) ?? 0) + 1);
+    }
+    return total;
+  },
+
+  async indicados(embaixadorId: string, agora: Date = new Date()): Promise<Indicado[]> {
     return (await repo.indicadosDe([embaixadorId])).map((i) => ({
       negocioId: i.business_id,
       negocio: i.negocio,
@@ -131,6 +159,7 @@ export const indicacoesService = {
       situacao: i.situacao,
       motivo: i.motivo,
       primeiroPagamentoEm: i.primeiro_pagamento_em ? i.primeiro_pagamento_em.toISOString().slice(0, 10) : null,
+      ativo: estaAtivo(i, agora),
     }));
   },
 

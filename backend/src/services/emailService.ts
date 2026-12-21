@@ -1,8 +1,9 @@
 import nodemailer from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer/index.js';
 import { AppError } from '../utils/errors.js';
-import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from '../modules/embaixadores/embaixadores.constantes.js';
-import { ONDE_ACOMPANHAR } from '../modules/embaixadores/embaixadores.rules.js';
+import { DESCONTO_INDICACAO_PERCENTUAL, DIAS_TOLERANCIA, INDICADOS_ATIVOS } from '../modules/embaixadores/embaixadores.constantes.js';
+import { dataBr } from '../modules/cortesias/cortesias.rules.js';
+import { ONDE_ACOMPANHAR, REGRA_GRATUIDADE } from '../modules/embaixadores/embaixadores.rules.js';
 import logger from '../utils/logger.js';
 import { maskEmail } from '../utils/mask.js';
 
@@ -174,6 +175,34 @@ const buildEmailTemplate = ({ verificationUrl, businessName, ownerName }: EmailT
   return { html, text };
 };
 
+/** Mensagem simples do programa de embaixadores. Lança se o envio falhar. */
+async function enviarAoEmbaixador(
+  { to, nome, subject, paragrafos, oQue }: { to: string; nome: string; subject: string; paragrafos: string[]; oQue: string },
+): Promise<EmailDeliveryResult> {
+  const primeiro = nome.trim().split(/\s+/)[0] || nome;
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="margin: 0 0 16px; color: #111827;">Programa de embaixadores</h2>
+      <p style="margin: 0 0 12px;">Olá, ${escaparHtml(primeiro)}.</p>
+      ${paragrafos.map((p) => `<p style="margin: 0 0 12px;">${escaparHtml(p)}</p>`).join('\n      ')}
+    </div>
+  `;
+  const text = [`Olá, ${primeiro}.`, '', ...paragrafos].join('\n');
+
+  if (resendConfigurado()) {
+    await enviarPeloResend({ to, subject, html, text });
+    return { delivered: true, mode: 'smtp' };
+  }
+  const config = getSmtpConfig();
+  const mailTransport = config.isConfigured ? getTransporter() : null;
+  if (!mailTransport) {
+    logger.warn({ email: maskEmail(to) }, `E-mail não configurado: ${oQue} não enviada`);
+    return { delivered: false, mode: 'log' };
+  }
+  await mailTransport.sendMail({ from: config.from, to, subject, html, text });
+  return { delivered: true, mode: 'smtp' };
+}
+
 export const emailService = {
   buildVerificationUrl,
   getFrontendBaseUrl,
@@ -307,7 +336,7 @@ export const emailService = {
       'Sua candidatura ao programa de embaixadores foi aprovada. Divulgue o seu link: quem se cadastrar em até 60 dias depois do clique conta como indicação sua.',
       `Quem preferir pode digitar o código "${codigo}" no campo "Código de indicação" do cadastro.`,
       `Quem entra por você ganha ${DESCONTO_INDICACAO_PERCENTUAL}% de desconto na primeira mensalidade dos planos Solo e Equipe.`,
-      `Seu plano de cortesia é renovado a cada período em que ${PAGANTES_PARA_RENOVAR} indicados pagarem a primeira mensalidade. Indicar o próprio negócio não conta.`,
+      `${REGRA_GRATUIDADE} Indicar o próprio negócio não conta.`,
       ONDE_ACOMPANHAR,
     ];
     const html = `
@@ -336,35 +365,68 @@ export const emailService = {
   },
 
   /** Recusa no programa de embaixadores, com o motivo. Lança se o envio falhar. */
-  async sendRecusaEmbaixador({ to, nome, motivo }: { to: string; nome: string; motivo: string }): Promise<EmailDeliveryResult> {
-    const primeiro = nome.trim().split(/\s+/)[0] || nome;
-    const subject = 'Sua candidatura ao programa de embaixadores do EasyAgenda+';
-    const paragrafos = [
-      'Obrigado pelo interesse no programa de embaixadores. Desta vez não conseguimos aprovar sua candidatura.',
-      `Motivo: ${motivo}`,
-      'Você pode se candidatar de novo quando quiser.',
-    ];
-    const html = `
-    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
-      <h2 style="margin: 0 0 16px; color: #111827;">Programa de embaixadores</h2>
-      <p style="margin: 0 0 12px;">Olá, ${escaparHtml(primeiro)}.</p>
-      ${paragrafos.map((p) => `<p style="margin: 0 0 12px;">${escaparHtml(p)}</p>`).join('\n      ')}
-    </div>
-  `;
-    const text = [`Olá, ${primeiro}.`, '', ...paragrafos].join('\n');
+  sendRecusaEmbaixador({ to, nome, motivo }: { to: string; nome: string; motivo: string }): Promise<EmailDeliveryResult> {
+    return enviarAoEmbaixador({
+      to,
+      nome,
+      subject: 'Sua candidatura ao programa de embaixadores do EasyAgenda+',
+      oQue: 'recusa do embaixador',
+      paragrafos: [
+        'Obrigado pelo interesse no programa de embaixadores. Desta vez não conseguimos aprovar sua candidatura.',
+        `Motivo: ${motivo}`,
+        'Você pode se candidatar de novo quando quiser.',
+      ],
+    });
+  },
 
-    if (resendConfigurado()) {
-      await enviarPeloResend({ to, subject, html, text });
-      return { delivered: true, mode: 'smtp' };
-    }
-    const config = getSmtpConfig();
-    const mailTransport = config.isConfigured ? getTransporter() : null;
-    if (!mailTransport) {
-      logger.warn({ email: maskEmail(to) }, 'E-mail não configurado: recusa do embaixador não enviada');
-      return { delivered: false, mode: 'log' };
-    }
-    await mailTransport.sendMail({ from: config.from, to, subject, html, text });
-    return { delivered: true, mode: 'smtp' };
+  /** Chegou aos indicados ativos (ou voltou a tê-los). Lança se o envio falhar. */
+  sendGratuidadeAtiva({ to, nome }: { to: string; nome: string }): Promise<EmailDeliveryResult> {
+    return enviarAoEmbaixador({
+      to,
+      nome,
+      subject: 'Seu EasyAgenda+ está grátis',
+      oQue: 'gratuidade do embaixador',
+      paragrafos: [
+        `Você tem ${INDICADOS_ATIVOS} indicados ativos. Seu plano de cortesia fica grátis enquanto eles continuarem com a assinatura em dia.`,
+        `Se faltar algum, avisamos por aqui e você tem ${DIAS_TOLERANCIA} dias para repor.`,
+        'Acompanhe em "Embaixador", no menu do seu painel.',
+      ],
+    });
+  },
+
+  /** Faltam indicados ativos. Lança se o envio falhar. */
+  sendGratuidadeRepor({ to, nome, ativos, ate }: { to: string; nome: string; ativos: number; ate: Date }): Promise<EmailDeliveryResult> {
+    const data = dataBr(ate);
+    return enviarAoEmbaixador({
+      to,
+      nome,
+      subject: `Reponha seus indicados até ${data} para continuar grátis`,
+      oQue: 'falta de indicados do embaixador',
+      paragrafos: [
+        `Hoje você tem ${ativos} de ${INDICADOS_ATIVOS} indicados ativos. Um indicado deixa de contar quando cancela ou atrasa a mensalidade.`,
+        `Seu plano continua grátis até ${data}. Se até lá você voltar a ter ${INDICADOS_ATIVOS}, nada muda.`,
+        'Seu link e seu material de divulgação estão em "Embaixador", no menu do seu painel.',
+      ],
+    });
+  },
+
+  /** A gratuidade acabou. Lança se o envio falhar. */
+  sendGratuidadeTerminou(
+    { to, nome, cobrancaVolta, podeVoltar }: { to: string; nome: string; cobrancaVolta: boolean; podeVoltar: boolean },
+  ): Promise<EmailDeliveryResult> {
+    return enviarAoEmbaixador({
+      to,
+      nome,
+      subject: 'Sua gratuidade no EasyAgenda+ terminou',
+      oQue: 'fim da gratuidade do embaixador',
+      paragrafos: [
+        'O período grátis do seu plano terminou.',
+        cobrancaVolta
+          ? 'A cobrança no cartão cadastrado volta nos próximos dias.'
+          : 'Para continuar usando o sistema, veja a situação do seu plano em "Planos", no painel.',
+        ...(podeVoltar ? [`Quando você tiver ${INDICADOS_ATIVOS} indicados ativos de novo, a gratuidade volta.`] : []),
+      ],
+    });
   },
 
   /**

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   DESCONTO_INDICACAO_PERCENTUAL,
+  indicadoAtivo,
   motivoAutoindicacao,
   planoTemDesconto,
   primeiroNome,
-  progressoDoPeriodo,
   valorDoDesconto,
-  type CortesiaPeriodo,
+  type ContaIndicada,
 } from '../modules/indicacoes/indicacoes.rules.js';
 
 const contato = (c: Partial<{ email: string; whatsapp: string; cpfCnpj: string }>) =>
@@ -48,58 +48,25 @@ describe('desconto', () => {
   it('primeiro nome', () => expect(primeiroNome('  Ana  Souza ')).toBe('Ana'));
 });
 
-const c = (p: Partial<CortesiaPeriodo>): CortesiaPeriodo => ({
-  concedidaEm: new Date('2026-12-15T14:00:00Z'),
-  inicio: new Date('2026-12-15T14:00:00Z'),
-  fim: new Date('2027-03-15T14:00:00Z'),
-  encerradaEm: null,
-  situacao: 'ativa',
-  ...p,
-});
-const pago = (dia: string) => new Date(`${dia}T00:00:00Z`);
-const AGORA = new Date('2027-01-10T12:00:00Z');
-
-describe('progresso do período', () => {
-  it('sem cortesia não há meta', () => expect(progressoDoPeriodo([], [pago('2027-01-01')], AGORA)).toBeNull());
-
-  it('conta o pagamento do dia da concessão (gravado à meia-noite UTC) e ignora o da véspera', () => {
-    const p = progressoDoPeriodo([c({})], [pago('2026-12-14'), pago('2026-12-15'), pago('2027-01-02')], AGORA);
-    expect(p).toMatchObject({ pagantes: 2, meta: 3, encerrado: false, renovadaAte: null, fim: '2027-03-15T14:00:00.000Z' });
+describe('indicado ativo', () => {
+  const AGORA = new Date('2027-01-10T12:00:00Z');
+  const conta = (p: Partial<ContaIndicada> = {}): ContaIndicada => ({
+    situacao: 'valida', primeiroPagamentoEm: new Date('2026-12-20T00:00:00Z'), negocioAtivo: true, emCortesia: false,
+    status: 'active', inadimplenteDesde: null, fimDoPeriodo: new Date('2027-01-20T00:00:00Z'), ...p,
   });
-
-  it('com dias já pagos, conta desde a concessão e não só desde o início', () => {
-    const p = progressoDoPeriodo([c({ inicio: new Date('2027-01-05T12:00:00Z') })], [pago('2026-12-20')], AGORA);
-    expect(p?.pagantes).toBe(1);
-  });
-
-  it('cada pagante em um período só: 5 no primeiro não passam ao segundo, e o dia da virada é do segundo', () => {
-    const virada = new Date('2027-03-15T14:00:00Z');
-    const cortesias = [
-      c({ situacao: 'renovada', fim: virada }),
-      c({ concedidaEm: new Date('2027-03-01T12:00:00Z'), inicio: virada, fim: new Date('2027-06-15T14:00:00Z') }),
-    ];
-    const pagos = ['2026-12-16', '2026-12-17', '2027-01-01', '2027-02-01', '2027-03-10', '2027-03-15'].map(pago);
-    expect(progressoDoPeriodo(cortesias, pagos, new Date('2027-03-10T12:00:00Z'))).toMatchObject({
-      pagantes: 5, renovadaAte: '2027-06-15T14:00:00.000Z',
-    });
-    expect(progressoDoPeriodo(cortesias, pagos, new Date('2027-04-01T12:00:00Z'))).toMatchObject({ pagantes: 1, renovadaAte: null });
-  });
-
-  it('sem prazo: sem meta', () => {
-    expect(progressoDoPeriodo([c({ fim: null })], [pago('2027-01-01')], AGORA)).toMatchObject({ meta: null, fim: null, pagantes: 1 });
-  });
-
-  it('vencida e não renovada: mostra o último período como encerrado', () => {
-    const p = progressoDoPeriodo([c({ situacao: 'vencida' })], [pago('2027-01-01')], new Date('2027-05-01T12:00:00Z'));
-    expect(p).toMatchObject({ encerrado: true, pagantes: 1, meta: 3 });
-  });
-
-  it('encerrada antes do prazo: conta até o encerramento', () => {
-    const p = progressoDoPeriodo(
-      [c({ situacao: 'encerrada', encerradaEm: new Date('2026-12-20T15:00:00Z') })],
-      [pago('2026-12-19'), pago('2027-01-01')],
-      AGORA,
-    );
-    expect(p).toMatchObject({ encerrado: true, pagantes: 1, fim: '2026-12-20T15:00:00.000Z' });
-  });
+  it.each<[string, Partial<ContaIndicada>]>([
+    ['em dia (e quem cancelou com mês pago, que segue active)', {}],
+    ['pagou durante o teste', { status: 'trialing' }],
+    ['próxima cobrança gerada, com o mês pago valendo', { status: 'pending', inadimplenteDesde: new Date('2027-01-09T00:00:00Z') }],
+  ])('conta: %s', (_n, p) => expect(indicadoAtivo(conta(p), AGORA)).toBe(true));
+  it.each<[string, Partial<ContaIndicada>]>([
+    ['teste sem pagar', { status: 'trialing', primeiroPagamentoEm: null }],
+    ['única mensalidade estornada', { primeiroPagamentoEm: null }],
+    ['atraso, mesmo na carência', { status: 'past_due', inadimplenteDesde: new Date('2027-01-09T00:00:00Z') }],
+    ['Pix vencido', { status: 'unpaid', inadimplenteDesde: new Date('2027-01-01T00:00:00Z') }],
+    ['cancelada', { status: 'canceled' }],
+    ['bloqueada pelo admin', { negocioAtivo: false }],
+    ['em cortesia', { emCortesia: true }],
+    ['autoindicação', { situacao: 'autoindicacao' }],
+  ])('não conta: %s', (_n, p) => expect(indicadoAtivo(conta(p), AGORA)).toBe(false));
 });

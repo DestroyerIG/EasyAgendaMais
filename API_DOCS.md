@@ -394,14 +394,18 @@ Mercado Pago e InfinitePay. Detalhes em `docs/FUNCIONALIDADES.md` › Recebiment
 | GET | `/apelido/:apelido` | Público (30 a cada 15 min por IP) | Apelido normalizado e se está livre |
 | GET | `/indicacao/:apelido` | Público (60 a cada 15 min por IP) | Confere o código: `{ apelido, nome }` (primeiro nome) ou `null` se não for de embaixador aprovado |
 | GET | `/minha` | Dona | Status e apelido da candidatura do negócio (ou `null`) |
-| GET | `/painel` | Dona | Painel de quem está aprovado ou pausado (senão `null`): `status`, `apelido`, `link`, `cadastros`, `pagantes`, `progresso`, `descontoPercentual`, `pagantesParaRenovar`. Pausado vem com `apelido` e `link` nulos. Só totais, nunca quem foi indicado |
+| GET | `/painel` | Dona | Painel de quem está aprovado ou pausado (senão `null`): `status`, `apelido`, `link`, `cadastros`, `pagantes`, `ativos`, `meta`, `gratuidade`, `descontoPercentual`, `diasTolerancia`. Pausado vem com `apelido` e `link` nulos. Só totais, nunca quem foi indicado |
 | POST | `/minha-candidatura` | Dona | Candidatura vinculada ao negócio |
 
-SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409). A lista traz `link`, `cadastros`, `pagantes` e `progresso` (período de cortesia de hoje); `GET /:id/indicados` lista quem veio por ele. `aprovar` envia o e-mail com link e código e responde `{ ok, emailEnviado }`.
+SuperAdmin (`/admin/embaixadores`): `GET /?aba=pendentes|aprovados|recusados` e `POST /:id/:acao` com `acao` = `aprovar`, `recusar` (body `{ motivo }`, mínimo 5 caracteres), `pausar`, `encerrar` ou `reativar`. Erros: `APELIDO_INVALIDO` (400), `APELIDO_EM_USO`, `CANDIDATURA_PENDENTE` e `TRANSICAO_INVALIDA` (409). A lista traz `link`, `cadastros`, `pagantes`, `ativos`, `meta`, `gratuidade` e `precisaConceder` (tem os ativos, mas só a equipe pode conceder a cortesia); `GET /:id/indicados` lista quem veio por ele e se está `ativo`. `aprovar` envia o e-mail com link e código e responde `{ ok, emailEnviado }`.
 
 ### Indicação
 
 O cadastro (`POST /auth/register` e `POST /auth/google/completar`) aceita `codigoIndicacao` e `origemIndicacao` (`link` | `codigo`), opcionais: código desconhecido é ignorado. O negócio indicado ganha 30% na primeira mensalidade (Solo e Equipe), uma vez, sem somar com cupom. No site, `/api/indicacao` guarda o `?ref` no cookie `indicacao` por 60 dias.
+
+### Gratuidade com indicados ativos
+
+Com 3 indicados com a assinatura em dia, a cortesia do embaixador aprovado se mantém sozinha. `gratuidade: { situacao, fim } | null`, com `situacao` = `inicial` (prazo concedido, sem chegar a 3), `automatica` (`fim` nulo), `repor` (faltam ativos; `fim` é o limite de 30 dias), `sem_prazo`, `pausada`, `terminou` ou `encerrada`. Quem perde a gratuidade e volta a ter 3 a recebe de novo, salvo se o admin encerrou a cortesia ou se o plano assinado for maior que o dela.
 
 ## Cortesias (SuperAdmin, `/admin/tenants/:id/cortesia`)
 
@@ -414,10 +418,10 @@ Plano grátis com prazo (programa de embaixadores). Corpo sempre com `confirmati
 | POST | `/admin/tenants/:id/cortesia/encerrar` | — | Cobrança adiada volta para hoje, ou para o fim dos dias já pagos; volta o plano anterior. 409 `SEM_CORTESIA`, `NEGOCIO_BLOQUEADO` |
 
 - `GET /admin/tenants/:id` traz `cortesia: { atual, historico }`; filtro `status=cortesia` na lista.
-- `GET /billing/status` traz `cortesia: { plano, fim } | null`; `GET /conta/estado` traz `cortesia: { fim, diasRestantes, cobrancaVolta }` quando em cortesia.
+- `GET /billing/status` traz `cortesia: { plano, fim, gratuidade } | null`; `GET /conta/estado` traz `cortesia: { fim, diasRestantes, cobrancaVolta, gratuidade }` quando em cortesia. `gratuidade` = `automatica` (sem data), `repor` ou nulo.
 - Durante a cortesia, `POST /billing/checkout/session`, `/cancel`, `/reactivate`, `/change-plan`, `/change-plan/preview` e `DELETE /billing/change-plan` respondem 409 `EM_CORTESIA`. No admin, mudar plano e mudar status também.
 - Plano e status vindos do Asaas durante a cortesia ficam na linha da cortesia (`plano_anterior`, `status_assinatura_anterior`) e valem quando ela acaba.
-- Rotina diária às 03:10 vence as cortesias com prazo terminado.
+- Rotina diária às 03:10: ajusta a gratuidade dos embaixadores, vence as cortesias com prazo terminado e envia os e-mails. Se o Asaas falhar para um embaixador, a cortesia dele não vence naquele dia.
 
 ## Google Agenda (`/google-agenda`)
 

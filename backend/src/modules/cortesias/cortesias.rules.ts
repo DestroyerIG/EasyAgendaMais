@@ -1,4 +1,5 @@
-import type { PrazoCortesia, SituacaoCortesia } from './cortesias.types.js';
+import { INDICADOS_ATIVOS } from '../embaixadores/embaixadores.constantes.js';
+import type { GratuidadeAtiva, PrazoCortesia, SituacaoCortesia } from './cortesias.types.js';
 
 // Regras puras da cortesia. São Paulo não tem horário de verão desde 2019: o deslocamento é fixo em -03:00
 // (mesma premissa de painel.rules.ts), então "hora local" = UTC - 3h.
@@ -79,6 +80,7 @@ export function dataBr(d: Date): string {
   return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
-export function mensagemEmCortesia(fim: Date | null): string {
+export function mensagemEmCortesia(fim: Date | null, gratuidade: GratuidadeAtiva | null = null): string {
+  if (gratuidade === 'automatica') return `Seu plano está grátis enquanto você tiver ${INDICADOS_ATIVOS} indicados ativos.`;
   return fim ? `Você está em cortesia até ${dataBr(fim)}.` : 'Você está em cortesia sem prazo.';
 }

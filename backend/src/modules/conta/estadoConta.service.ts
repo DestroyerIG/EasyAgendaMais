@@ -25,8 +25,13 @@ export function estadoDoContexto(ctx: BusinessBillingContext | null, agora: Date
     agora,
   );
   if (emCortesia) {
+    const gratuidade = ctx.cortesia_gratuidade ?? null;
+    // Automática: a data avança sozinha e é interna.
+    if (gratuidade === 'automatica') {
+      return { tipo: 'ativa', cortesia: { fim: null, diasRestantes: null, cobrancaVolta: cartaoCadastrado, gratuidade } };
+    }
     const diasRestantes = cortesiaFim ? Math.ceil((cortesiaFim.getTime() - agora.getTime()) / MS_DIA) : null;
-    return { tipo: 'ativa', cortesia: { fim: cortesiaFim, diasRestantes, cobrancaVolta: cartaoCadastrado } };
+    return { tipo: 'ativa', cortesia: { fim: cortesiaFim, diasRestantes, cobrancaVolta: cartaoCadastrado, gratuidade } };
   }
 
   return calcularEstadoConta({

@@ -1,4 +1,6 @@
-import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from '../embaixadores/embaixadores.constantes.js';
+import { normalizeInternalSubscriptionStatus } from '../../services/billing/statusMapper.js';
+import { calcularEstadoConta } from '../conta/estadoConta.rules.js';
+import { DESCONTO_INDICACAO_PERCENTUAL } from '../embaixadores/embaixadores.constantes.js';
 
 // Regras puras da indicação (programa de embaixadores, etapa 3).
 
@@ -47,62 +49,27 @@ export function valorDoDesconto(base: number, percentual: number): number {
 
 export const primeiroNome = (nome: string): string => nome.trim().split(/\s+/)[0] ?? '';
 
-// ─── Pagantes por período de cortesia ─────────────────────────────────────────
+// ─── Indicado ativo ───────────────────────────────────────────────────────────
 
-export interface CortesiaPeriodo {
-  concedidaEm: Date;
-  inicio: Date;
-  fim: Date | null;
-  encerradaEm: Date | null;
+export interface ContaIndicada {
   situacao: string;
+  /** Primeira mensalidade paga e não estornada. */
+  primeiroPagamentoEm: Date | null;
+  negocioAtivo: boolean;
+  emCortesia: boolean;
+  status: string | null;
+  inadimplenteDesde: Date | null;
+  fimDoPeriodo: Date | null;
 }
 
-export interface Progresso {
-  inicio: string;
-  fim: string | null;
-  pagantes: number;
-  /** Null quando a cortesia não tem prazo: não há o que renovar. */
-  meta: number | null;
-  encerrado: boolean;
-  /** Fim da cortesia já renovada, quando o período de hoje ainda é o anterior. */
-  renovadaAte: string | null;
-}
-
-const diaSP = (d: Date): string => d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-/** O Asaas manda só o dia do pagamento, gravado à meia-noite UTC: em São Paulo viraria a véspera. */
-const diaPago = (d: Date): string => d.toISOString().slice(0, 10);
-
-/**
- * Pagantes do período de cortesia de hoje (ou do último, se já acabou). O primeiro período conta desde a
- * concessão, mesmo que a cortesia só comece depois dos dias já pagos. Intervalo [início, fim): cada
- * pagante conta em um período só, e o excedente não passa para o próximo.
- */
-export function progressoDoPeriodo(cortesias: CortesiaPeriodo[], pagamentos: Date[], agora: Date): Progresso | null {
-  const ordenadas = [...cortesias].sort((a, b) => a.concedidaEm.getTime() - b.concedidaEm.getTime());
-  const periodos = ordenadas.map((c, i) => {
-    const anterior = ordenadas[i - 1];
-    const proxima = ordenadas[i + 1];
-    const fim =
-      c.situacao === 'renovada' ? (proxima?.inicio ?? c.fim) : c.situacao === 'encerrada' ? (c.encerradaEm ?? c.fim) : c.fim;
-    return { inicio: anterior?.situacao === 'renovada' ? c.inicio : c.concedidaEm, fim };
-  });
-  if (periodos.length === 0) return null;
-
-  const agoraMs = agora.getTime();
-  const iAtual = periodos.findIndex((p) => p.inicio.getTime() <= agoraMs && (!p.fim || p.fim.getTime() > agoraMs));
-  const i = iAtual >= 0 ? iAtual : periodos.length - 1;
-  const { inicio, fim } = periodos[i];
-  const de = diaSP(inicio);
-  const ate = fim ? diaSP(fim) : null;
-  const pagantes = pagamentos.map(diaPago).filter((dia) => dia >= de && (!ate || dia < ate)).length;
-
-  return {
-    inicio: inicio.toISOString(),
-    fim: fim ? fim.toISOString() : null,
-    pagantes,
-    meta: fim ? PAGANTES_PARA_RENOVAR : null,
-    encerrado: iAtual < 0,
-    renovadaAte:
-      iAtual >= 0 && ordenadas[i].situacao === 'renovada' ? (periodos[periodos.length - 1].fim?.toISOString() ?? null) : null,
-  };
+/** Indicado com a assinatura em dia. Quem cancelou segue ativo até o fim do mês pago. */
+export function indicadoAtivo(c: ContaIndicada, agora: Date): boolean {
+  if (c.situacao !== 'valida' || !c.primeiroPagamentoEm || !c.negocioAtivo || c.emCortesia) return false;
+  return calcularEstadoConta({
+    status: normalizeInternalSubscriptionStatus(c.status),
+    inadimplenteDesde: c.inadimplenteDesde,
+    jaPagou: true,
+    fimDoPeriodo: c.fimDoPeriodo,
+    agora,
+  }).tipo === 'ativa';
 }

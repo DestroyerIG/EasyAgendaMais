@@ -6,7 +6,7 @@ export type MotivoBloqueio = 'cobranca' | 'teste' | 'cancelada';
 
 export type EstadoConta =
   /** `cobrancaVolta`: há assinatura de cartão que volta a cobrar quando a cortesia acabar. */
-  | { tipo: 'ativa'; cortesia?: { fim: Date | null; diasRestantes: number | null; cobrancaVolta: boolean } }
+  | { tipo: 'ativa'; cortesia?: { fim: Date | null; diasRestantes: number | null; cobrancaVolta: boolean; gratuidade?: 'automatica' | 'repor' | null } }
   | { tipo: 'carencia'; desde: Date; ate: Date; diasRestantes: number }
   | { tipo: 'bloqueada'; motivo: MotivoBloqueio };
 

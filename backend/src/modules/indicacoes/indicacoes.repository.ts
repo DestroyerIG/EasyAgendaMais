@@ -13,15 +13,21 @@ export interface LinhaIndicado {
   situacao: SituacaoIndicacao;
   motivo: MotivoAutoindicacao | null;
   primeiro_pagamento_em: Date | null;
+  negocio_ativo: boolean;
+  em_cortesia: boolean;
+  status_assinatura: string | null;
+  inadimplente_desde: Date | null;
+  fim_do_periodo: Date | null;
 }
 
-export interface LinhaPeriodo {
+export interface LinhaCortesiaAtual {
   embaixador_id: string;
-  concedida_em: Date;
-  inicio: Date;
+  aprovado: boolean;
   fim: Date | null;
   encerrada_em: Date | null;
   situacao: string;
+  conquistada_em: Date | null;
+  tolerancia_desde: Date | null;
 }
 
 export const indicacoesRepository = {
@@ -100,19 +106,24 @@ export const indicacoesRepository = {
       SELECT i.embaixador_id, i.business_id, b.name AS negocio, i.criado_em, i.origem, i.situacao, i.motivo,
              (SELECT MIN(bp.paid_at) FROM billing_payments bp
               WHERE bp.business_id = i.business_id AND bp.paid_at IS NOT NULL
-                AND bp.tipo <> 'upgrade' AND bp.internal_status = 'active') AS primeiro_pagamento_em
+                AND bp.tipo <> 'upgrade' AND bp.internal_status = 'active') AS primeiro_pagamento_em,
+             (b.active = true) AS negocio_ativo, (b.cortesia_id IS NOT NULL) AS em_cortesia,
+             b.subscription_status AS status_assinatura, b.inadimplente_desde,
+             COALESCE(b.current_period_end AT TIME ZONE 'UTC', b.subscription_current_period_end AT TIME ZONE 'UTC') AS fim_do_periodo
       FROM indicacoes i JOIN businesses b ON b.id = i.business_id
       WHERE i.embaixador_id = ANY(${embaixadorIds}::uuid[])
       ORDER BY i.criado_em DESC`;
   },
 
-  /** Cortesias do embaixador, inclusive a concedida antes de ele ser ligado ao negócio. */
-  cortesiasDe(embaixadorIds: string[]): Promise<LinhaPeriodo[]> {
-    return prisma.$queryRaw<LinhaPeriodo[]>`
-      SELECT e.id AS embaixador_id, c.concedida_em, c.inicio, c.fim, c.encerrada_em, c.situacao
+  /** A cortesia de hoje (ou a última) de cada embaixador, inclusive a concedida antes de ele ser ligado ao negócio. */
+  cortesiasDe(embaixadorIds: string[]): Promise<LinhaCortesiaAtual[]> {
+    return prisma.$queryRaw<LinhaCortesiaAtual[]>`
+      SELECT DISTINCT ON (e.id) e.id AS embaixador_id, (e.status = 'aprovado') AS aprovado, c.fim, c.encerrada_em,
+             c.situacao, c.conquistada_em, c.tolerancia_desde
       FROM embaixadores e
       JOIN cortesias c ON c.embaixador_id = e.id OR (c.embaixador_id IS NULL AND c.business_id = e.business_id)
-      WHERE e.id = ANY(${embaixadorIds}::uuid[])`;
+      WHERE e.id = ANY(${embaixadorIds}::uuid[])
+      ORDER BY e.id, (c.situacao = 'ativa') DESC, c.concedida_em DESC`;
   },
 
   async doNegocio(businessId: string): Promise<{ id: string; nome: string; situacao: SituacaoIndicacao } | null> {

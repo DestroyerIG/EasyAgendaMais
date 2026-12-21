@@ -1308,7 +1308,12 @@ export const billingService = {
       descontoProximaCobranca: descontoDaProximaCobranca(data),
       // Programa de embaixadores: em cortesia, a tela de planos mostra o plano e até quando vale.
       cortesia: data.cortesia_id && data.cortesia_plano && cortesiaVigente({ situacao: 'ativa', fim: fimCortesia }, new Date())
-        ? { plano: String(data.cortesia_plano), fim: fimCortesia ? fimCortesia.toISOString() : null }
+        ? {
+            plano: String(data.cortesia_plano),
+            // Automática: a data avança sozinha e é interna.
+            fim: fimCortesia && data.cortesia_gratuidade !== 'automatica' ? fimCortesia.toISOString() : null,
+            gratuidade: data.cortesia_gratuidade ?? null,
+          }
         : null,
     };
   },

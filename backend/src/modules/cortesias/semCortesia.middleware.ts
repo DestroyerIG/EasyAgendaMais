@@ -13,7 +13,7 @@ export async function semCortesia(req: Request, _res: Response, next: NextFuncti
     if (!businessId) return next();
     const estado = await estadoContaService.doNegocio(businessId);
     if (estado.tipo === 'ativa' && estado.cortesia) {
-      return next(new AppError(mensagemEmCortesia(estado.cortesia.fim), 409, 'EM_CORTESIA'));
+      return next(new AppError(mensagemEmCortesia(estado.cortesia.fim, estado.cortesia.gratuidade), 409, 'EM_CORTESIA'));
     }
     next();
   } catch (e) {

@@ -79,6 +79,23 @@ describe('conceder', () => {
     expect(audit.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'CORTESIA_CONCEDIDA', targetBusinessId: 'b1' }));
   });
 
+  it('o prazo do admin fica garantido; a concessão automática nasce conquistada e sem garantia', async () => {
+    await cortesiasService.conceder('b1', entrada, admin, req);
+    const manual = repo.conceder.mock.calls[0][0];
+    expect(manual).toMatchObject({ garantidaAte: manual.fim, conquistadaEm: null });
+    await cortesiasService.conceder('b1', { ...entrada, prazoMeses: 1 }, null, null, { automatica: true });
+    expect(repo.conceder.mock.calls[1][0]).toMatchObject({ garantidaAte: null, conquistadaEm: expect.any(Date), conquistaAvisadaEm: null });
+    expect(audit.logAdminAction).toHaveBeenLastCalledWith(expect.objectContaining({ actionType: 'GRATUIDADE_REATIVADA', actorUserId: null }));
+  });
+
+  it('renovar conserva a conquista e garante o novo prazo', async () => {
+    const quando = new Date('2027-01-01T00:00:00Z');
+    repo.ativaDoNegocio.mockResolvedValue(linhaAtiva({ conquistada_em: quando, conquista_avisada_em: quando }));
+    await cortesiasService.renovar('b1', { prazoMeses: 3, reason: 'Renovação' }, admin, req);
+    const nova = repo.renovar.mock.calls[0][1];
+    expect(nova).toMatchObject({ garantidaAte: nova.fim, conquistadaEm: quando, conquistaAvisadaEm: quando });
+  });
+
   it('liga ao embaixador aprovado do negócio', async () => {
     subs.getBusinessBillingContext.mockResolvedValue(ctx());
     repo.embaixadorAprovado.mockResolvedValue('emb1');
@@ -246,6 +263,12 @@ describe('vencerExpiradas', () => {
     expect(repo.finalizar).toHaveBeenCalledWith('c1', 'vencida', null);
     expect(estado.invalidar).toHaveBeenCalledWith('b9');
     expect(audit.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'CORTESIA_VENCIDA' }));
+  });
+
+  it('não vence as que a rotina da gratuidade não conferiu', async () => {
+    repo.expiradas.mockResolvedValue([linhaAtiva()]);
+    expect(await cortesiasService.vencerExpiradas(new Date(), new Set(['c1']))).toBe(0);
+    expect(repo.finalizar).not.toHaveBeenCalled();
   });
 
   it('já vencida por outra execução (ou encerrada): não conta nem audita', async () => {

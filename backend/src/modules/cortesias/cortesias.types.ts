@@ -24,6 +24,8 @@ export type RenovarInput = z.infer<typeof RenovarSchema>;
 export const EncerrarSchema = z.object({ confirmation: z.literal('CONFIRM'), reason: motivo });
 export type EncerrarInput = z.infer<typeof EncerrarSchema>;
 
+export type GratuidadeAtiva = 'automatica' | 'repor';
+
 export interface CortesiaDetalhe {
   id: string;
   plano: string;
@@ -34,6 +36,8 @@ export interface CortesiaDetalhe {
   concedidaEm: string;
   concedidaPor: string | null;
   embaixador: { id: string; nome: string; apelido: string } | null;
+  /** Embaixador com indicados ativos: 'automatica' se mantém sozinha; 'repor' está no prazo de 30 dias. */
+  gratuidade: GratuidadeAtiva | null;
   cobrancaAdiada: boolean;
   assinaturaCancelada: boolean;
 }

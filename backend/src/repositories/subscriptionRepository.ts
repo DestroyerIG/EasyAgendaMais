@@ -15,6 +15,11 @@ const COLUNAS_CORTESIA = Prisma.sql`
   (SELECT c.situacao FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_situacao,
   (SELECT c.fim FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_fim,
   (SELECT c.plano FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano,
+  (SELECT CASE WHEN c.fim IS NULL OR c.conquistada_em IS NULL OR NOT EXISTS (
+                      SELECT 1 FROM embaixadores e WHERE e.status = 'aprovado'
+                        AND (e.id = c.embaixador_id OR (c.embaixador_id IS NULL AND e.business_id = c.business_id))) THEN NULL
+               WHEN c.tolerancia_desde IS NOT NULL THEN 'repor' ELSE 'automatica' END
+   FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_gratuidade,
   (SELECT c.plano_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_plano_anterior,
   (SELECT c.status_assinatura_anterior FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_status_anterior`;
 

@@ -1,4 +1,5 @@
-import type { MotivoAutoindicacao, Progresso } from './indicacoes.rules.js';
+import type { Gratuidade } from '../cortesias/gratuidade.rules.js';
+import type { MotivoAutoindicacao } from './indicacoes.rules.js';
 
 export const ORIGENS = ['link', 'codigo'] as const;
 export type OrigemIndicacao = (typeof ORIGENS)[number];
@@ -17,7 +18,9 @@ export interface ResumoIndicacoes {
   /** Indicações válidas: a autoindicação fica fora. */
   cadastros: number;
   pagantes: number;
-  progresso: Progresso | null;
+  /** Indicados com a assinatura em dia hoje. */
+  ativos: number;
+  gratuidade: Gratuidade | null;
 }
 
 export interface Indicado {
@@ -29,6 +32,8 @@ export interface Indicado {
   motivo: MotivoAutoindicacao | null;
   /** Dia (AAAA-MM-DD) da primeira mensalidade paga. */
   primeiroPagamentoEm: string | null;
+  /** Com a assinatura em dia hoje: conta para a gratuidade. */
+  ativo: boolean;
 }
 
 export interface CodigoConferido {
