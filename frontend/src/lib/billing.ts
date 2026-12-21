@@ -78,8 +78,8 @@ export interface SubscriptionStatusResponse {
   valorSalao?: number | null;
   /** Cartão: desconto em reais que entra na próxima mensalidade (da indicação ou de um cupom). */
   descontoProximaCobranca?: { valor: number; indicacao: boolean } | null;
-  /** Em cortesia (programa de embaixadores); fim null = sem prazo. */
-  cortesia?: { plano: string; fim: string | null } | null;
+  /** Em cortesia (programa de embaixadores); fim null = sem prazo, ou gratuidade automática. */
+  cortesia?: { plano: string; fim: string | null; gratuidade?: 'automatica' | 'repor' | null } | null;
   // Plano e cobrança (2D)
   planoAgendado?: PlanId | null;
   planoAgendadoEm?: string | null;

@@ -2,7 +2,7 @@ import axios from 'axios';
 import api from '@/lib/api';
 
 export type EstadoConta =
-  | { tipo: 'ativa'; cortesia?: { fim: string | null; diasRestantes: number | null; cobrancaVolta?: boolean } }
+  | { tipo: 'ativa'; cortesia?: { fim: string | null; diasRestantes: number | null; cobrancaVolta?: boolean; gratuidade?: 'automatica' | 'repor' | null } }
   | { tipo: 'carencia'; desde: string; ate: string; diasRestantes: number }
   | { tipo: 'bloqueada'; motivo: 'cobranca' | 'teste' | 'cancelada' };
 

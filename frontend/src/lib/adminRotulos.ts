@@ -63,6 +63,10 @@ const ROTULO_ACAO: Record<string, string> = {
   CORTESIA_RENOVADA: 'Cortesia renovada',
   CORTESIA_ENCERRADA: 'Cortesia encerrada',
   CORTESIA_VENCIDA: 'Cortesia vencida',
+  GRATUIDADE_CONQUISTADA: 'Embaixador: gratuidade conquistada',
+  GRATUIDADE_MANTIDA: 'Embaixador: gratuidade mantida',
+  GRATUIDADE_TOLERANCIA: 'Embaixador: prazo para repor indicados',
+  GRATUIDADE_REATIVADA: 'Embaixador: gratuidade reativada',
   conta_backup: 'Backup da conta baixado',
 };
 

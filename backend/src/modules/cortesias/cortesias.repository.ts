@@ -19,6 +19,9 @@ export interface LinhaCortesia {
   situacao: string;
   concedida_em: Date;
   concedida_por: string | null;
+  conquistada_em: Date | null;
+  conquista_avisada_em: Date | null;
+  tolerancia_desde: Date | null;
   embaixador_nome: string | null;
   embaixador_apelido: string | null;
 }
@@ -35,6 +38,10 @@ export interface NovaCortesia {
   cobrancaAdiada: boolean;
   assinaturaCancelada: boolean;
   concedidaPor: string | null;
+  /** Prazo dado pelo admin, que a rotina da gratuidade não encurta. Null na concessão automática. */
+  garantidaAte: Date | null;
+  conquistadaEm: Date | null;
+  conquistaAvisadaEm: Date | null;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -42,7 +49,7 @@ type Tx = Prisma.TransactionClient;
 const COLUNAS = Prisma.sql`
   c.id, c.business_id, c.embaixador_id, c.plano, c.inicio, c.fim, c.motivo, c.plano_anterior,
   c.status_assinatura_anterior, c.cobranca_adiada, c.assinatura_cancelada, c.situacao,
-  c.concedida_em, c.concedida_por, e.nome AS embaixador_nome, e.apelido AS embaixador_apelido`;
+  c.concedida_em, c.concedida_por, c.conquistada_em, c.conquista_avisada_em, c.tolerancia_desde, e.nome AS embaixador_nome, e.apelido AS embaixador_apelido`;
 
 async function porId(tx: Tx, id: string): Promise<LinhaCortesia> {
   const rows = await tx.$queryRaw<LinhaCortesia[]>(Prisma.sql`
@@ -54,10 +61,11 @@ async function porId(tx: Tx, id: string): Promise<LinhaCortesia> {
 async function inserir(tx: Tx, n: NovaCortesia): Promise<string> {
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
     INSERT INTO cortesias (business_id, embaixador_id, plano, inicio, fim, motivo, plano_anterior,
-      status_assinatura_anterior, cobranca_adiada, assinatura_cancelada, concedida_por)
+      status_assinatura_anterior, cobranca_adiada, assinatura_cancelada, concedida_por,
+      garantida_ate, conquistada_em, conquista_avisada_em)
     VALUES (${n.businessId}::uuid, ${n.embaixadorId}::uuid, ${n.plano}, ${n.inicio}, ${n.fim}, ${n.motivo},
       ${n.planoAnterior}, ${n.statusAssinaturaAnterior}, ${n.cobrancaAdiada}, ${n.assinaturaCancelada},
-      ${n.concedidaPor}::uuid)
+      ${n.concedidaPor}::uuid, ${n.garantidaAte}, ${n.conquistadaEm}, ${n.conquistaAvisadaEm})
     RETURNING id
   `);
   return rows[0].id;

@@ -7,23 +7,18 @@ import { PainelEmbaixador } from '../PainelEmbaixador';
 vi.setConfig({ testTimeout: 30000 });
 
 const LINK = 'https://site.test/?ref=bia';
-const progresso = {
-  inicio: '2026-12-16T15:00:00.000Z',
-  fim: '2027-03-16T15:00:00.000Z',
-  pagantes: 1,
-  meta: 3,
-  encerrado: false,
-  renovadaAte: null,
-};
+const FIM = '2027-03-16T15:00:00.000Z';
 const base: Painel = {
   status: 'aprovado',
   apelido: 'bia',
   link: LINK,
   cadastros: 7,
   pagantes: 4,
-  progresso,
+  ativos: 2,
+  meta: 3,
+  gratuidade: { situacao: 'inicial', fim: FIM },
   descontoPercentual: 25,
-  pagantesParaRenovar: 3,
+  diasTolerancia: 30,
 };
 const abrir = (p: Partial<Painel> = {}) => render(<PainelEmbaixador painel={{ ...base, ...p }} />);
 const cortesia = () => within(screen.getByRole('region', { name: 'Sua cortesia' }));
@@ -66,47 +61,43 @@ describe('link e código', () => {
 });
 
 describe('cortesia', () => {
-  it('com prazo: data, progresso e quanto falta', () => {
+  it('inicial: ativos, prazo e o que acontece com 3', () => {
     abrir();
-    expect(cortesia().getByText('Cortesia até 16/03/2027')).toBeInTheDocument();
-    expect(cortesia().getByText('1 de 3 pagantes')).toBeInTheDocument();
-    expect(cortesia().getByText('Faltam 2 para poder renovar.')).toBeInTheDocument();
-    expect(cortesia().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+    expect(cortesia().getByText('2 de 3 ativos')).toBeInTheDocument();
+    expect(cortesia().getByText('Cortesia até 16/03/2027. Com 3 ativos, ela continua sem prazo.')).toBeInTheDocument();
+    expect(cortesia().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
   });
 
-  it('falta um: singular', () => {
-    abrir({ progresso: { ...progresso, pagantes: 2 } });
-    expect(cortesia().getByText('Falta 1 para poder renovar.')).toBeInTheDocument();
-  });
-
-  it('meta batida, com sobra: a barra para no fim e não promete a renovação', () => {
-    abrir({ progresso: { ...progresso, pagantes: 5 } });
-    expect(cortesia().getByText('5 de 3 pagantes')).toBeInTheDocument();
-    expect(cortesia().getByText('Meta batida! A equipe do EasyAgenda+ vai analisar a renovação.')).toBeInTheDocument();
+  it('automática, com sobra: grátis, sem data, e a barra para no fim', () => {
+    abrir({ ativos: 5, gratuidade: { situacao: 'automatica', fim: null } });
+    expect(cortesia().getByText('5 ativos')).toBeInTheDocument();
+    expect(cortesia().getByText('Grátis enquanto você tiver 3 indicados ativos.')).toBeInTheDocument();
     expect(cortesia().getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
+    expect(cortesia().queryByText(/2027/)).toBeNull();
   });
 
-  it('já renovada', () => {
-    abrir({ progresso: { ...progresso, pagantes: 3, renovadaAte: '2027-06-16T15:00:00.000Z' } });
-    expect(cortesia().getByText('Renovada até 16/06/2027')).toBeInTheDocument();
-    expect(cortesia().queryByText(/meta batida|para poder renovar/i)).toBeNull();
+  it('faltando: data limite para repor', () => {
+    abrir({ gratuidade: { situacao: 'repor', fim: '2027-08-10T02:59:59.999Z' } });
+    expect(cortesia().getByText('Reponha até 09/08/2027 para continuar grátis.')).toBeInTheDocument();
   });
 
-  it('período encerrado mostra o resultado, sem dizer quanto falta', () => {
-    abrir({ progresso: { ...progresso, encerrado: true } });
-    expect(cortesia().getByText('Período encerrado em 16/03/2027')).toBeInTheDocument();
-    expect(cortesia().getByText('1 de 3 pagantes')).toBeInTheDocument();
-    expect(cortesia().queryByText(/para poder renovar/)).toBeNull();
+  it.each([
+    ['terminou', 'Sua gratuidade terminou. Com 3 indicados ativos, ela volta.'],
+    ['encerrada', 'Sua cortesia foi encerrada. Fale com o suporte.'],
+    ['pausada', 'Cortesia até 16/03/2027. Com a participação pausada, ela não se renova.'],
+  ] as const)('%s', (situacao, texto) => {
+    abrir({ gratuidade: { situacao, fim: FIM } });
+    expect(cortesia().getByText(texto)).toBeInTheDocument();
   });
 
   it('sem prazo não tem meta', () => {
-    abrir({ progresso: { ...progresso, fim: null, meta: null } });
-    expect(cortesia().getByText('Cortesia sem prazo')).toBeInTheDocument();
+    abrir({ gratuidade: { situacao: 'sem_prazo', fim: null } });
+    expect(cortesia().getByText('Cortesia sem prazo.')).toBeInTheDocument();
     expect(cortesia().queryByRole('progressbar')).toBeNull();
   });
 
   it('ainda sem cortesia', () => {
-    abrir({ progresso: null });
+    abrir({ gratuidade: null });
     expect(cortesia().getByText('Sua cortesia ainda não foi ativada. Fale com o suporte.')).toBeInTheDocument();
   });
 });
@@ -122,6 +113,8 @@ describe('resultados e regras', () => {
   it('as regras usam o desconto que veio da API', () => {
     abrir();
     expect(within(screen.getByRole('region', { name: 'Como conta' })).getByText(/25% de desconto/)).toBeInTheDocument();
+    expect(screen.getByText(/Com 3 ativos, você não paga/)).toBeInTheDocument();
+    expect(screen.getByText(/30 dias para repor/)).toBeInTheDocument();
   });
 });
 

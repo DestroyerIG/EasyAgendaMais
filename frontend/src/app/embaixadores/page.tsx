@@ -14,19 +14,20 @@ export const metadata: Metadata = {
 };
 
 // Espelham backend/src/modules/embaixadores/embaixadores.constantes.ts.
-const PAGANTES = 3;
+const ATIVOS = 3;
+const DIAS_PARA_REPOR = 30;
 const DESCONTO = 30;
 
 const beneficios = [
   {
     icone: 'workspace_premium',
     titulo: 'Plano de cortesia',
-    texto: 'Use o EasyAgenda+ sem pagar a mensalidade enquanto for embaixador ativo.',
+    texto: 'Aprovado, você usa o EasyAgenda+ sem pagar por um período inicial, no plano definido na aprovação.',
   },
   {
     icone: 'autorenew',
-    titulo: 'Renovação por resultado',
-    texto: `A cortesia é renovada a cada período em que você trouxer ${PAGANTES} pagantes para o EasyAgenda+.`,
+    titulo: 'Grátis com 3 indicados ativos',
+    texto: `Com ${ATIVOS} indicados ativos, você não paga a mensalidade do seu plano de cortesia, sem prazo para acabar.`,
   },
   {
     icone: 'percent',
@@ -44,7 +45,7 @@ const passos = [
   { titulo: 'Candidatura', texto: 'Preencha o formulário abaixo contando como pretende divulgar.' },
   { titulo: 'Análise', texto: 'Nossa equipe avalia cada candidatura e responde por e-mail.' },
   { titulo: 'Divulgação', texto: 'Aprovado, você recebe o seu link e o seu código por e-mail. Resultados e material ficam no menu "Embaixador" do seu painel.' },
-  { titulo: 'Renovação', texto: `Trouxe ${PAGANTES} pagantes no período? Sua cortesia é renovada.` },
+  { titulo: 'Gratuidade', texto: `Chegou a ${ATIVOS} indicados ativos? Você continua sem pagar enquanto eles estiverem com a assinatura em dia.` },
 ];
 
 const publico = [
@@ -55,10 +56,11 @@ const publico = [
 ];
 
 const regras = [
-  `A cortesia vale por um período definido na aprovação e só é renovada se você trouxer ${PAGANTES} novos negócios pagantes nesse período.`,
+  `A cortesia começa com um período definido na aprovação. Com ${ATIVOS} indicados ativos, ela continua enquanto eles estiverem ativos.`,
+  `Se ficar com menos de ${ATIVOS}, você tem ${DIAS_PARA_REPOR} dias para repor. Depois disso, a cobrança volta. Quando tiver ${ATIVOS} ativos de novo, a gratuidade volta.`,
   'Quem se cadastra em até 60 dias depois de abrir o seu link, ou digita o seu código no cadastro, conta como indicação sua. Vale o primeiro link aberto.',
   `O desconto de ${DESCONTO}% vale uma vez por negócio, nos planos Solo e Equipe, e não soma com cupom: fica o maior desconto.`,
-  'Conta para a renovação o negócio que assina e paga a primeira mensalidade. Cadastros sem pagamento não contam.',
+  'Indicado ativo é o negócio que já pagou uma mensalidade e está com a assinatura em dia. Teste grátis, cortesia, atraso e reembolso não contam. Quem cancela conta até o fim do mês pago.',
   'Indicar o próprio negócio, ou contas da mesma pessoa, não conta como indicação nem dá desconto.',
   'A divulgação precisa ser honesta: nada de spam, promessas que o sistema não cumpre ou uso da marca como se fosse a empresa.',
   'O EasyAgenda+ pode pausar ou encerrar a participação de quem descumprir estas regras.',
@@ -110,7 +112,7 @@ export default function EmbaixadoresPage() {
             <SectionHeading
               eyebrow="Como funciona"
               title="Como funciona"
-              subtitle="Do formulário à renovação da cortesia, em quatro passos."
+              subtitle="Do formulário à gratuidade, em quatro passos."
             />
             <ol className="mt-10 grid gap-5 md:grid-cols-4">
               {passos.map((p, i) => (

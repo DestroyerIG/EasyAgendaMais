@@ -31,7 +31,10 @@ const item = (extra: Partial<EmbaixadorAdmin> = {}): EmbaixadorAdmin => ({
   link: 'https://site.test/?ref=ana-nails',
   cadastros: 0,
   pagantes: 0,
-  progresso: null,
+  ativos: 0,
+  meta: 3,
+  gratuidade: null,
+  precisaConceder: false,
   ...extra,
 });
 
@@ -105,30 +108,30 @@ describe('/admin/embaixadores', () => {
     expect(screen.queryByRole('button', { name: 'Reativar' })).toBeNull();
   });
 
-  const progresso = {
-    inicio: '2026-12-14T12:00:00.000Z', fim: '2027-06-14T12:00:00.000Z', pagantes: 2, meta: 3, encerrado: false, renovadaAte: null,
-  };
   const aprovado = (extra: Partial<EmbaixadorAdmin> = {}) =>
-    item({ status: 'aprovado', negocioId: 'n1', cadastros: 5, pagantes: 2, progresso, ...extra });
+    item({ status: 'aprovado', negocioId: 'n1', cadastros: 5, pagantes: 2, ativos: 2, gratuidade: { situacao: 'inicial', fim: '2027-06-14T12:00:00.000Z' }, ...extra });
 
-  it('aprovado mostra o link, os cadastros e o progresso do período', async () => {
+  it('aprovado mostra o link, os cadastros e os ativos', async () => {
     adminApi.listarEmbaixadores.mockResolvedValue([aprovado()]);
     render(<EmbaixadoresPage />);
     expect(await screen.findByText('https://site.test/?ref=ana-nails')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copiar link' })).toBeInTheDocument();
     expect(screen.getByText('5 cadastros · 2 pagantes')).toBeInTheDocument();
-    expect(screen.getByText('2 de 3 pagantes até 14/06/2027')).toBeInTheDocument();
-    expect(screen.queryByText(/Pode renovar/)).toBeNull();
+    expect(screen.getByText('2 de 3 ativos · Cortesia até 14/06/2027')).toBeInTheDocument();
+    expect(screen.queryByText(/Pode renovar|conceder cortesia/)).toBeNull();
   });
 
-  it('com 3 pagantes, pode renovar; já renovada, mostra até quando', async () => {
+  it('mostra cada situação da gratuidade e chama o admin só quando depende dele', async () => {
     adminApi.listarEmbaixadores.mockResolvedValue([
-      aprovado({ progresso: { ...progresso, pagantes: 3 } }),
-      aprovado({ id: 'e2', progresso: { ...progresso, pagantes: 4, renovadaAte: '2027-12-14T12:00:00.000Z' } }),
+      aprovado({ ativos: 4, gratuidade: { situacao: 'automatica', fim: null } }),
+      aprovado({ id: 'e2', gratuidade: { situacao: 'repor', fim: '2027-08-10T02:59:59.999Z' } }),
+      aprovado({ id: 'e3', ativos: 3, gratuidade: null, precisaConceder: true }),
     ]);
     render(<EmbaixadoresPage />);
-    expect(await screen.findByRole('link', { name: 'Pode renovar' })).toHaveAttribute('href', '/admin/negocios/n1');
-    expect(screen.getByText('Renovada até 14/12/2027')).toBeInTheDocument();
+    expect(await screen.findByText('4 ativos · Grátis automático')).toBeInTheDocument();
+    expect(screen.getByText('2 de 3 ativos · Repor até 09/08/2027')).toBeInTheDocument();
+    expect(screen.getByText('3 de 3 ativos')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '3 ativos: conceder cortesia' })).toHaveAttribute('href', '/admin/negocios/n1');
   });
 
   it('pendente não mostra link nem números', async () => {
@@ -140,16 +143,18 @@ describe('/admin/embaixadores', () => {
 
   it('"Ver indicados" lista quem veio, com a situação', async () => {
     adminApi.listarEmbaixadores.mockResolvedValue([aprovado()]);
-    const base = { criadoEm: '2026-12-16T12:00:00.000Z', origem: 'link', situacao: 'valida', motivo: null, primeiroPagamentoEm: null };
+    const base = { criadoEm: '2026-12-16T12:00:00.000Z', origem: 'link', situacao: 'valida', motivo: null, primeiroPagamentoEm: null, ativo: false };
     adminApi.indicadosDoEmbaixador.mockResolvedValue([
-      { ...base, negocioId: 'b1', negocio: 'Barbearia Zé', primeiroPagamentoEm: '2026-12-20' },
+      { ...base, negocioId: 'b1', negocio: 'Barbearia Zé', primeiroPagamentoEm: '2026-12-20', ativo: true },
+      { ...base, negocioId: 'b4', negocio: 'Esmalteria Sol', primeiroPagamentoEm: '2026-12-21' },
       { ...base, negocioId: 'b2', negocio: 'Studio Lu', origem: 'codigo' },
       { ...base, negocioId: 'b3', negocio: 'Ana 2', situacao: 'autoindicacao', motivo: 'whatsapp' },
     ]);
     render(<EmbaixadoresPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Ver indicados' }));
     expect(await screen.findByRole('link', { name: 'Barbearia Zé' })).toHaveAttribute('href', '/admin/negocios/b1');
-    expect(screen.getByText(/Pagou em 20\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Ativo · Pagou em 20\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Inativo · Pagou em 21\/12\/2026/)).toBeInTheDocument();
     expect(screen.getByText(/Ainda não pagou/)).toBeInTheDocument();
     expect(screen.getByText(/Não conta: mesmo WhatsApp do embaixador/)).toBeInTheDocument();
   });

@@ -136,9 +136,11 @@ describe('GET /billing/status em cortesia', () => {
   it('traz o plano e o fim da cortesia', async () => {
     const fim = new Date(Date.now() + 864e5 * 30);
     repo.getSubscriptionStatus.mockResolvedValue(status(fim));
-    expect((await billingService.getStatus(ID)).cortesia).toEqual({ plano: 'profissional', fim: fim.toISOString() });
+    expect((await billingService.getStatus(ID)).cortesia).toEqual({ plano: 'profissional', fim: fim.toISOString(), gratuidade: null });
+    repo.getSubscriptionStatus.mockResolvedValue({ ...status(fim), cortesia_gratuidade: 'automatica' });
+    expect((await billingService.getStatus(ID)).cortesia).toEqual({ plano: 'profissional', fim: null, gratuidade: 'automatica' });
     repo.getSubscriptionStatus.mockResolvedValue(status(null));
-    expect((await billingService.getStatus(ID)).cortesia).toEqual({ plano: 'profissional', fim: null });
+    expect((await billingService.getStatus(ID)).cortesia).toEqual({ plano: 'profissional', fim: null, gratuidade: null });
   });
 
   it('já terminou (antes da rotina das 3h10) ou sem cortesia: null', async () => {

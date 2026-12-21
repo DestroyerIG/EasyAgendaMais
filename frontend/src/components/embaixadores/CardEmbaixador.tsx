@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { Button, Icon, IconButton, Modal, buttonVariants } from '@/components/ui';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
+import { formatDataNegocio } from '@/lib/formatters';
 import { embaixadoresApi } from '@/lib/embaixadores';
 import { EMBAIXADOR_ITEM } from '@/lib/navigation';
 import type { MinhaCandidatura, PainelEmbaixador, SituacaoAviso, StatusEmbaixador } from '@/types/embaixadores';
@@ -32,10 +33,12 @@ const SITUACAO: Partial<Record<StatusEmbaixador, { titulo: string; texto: string
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-function resumo({ progresso, cadastros, pagantes }: PainelEmbaixador): string {
-  if (progresso?.meta && !progresso.encerrado) {
-    return `${progresso.pagantes} de ${progresso.meta} pagantes no período da sua cortesia.`;
+function resumo({ gratuidade, ativos, meta, cadastros, pagantes }: PainelEmbaixador): string {
+  if (gratuidade?.situacao === 'automatica') return `Grátis: você tem ${plural(ativos, 'indicado ativo', 'indicados ativos')}.`;
+  if (gratuidade?.situacao === 'repor' && gratuidade.fim) {
+    return `${ativos} de ${meta} indicados ativos. Reponha até ${formatDataNegocio(gratuidade.fim)}.`;
   }
+  if (gratuidade?.situacao === 'inicial') return `${ativos} de ${meta} indicados ativos.`;
   return `${plural(cadastros, 'cadastro', 'cadastros')} e ${plural(pagantes, 'pagante', 'pagantes')} até agora.`;
 }
 
@@ -162,7 +165,7 @@ export function CardEmbaixador({ nome, email, dispensavel = false }: CardEmbaixa
         onClose={() => setAberto(false)}
         title="Seja embaixador"
         icon="campaign"
-        description="A cortesia é renovada a cada período em que você trouxer 3 pagantes."
+        description="Com 3 indicados ativos, você não paga a mensalidade."
         size="lg"
       >
         <FormularioEmbaixador

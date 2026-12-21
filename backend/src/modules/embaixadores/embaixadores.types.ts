@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Progresso } from '../indicacoes/indicacoes.rules.js';
+import type { Gratuidade } from '../cortesias/gratuidade.rules.js';
 
 export const STATUS = ['pendente', 'aprovado', 'recusado', 'pausado', 'encerrado'] as const;
 export type StatusEmbaixador = (typeof STATUS)[number];
@@ -79,8 +79,12 @@ export interface EmbaixadorAdmin {
   link: string;
   cadastros: number;
   pagantes: number;
-  /** Pagantes do período de cortesia de hoje. Null sem cortesia. */
-  progresso: Progresso | null;
+  ativos: number;
+  /** Indicados ativos que deixam o plano grátis. */
+  meta: number;
+  gratuidade: Gratuidade | null;
+  /** Tem os indicados ativos, mas a cortesia não volta sozinha: a equipe decide. */
+  precisaConceder: boolean;
 }
 
 export interface MinhaCandidatura {
@@ -95,7 +99,9 @@ export interface PainelEmbaixador {
   link: string | null;
   cadastros: number;
   pagantes: number;
-  progresso: Progresso | null;
+  ativos: number;
+  meta: number;
+  gratuidade: Gratuidade | null;
   descontoPercentual: number;
-  pagantesParaRenovar: number;
+  diasTolerancia: number;
 }

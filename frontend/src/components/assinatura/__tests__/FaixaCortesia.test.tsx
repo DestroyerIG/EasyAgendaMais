@@ -26,4 +26,11 @@ describe('FaixaCortesia', () => {
     rerender(<FaixaCortesia diasRestantes={7} />);
     expect(container).not.toBeEmptyDOMElement();
   });
+
+  it('faltando indicados, aparece o tempo todo com a data limite', () => {
+    render(<FaixaCortesia diasRestantes={25} reporAte="2027-08-10T02:59:59.999Z" />);
+    expect(screen.getByText(/Faltam indicados ativos/)).toBeInTheDocument();
+    expect(screen.getByText(/até 09\/08\/2027/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver indicações' })).toHaveAttribute('href', '/embaixador');
+  });
 });

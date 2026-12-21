@@ -13,6 +13,7 @@ const cortesia = (extra: Partial<CortesiaDetalhe> = {}): CortesiaDetalhe => ({
   concedidaEm: '2026-12-14T12:00:00.000Z',
   concedidaPor: 'adm1',
   embaixador: { id: 'e1', nome: 'Ana Souza', apelido: 'ana-nails' },
+  gratuidade: null,
   cobrancaAdiada: true,
   assinaturaCancelada: false,
   ...extra,
@@ -26,6 +27,15 @@ describe('CortesiaNegocio', () => {
     expect(screen.getByText('Embaixadora aprovada')).toBeInTheDocument();
     expect(screen.getByText(/Ana Souza/)).toBeInTheDocument();
     expect(screen.getByText(/cobrança adiada/i)).toBeInTheDocument();
+  });
+
+  it('gratuidade automática e no prazo para repor', () => {
+    const c = cortesia({ gratuidade: 'automatica' });
+    const { rerender } = render(<CortesiaNegocio cortesia={{ atual: c, historico: [c] }} />);
+    expect(screen.getByText('Equipe · grátis com indicados ativos')).toBeInTheDocument();
+    const r = cortesia({ gratuidade: 'repor' });
+    rerender(<CortesiaNegocio cortesia={{ atual: r, historico: [r] }} />);
+    expect(screen.getByText('Equipe · repor indicados até 10/04/2027')).toBeInTheDocument();
   });
 
   it('sem prazo', () => {

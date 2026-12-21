@@ -27,7 +27,7 @@ describe('estado da conta em cortesia', () => {
     } as unknown as BusinessBillingContext;
     expect(estadoDoContexto(ctx, agora)).toEqual({
       tipo: 'ativa',
-      cortesia: { fim: new Date(agora.getTime() + 5 * DIA), diasRestantes: 5, cobrancaVolta: false },
+      cortesia: { fim: new Date(agora.getTime() + 5 * DIA), diasRestantes: 5, cobrancaVolta: false, gratuidade: null },
     });
   });
 
@@ -35,10 +35,18 @@ describe('estado da conta em cortesia', () => {
     const ctx = {
       subscription_status: 'incomplete', ja_pagou: false, cortesia_situacao: 'ativa', cortesia_fim: null,
     } as unknown as BusinessBillingContext;
-    expect(estadoDoContexto(ctx, agora)).toEqual({ tipo: 'ativa', cortesia: { fim: null, diasRestantes: null, cobrancaVolta: false } });
+    expect(estadoDoContexto(ctx, agora)).toEqual({ tipo: 'ativa', cortesia: { fim: null, diasRestantes: null, cobrancaVolta: false, gratuidade: null } });
     const comCartao = { ...ctx, payment_method: 'card', provider_subscription_id: 'sub_1' };
     expect(estadoDoContexto(comCartao as never, agora)).toMatchObject({ cortesia: { cobrancaVolta: true } });
     expect(estadoDoContexto({ ...comCartao, subscription_cancel_at_period_end: true } as never, agora)).toMatchObject({ cortesia: { cobrancaVolta: false } });
+  });
+
+  it('gratuidade automática não mostra a data interna; na tolerância, mostra', () => {
+    const ctx = { subscription_status: 'active', cortesia_situacao: 'ativa', cortesia_fim: new Date(agora.getTime() + 40 * DIA) };
+    expect(estadoDoContexto({ ...ctx, cortesia_gratuidade: 'automatica' } as never, agora))
+      .toMatchObject({ cortesia: { fim: null, diasRestantes: null, gratuidade: 'automatica' } });
+    expect(estadoDoContexto({ ...ctx, cortesia_gratuidade: 'repor' } as never, agora))
+      .toMatchObject({ cortesia: { diasRestantes: 40, gratuidade: 'repor' } });
   });
 
   it('cortesia com fim passado não libera', () => {

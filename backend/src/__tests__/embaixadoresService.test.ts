@@ -5,6 +5,8 @@ const auditMock = vi.hoisted(() => ({ logAdminAction: vi.fn() }));
 vi.mock('../config/prisma.js', () => ({ prisma: prismaMock }));
 const emailMock = vi.hoisted(() => ({ sendAprovacaoEmbaixador: vi.fn(), sendRecusaEmbaixador: vi.fn(), getFrontendBaseUrl: () => 'https://site.test' }));
 const relatorioMock = vi.hoisted(() => ({ relatorio: vi.fn() }));
+const gratuidadeMock = vi.hoisted(() => ({ dependemDoAdmin: vi.fn() }));
+vi.mock('../modules/cortesias/gratuidade.service.js', () => ({ gratuidadeService: gratuidadeMock }));
 vi.mock('../services/emailService.js', () => ({ emailService: emailMock }));
 vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: relatorioMock }));
 vi.mock('../services/auditLogService.js', () => ({ auditLogService: auditMock }));
@@ -38,6 +40,7 @@ beforeEach(() => {
   emailMock.sendAprovacaoEmbaixador.mockResolvedValue({ delivered: true, mode: 'smtp' });
   emailMock.sendRecusaEmbaixador.mockResolvedValue({ delivered: true, mode: 'smtp' });
   relatorioMock.relatorio.mockResolvedValue(new Map());
+  gratuidadeMock.dependemDoAdmin.mockResolvedValue(new Set());
   prismaMock.$queryRaw.mockImplementation(async (s: TemplateStringsArray) => {
     const texto = sql(s);
     for (const [chave, linhas] of respostas) if (texto.includes(chave)) return linhas;
@@ -130,28 +133,30 @@ describe('minha', () => {
 });
 
 describe('painel', () => {
-  const progresso = { inicio: '2026-12-16T15:00:00.000Z', fim: '2027-03-16T15:00:00.000Z', pagantes: 2, meta: 3, encerrado: false, renovadaAte: null };
+  const gratuidade = { situacao: 'inicial', fim: '2027-03-16T15:00:00.000Z' };
   const candidatura = (status: string) => respostas.push(['lower(email)', [{ id: ID, status, apelido: 'bia' }]]);
 
-  it('aprovado vê link, totais e progresso, e nada sobre os indicados', async () => {
+  it('aprovado vê link, totais e gratuidade, e nada sobre os indicados', async () => {
     candidatura('aprovado');
-    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, progresso }]]));
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, ativos: 2, gratuidade }]]));
     expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toEqual({
       status: 'aprovado',
       apelido: 'bia',
       link: 'https://site.test/cadastro?ref=bia',
       cadastros: 7,
       pagantes: 4,
-      progresso,
+      ativos: 2,
+      meta: 3,
+      gratuidade,
       descontoPercentual: 30,
-      pagantesParaRenovar: 3,
+      diasTolerancia: 30,
     });
     expect(relatorioMock.relatorio).toHaveBeenCalledWith([ID]);
   });
 
   it('pausado vê os números, sem link nem código', async () => {
     candidatura('pausado');
-    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, progresso: null }]]));
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 7, pagantes: 4, ativos: 0, gratuidade: null }]]));
     expect(await embaixadoresService.painel('biz-1', 'bia@ex.com')).toMatchObject({ status: 'pausado', apelido: null, link: null, cadastros: 7 });
   });
 
@@ -267,10 +272,11 @@ describe('listar', () => {
       { ...linha, status: 'aprovado' },
       { ...linha, id: 'x', status: 'pausado' },
     ]]);
-    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 4, pagantes: 2, progresso: null }]]));
+    relatorioMock.relatorio.mockResolvedValue(new Map([[ID, { cadastros: 4, pagantes: 2, ativos: 3, gratuidade: null }]]));
+    gratuidadeMock.dependemDoAdmin.mockResolvedValue(new Set([ID]));
     const itens = await embaixadoresService.listar('aprovados');
-    expect(itens[0]).toMatchObject({ link: 'https://site.test/cadastro?ref=ana', cadastros: 4, pagantes: 2, progresso: null });
-    expect(itens[1]).toMatchObject({ cadastros: 0, pagantes: 0, progresso: null });
+    expect(itens[0]).toMatchObject({ link: 'https://site.test/cadastro?ref=ana', cadastros: 4, pagantes: 2, ativos: 3, meta: 3, precisaConceder: true });
+    expect(itens[1]).toMatchObject({ cadastros: 0, pagantes: 0, ativos: 0, gratuidade: null, precisaConceder: false });
     expect(itens[0]?.avisoWhatsapp).toMatch(/^https:\/\/wa\.me\/5511988887777\?text=/);
     expect(itens[1]?.avisoWhatsapp).toBeNull();
     expect(itens[0]?.criadoEm).toBe('2026-12-14T10:00:00.000Z');

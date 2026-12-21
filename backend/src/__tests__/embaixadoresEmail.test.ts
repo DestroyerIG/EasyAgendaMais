@@ -32,5 +32,27 @@ it('e-mail de aprovação diz onde ver os resultados e como criar a conta', asyn
   for (const parte of [corpo.html, corpo.text]) {
     expect(parte).toMatch(/Embaixador/);
     expect(parte).toContain('mesmo e-mail da candidatura');
+    expect(parte).toContain('Com 3 indicados ativos');
+    expect(parte).not.toContain('a cada período');
   }
+});
+
+it('avisos da gratuidade: ativa, faltam indicados e fim', async () => {
+  vi.stubEnv('RESEND_API_KEY', 'teste');
+  vi.stubEnv('RESEND_FROM', 'EasyAgenda+ <nao-responda@site.test>');
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: '1' }), text: async () => '' });
+  vi.stubGlobal('fetch', fetchMock);
+  const para = { to: 'ana@ex.com', nome: 'Ana Souza' };
+  await emailService.sendGratuidadeAtiva(para);
+  await emailService.sendGratuidadeRepor({ ...para, ativos: 2, ate: new Date('2027-08-10T02:59:59.999Z') });
+  await emailService.sendGratuidadeTerminou({ ...para, cobrancaVolta: true, podeVoltar: true });
+  await emailService.sendGratuidadeTerminou({ ...para, cobrancaVolta: false, podeVoltar: false });
+  const textos = fetchMock.mock.calls.map((c) => (JSON.parse(c[1].body as string) as { text: string }).text);
+  expect(textos[0]).toContain('Você tem 3 indicados ativos');
+  expect(textos[1]).toContain('2 de 3 indicados ativos');
+  expect(textos[1]).toContain('grátis até 09/08/2027');
+  expect(textos[2]).toContain('A cobrança no cartão cadastrado volta');
+  expect(textos[2]).toContain('a gratuidade volta');
+  expect(textos[3]).not.toContain('cartão');
+  expect(textos[3]).not.toContain('a gratuidade volta');
 });

@@ -8,7 +8,7 @@ import { subscriptionRepository } from '../repositories/subscriptionRepository.j
 import { sendWhatsAppMessage } from './whatsapp/index.js';
 import { inboxCron } from '../modules/whatsappInbox/inbox.cron.js';
 import { planChangeService } from '../modules/billing/planChange.service.js';
-import { cortesiasService } from '../modules/cortesias/cortesias.service.js';
+import { gratuidadeService } from '../modules/cortesias/gratuidade.service.js';
 import { filaEnvios } from '../modules/whatsappFila/fila.service.js';
 import { notificationsService } from '../modules/notifications/notifications.service.js';
 import { inboxRecorder } from '../modules/whatsappInbox/inbox.recorder.js';
@@ -352,15 +352,18 @@ export const startReminderCron = (): void => {
     }
   });
 
-  // Cortesias com prazo que terminaram voltam ao fluxo normal (plano anterior e cobrança).
+  // Embaixadores com indicados ativos seguem grátis; as demais cortesias com prazo que terminaram voltam ao
+  // fluxo normal (plano anterior e cobrança).
   cron.schedule('10 3 * * *', async () => {
     try {
-      const vencidas = await cortesiasService.vencerExpiradas();
-      if (vencidas > 0) logger.info({ vencidas }, 'Cortesias vencidas');
+      const { falharam, ...r } = await gratuidadeService.rotinaDiaria();
+      if (r.mantidas + r.toleradas + r.reativadas + r.vencidas + falharam.size > 0) {
+        logger.info({ ...r, falhas: falharam.size }, 'Rotina das cortesias executada');
+      }
     } catch (error) {
-      logger.error({ err: error }, 'Erro ao vencer cortesias');
+      logger.error({ err: error }, 'Erro na rotina das cortesias');
     }
-  });
+  }, { noOverlap: true });
 
   cron.schedule('*/5 * * * *', async () => {
     try {

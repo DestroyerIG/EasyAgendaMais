@@ -47,14 +47,11 @@ export interface MinhaCandidatura {
 /** Situação mostrada no aviso da tela Hoje: 'convite' é quem ainda não se candidatou. */
 export type SituacaoAviso = 'convite' | StatusEmbaixador;
 
-/** Período de cortesia de hoje. `meta` nula = cortesia sem prazo. */
-export interface ProgressoCortesia {
-  inicio: string;
+/** Espelha Gratuidade de backend/src/modules/cortesias/gratuidade.rules.ts. */
+export interface Gratuidade {
+  situacao: 'inicial' | 'automatica' | 'repor' | 'sem_prazo' | 'pausada' | 'terminou' | 'encerrada';
+  /** Null em `automatica` e `sem_prazo`. */
   fim: string | null;
-  pagantes: number;
-  meta: number | null;
-  encerrado: boolean;
-  renovadaAte: string | null;
 }
 
 export interface PainelEmbaixador {
@@ -64,7 +61,11 @@ export interface PainelEmbaixador {
   link: string | null;
   cadastros: number;
   pagantes: number;
-  progresso: ProgressoCortesia | null;
+  /** Indicados com a assinatura em dia. */
+  ativos: number;
+  /** Indicados ativos que deixam o plano grátis. */
+  meta: number;
+  gratuidade: Gratuidade | null;
   descontoPercentual: number;
-  pagantesParaRenovar: number;
+  diasTolerancia: number;
 }

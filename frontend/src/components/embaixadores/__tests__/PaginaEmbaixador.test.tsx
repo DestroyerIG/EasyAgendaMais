@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 30000 });
 
 const painel = {
   status: 'aprovado', apelido: 'bia', link: 'https://site.test/?ref=bia', cadastros: 0, pagantes: 0,
-  progresso: null, descontoPercentual: 30, pagantesParaRenovar: 3,
+  ativos: 0, meta: 3, gratuidade: null, descontoPercentual: 30, diasTolerancia: 30,
 };
 
 beforeEach(() => {

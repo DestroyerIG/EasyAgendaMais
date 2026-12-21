@@ -19,6 +19,7 @@ const serializar = (e: EstadoConta) => {
         fim: e.cortesia.fim ? e.cortesia.fim.toISOString() : null,
         diasRestantes: e.cortesia.diasRestantes,
         cobrancaVolta: e.cortesia.cobrancaVolta,
+        gratuidade: e.cortesia.gratuidade ?? null,
       },
     };
   }

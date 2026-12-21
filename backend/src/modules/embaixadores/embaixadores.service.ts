@@ -2,11 +2,12 @@ import { AppError, ValidationError } from '../../utils/errors.js';
 import logger from '../../utils/logger.js';
 import { auditLogService } from '../../services/auditLogService.js';
 import { emailService } from '../../services/emailService.js';
+import { gratuidadeService } from '../cortesias/gratuidade.service.js';
 import { indicacoesService } from '../indicacoes/indicacoes.service.js';
 import type { ResumoIndicacoes } from '../indicacoes/indicacoes.types.js';
 import { embaixadoresRepository as repo } from './embaixadores.repository.js';
 import type { AdminLinha } from './embaixadores.repository.js';
-import { DESCONTO_INDICACAO_PERCENTUAL, PAGANTES_PARA_RENOVAR } from './embaixadores.constantes.js';
+import { DESCONTO_INDICACAO_PERCENTUAL, DIAS_TOLERANCIA, INDICADOS_ATIVOS } from './embaixadores.constantes.js';
 import {
   apelidoValido,
   linkIndicacao,
@@ -71,9 +72,9 @@ async function avisarPorEmail(id: string, envio: () => Promise<{ delivered: bool
   }
 }
 
-const SEM_INDICACOES: ResumoIndicacoes = { cadastros: 0, pagantes: 0, progresso: null };
+const SEM_INDICACOES: ResumoIndicacoes = { cadastros: 0, pagantes: 0, ativos: 0, gratuidade: null };
 
-const paraAdmin = (l: AdminLinha, resumo: ResumoIndicacoes = SEM_INDICACOES): EmbaixadorAdmin => ({
+const paraAdmin = (l: AdminLinha, resumo: ResumoIndicacoes = SEM_INDICACOES, precisaConceder = false): EmbaixadorAdmin => ({
   id: l.id,
   negocio: l.negocio,
   negocioId: l.business_id,
@@ -96,6 +97,8 @@ const paraAdmin = (l: AdminLinha, resumo: ResumoIndicacoes = SEM_INDICACOES): Em
   avisoWhatsapp: aviso(l),
   link: linkDe(l.apelido),
   ...resumo,
+  meta: INDICADOS_ATIVOS,
+  precisaConceder,
 });
 
 export const embaixadoresService = {
@@ -176,7 +179,7 @@ export const embaixadoresService = {
   async painel(businessId: string, email: string): Promise<PainelEmbaixador | null> {
     const c = await repo.daEmpresa(businessId, email.trim().toLowerCase());
     if (c?.status !== 'aprovado' && c?.status !== 'pausado') return null;
-    const { cadastros, pagantes, progresso } = (await indicacoesService.relatorio([c.id])).get(c.id) ?? SEM_INDICACOES;
+    const { cadastros, pagantes, ativos, gratuidade } = (await indicacoesService.relatorio([c.id])).get(c.id) ?? SEM_INDICACOES;
     const ativo = c.status === 'aprovado';
     return {
       status: c.status,
@@ -184,16 +187,22 @@ export const embaixadoresService = {
       link: ativo ? linkDe(c.apelido) : null,
       cadastros,
       pagantes,
-      progresso,
+      ativos,
+      meta: INDICADOS_ATIVOS,
+      gratuidade,
       descontoPercentual: DESCONTO_INDICACAO_PERCENTUAL,
-      pagantesParaRenovar: PAGANTES_PARA_RENOVAR,
+      diasTolerancia: DIAS_TOLERANCIA,
     };
   },
 
   async listar(aba: Aba): Promise<EmbaixadorAdmin[]> {
     const linhas = await repo.listar(STATUS_DA_ABA[aba]);
-    const resumos = await indicacoesService.relatorio(aba === 'aprovados' ? linhas.map((l) => l.id) : []);
-    return linhas.map((l) => paraAdmin(l, resumos.get(l.id)));
+    if (aba !== 'aprovados') return linhas.map((l) => paraAdmin(l));
+    const [resumos, doAdmin] = await Promise.all([
+      indicacoesService.relatorio(linhas.map((l) => l.id)),
+      gratuidadeService.dependemDoAdmin(),
+    ]);
+    return linhas.map((l) => paraAdmin(l, resumos.get(l.id), doAdmin.has(l.id)));
   },
 
   async decidir(

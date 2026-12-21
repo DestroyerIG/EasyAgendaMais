@@ -34,6 +34,7 @@ export function paraDetalhe(c: LinhaCortesia): CortesiaDetalhe {
     embaixador: c.embaixador_id
       ? { id: c.embaixador_id, nome: c.embaixador_nome ?? '', apelido: c.embaixador_apelido ?? '' }
       : null,
+    gratuidade: c.situacao !== 'ativa' ? null : c.tolerancia_desde ? 'repor' : c.conquistada_em ? 'automatica' : null,
     cobrancaAdiada: c.cobranca_adiada,
     assinaturaCancelada: c.assinatura_cancelada,
   };
@@ -129,8 +130,10 @@ export const cortesiasService = {
     entrada: { plano: string; prazoMeses: PrazoCortesia; reason: string },
     admin: AuthUser | null,
     req: Request | null,
+    /** Embaixador que voltou a ter os indicados ativos: já nasce conquistada e sem prazo garantido. */
+    { automatica = false }: { automatica?: boolean } = {},
   ): Promise<CortesiaDetalhe> {
-    return comAuditoria('CORTESIA_CONCEDIDA', tenantId, admin, req, { plano: entrada.plano, prazoMeses: entrada.prazoMeses, reason: entrada.reason }, async () => {
+    return comAuditoria(automatica ? 'GRATUIDADE_REATIVADA' : 'CORTESIA_CONCEDIDA', tenantId, admin, req, { plano: entrada.plano, prazoMeses: entrada.prazoMeses, reason: entrada.reason }, async () => {
       const linha = await exigirDesbloqueado(tenantId, 'conceder');
       if (await cortesiasRepository.ativaDoNegocio(tenantId)) {
         throw new AppError('Este negócio já está em cortesia. Use Renovar ou Encerrar.', 409, 'CORTESIA_ATIVA');
@@ -152,6 +155,9 @@ export const cortesiasService = {
         statusAssinaturaAnterior: statusAnterior(status, flags.cobrancaAdiada),
         ...flags,
         concedidaPor: admin?.userId ?? null,
+        garantidaAte: automatica ? null : fim,
+        conquistadaEm: automatica ? new Date() : null,
+        conquistaAvisadaEm: null,
       };
       const c = await cortesiasRepository.conceder(nova);
       return { resultado: paraDetalhe(c), extra: { inicio: iso(inicio), fim: iso(fim), ...flags, cobrancasCanceladas } };
@@ -187,6 +193,9 @@ export const cortesiasService = {
         statusAssinaturaAnterior: statusAnterior(status, flags.cobrancaAdiada),
         ...flags,
         concedidaPor: admin?.userId ?? null,
+        garantidaAte: fim,
+        conquistadaEm: atual.conquistada_em,
+        conquistaAvisadaEm: atual.conquista_avisada_em,
       };
       const c = await cortesiasRepository.renovar(atual.id, nova);
       if (!c) throw semCortesia();
@@ -211,10 +220,14 @@ export const cortesiasService = {
     });
   },
 
-  /** Rotina diária: vence as cortesias com prazo que já terminaram. A cobrança adiada já cai no fim. */
-  async vencerExpiradas(agora = new Date()): Promise<number> {
+  /**
+   * Rotina diária: vence as cortesias com prazo que já terminaram. A cobrança adiada já cai no fim.
+   * `ignorar`: as que a gratuidade dos embaixadores não conseguiu conferir hoje.
+   */
+  async vencerExpiradas(agora = new Date(), ignorar: ReadonlySet<string> = new Set()): Promise<number> {
     let vencidas = 0;
     for (const c of await cortesiasRepository.expiradas(agora)) {
+      if (ignorar.has(c.id)) continue;
       try {
         const fechada = await cortesiasRepository.finalizar(c.id, 'vencida', null);
         if (!fechada) continue;

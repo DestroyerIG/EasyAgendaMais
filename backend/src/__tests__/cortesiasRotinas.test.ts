@@ -89,6 +89,11 @@ describe('semCortesia', () => {
     expect(erro).toMatchObject({ code: 'EM_CORTESIA', message: 'Você está em cortesia sem prazo.' });
   });
 
+  it('gratuidade automática explica a regra, sem data', async () => {
+    const erro = await chamar({ tipo: 'ativa', cortesia: { fim: null, diasRestantes: null, gratuidade: 'automatica' } });
+    expect(erro).toMatchObject({ message: 'Seu plano está grátis enquanto você tiver 3 indicados ativos.' });
+  });
+
   it('fora da cortesia segue', async () => {
     expect(await chamar({ tipo: 'ativa' })).toBeUndefined();
     expect(await chamar({ tipo: 'bloqueada', motivo: 'cobranca' })).toBeUndefined();
