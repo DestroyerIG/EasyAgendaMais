@@ -75,7 +75,8 @@ jobs:
           docker compose exec -T backend npx prisma migrate status
           docker compose exec -T backend pg_dump --version
       # A cópia do backup diário, feita pela imagem do backend, tem de voltar inteira num Postgres
-      # novo da versão de produção, com o preparo que o DEPLOY.md manda fazer.
+      # novo da versão de produção, com o preparo que o DEPLOY.md manda fazer e o mesmo comando
+      # do "Restaurar" do EasyPanel.
       - name: Backup do banco restaura num Postgres vazio
         run: |
           docker compose exec -T backend node --input-type=module -e '
@@ -87,7 +88,7 @@ jobs:
           timeout 60 sh -c 'until docker exec restauracao pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
           novo() { docker exec -i restauracao psql -v ON_ERROR_STOP=1 -qAt -U postgres -d easyagenda "$@"; }
           novo -c 'CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;'
-          gunzip -c /tmp/copia.sql.gz | novo > /dev/null
+          gunzip -c /tmp/copia.sql.gz | docker exec -i restauracao pg_restore -h localhost -cO --if-exists -d easyagenda -U postgres --no-password
           contagem="SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'), (SELECT count(*) FROM _prisma_migrations)"
           original=$(docker compose exec -T db psql -qAt -U easyagenda -d easyagenda -c "$contagem")
           restaurado=$(novo -c "$contagem")
