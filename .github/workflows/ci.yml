@@ -56,7 +56,13 @@ jobs:
       - name: Migrações chegam ao schema.prisma
         run: |
           docker compose run --rm --no-deps -T migrate sh -c \
-            'npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script'
+            'npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script' > /tmp/diferenca.sql
+          grep -q 'DROP TABLE "pending_registrations"' /tmp/diferenca.sql # a comparação rodou mesmo
+          # Estas duas tabelas são usadas por SQL direto e ficam fora do schema.prisma.
+          if grep -E '^(CREATE|ALTER|DROP) ' /tmp/diferenca.sql | grep -vE '"(pending_registrations|whatsapp_menu_options)"'; then
+            echo '::error::As migrações não chegam ao schema.prisma. Falta uma migração para o que está acima.'
+            exit 1
+          fi
       - name: Backend com banco e site respondem
         run: |
           curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:5000/health | tee /tmp/health
