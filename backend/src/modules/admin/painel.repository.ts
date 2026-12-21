@@ -1,7 +1,8 @@
 import { valorCombinadoDe } from '../../config/valorPlano.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
-import { inicioDoMes, type LinhaNegocio } from './painel.rules.js';
+import { CARENCIA_DIAS } from '../../config/contingencia.js';
+import { inicioDoMes, receitaAnual, type LinhaNegocio, type PeriodoAnual } from './painel.rules.js';
 
 // Leitura do painel do SuperAdmin: uma linha por negócio (ativo ou não), com os agregados das três telas.
 // O status de cobrança NÃO é calculado aqui: vem de painel.rules.ts (calcularEstadoConta, H1).
@@ -10,6 +11,7 @@ import { inicioDoMes, type LinhaNegocio } from './painel.rules.js';
  * CTE `pagamentos(business_id, pago_em timestamptz, valor numeric, tipo text)`: todo pagamento
  * confirmado, lido só de billing_payments (cartão e Pix, ambos pelo Asaas). `tipo` é o da cobrança
  * (mensalidade, upgrade...).
+ * Estorno do anual (compra ou upgrade) fica de fora.
  * Usado como `WITH ${SQL_PAGAMENTOS_CONFIRMADOS}, ...`.
  */
 export const SQL_PAGAMENTOS_CONFIRMADOS = Prisma.sql`
@@ -20,6 +22,10 @@ export const SQL_PAGAMENTOS_CONFIRMADOS = Prisma.sql`
            bp.tipo AS tipo
     FROM billing_payments bp
     WHERE bp.paid_at IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM contratos_anuais ca
+        WHERE ca.provider_payment_id = bp.provider_payment_id AND ca.status = 'estornado'
+      )
   )
 `;
 
@@ -61,6 +67,16 @@ const bool = (v: unknown): boolean => v === true || v === 't' || v === 'true' ||
 const data = (v: unknown): Date | null => (v instanceof Date ? v : v ? new Date(String(v)) : null);
 const texto = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 
+function periodosAnuais(v: unknown): PeriodoAnual[] {
+  const lista = (typeof v === 'string' ? JSON.parse(v) : v) as LinhaCrua[] | null | undefined;
+  return (lista ?? []).map((c) => ({
+    finalidade: String(c.finalidade) as PeriodoAnual['finalidade'],
+    valorTotal: Number(c.valor_total),
+    inicio: data(c.inicio) as Date,
+    fim: data(c.fim) as Date,
+  }));
+}
+
 function paraLinha(r: LinhaCrua): LinhaNegocio {
   return {
     id: String(r.id),
@@ -88,8 +104,12 @@ function paraLinha(r: LinhaCrua): LinhaNegocio {
     agendamentos30d: Number(r.agendamentos_30d ?? 0),
     ultimoAgendamentoEm: data(r.ultimo_agendamento_em),
     primeiroPagamentoEm: data(r.primeiro_pagamento_em),
-    pagouMesAnterior: bool(r.pagou_mes_anterior),
+    pagouMesAnterior: bool(r.pagou_mes_anterior) || bool(r.anual_no_mes_anterior),
     emCortesia: bool(r.em_cortesia),
+    ciclo: r.ciclo === 'anual' ? 'anual' : 'mensal',
+    receitaAnualMes: receitaAnual(periodosAnuais(r.contratos_anuais), new Date()),
+    alertaAnual: texto(r.alerta_anual),
+    alertaAnualEm: data(r.alerta_anual_em),
     valorPago: r.ultimo_valor_pago === null || r.ultimo_valor_pago === undefined ? null : Number(r.ultimo_valor_pago),
   };
 }
@@ -100,11 +120,12 @@ async function consultar(id?: string): Promise<LinhaNegocio[]> {
   const filtro = id === undefined
     ? Prisma.sql`WHERE NOT EXISTS (SELECT 1 FROM users ua WHERE ua.business_id = b.id AND ua.role = 'platform_admin')`
     : Prisma.sql`WHERE b.id = ${id}::uuid`;
+  const mesAtual = Prisma.sql`${inicioDoMes(new Date()).toISOString()}::timestamptz`;
   const rows = await prisma.$queryRaw<LinhaCrua[]>(Prisma.sql`
     WITH ${SQL_PAGAMENTOS_CONFIRMADOS}
     SELECT b.id, b.name, b.owner_name, b.email, b.whatsapp, b.cpf_cnpj, b.address,
            s.segment,
-           b.plan, b.subscription_status, b.active,
+           b.plan, b.subscription_status, b.active, b.ciclo,
            b.inadimplente_desde,
            (b.last_payment_date IS NOT NULL
              OR EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.business_id = b.id AND bp.paid_at IS NOT NULL)) AS ja_pagou,
@@ -130,7 +151,8 @@ async function consultar(id?: string): Promise<LinhaNegocio[]> {
            b.whatsapp_connected_at,
            ap.agendamentos_30d, ap.ultimo_agendamento_em,
            wz.ultimo_envio_em,
-           pg.primeiro_pagamento_em, pg.pagou_mes_anterior, pg.ultimo_valor_pago
+           pg.primeiro_pagamento_em, pg.pagou_mes_anterior, pg.ultimo_valor_pago,
+           an.contratos_anuais, an.anual_no_mes_anterior, an.alerta_anual, an.alerta_anual_em
     FROM businesses b
     LEFT JOIN business_settings s ON s.business_id = b.id
     LEFT JOIN LATERAL (
@@ -151,11 +173,22 @@ async function consultar(id?: string): Promise<LinhaNegocio[]> {
                p.tipo IS DISTINCT FROM 'upgrade' AND p.pago_em >= (date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') - interval '1 month') AT TIME ZONE 'America/Sao_Paulo'
                AND p.pago_em < date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'
              ), false) AS pagou_mes_anterior,
-             -- Valor do último pagamento de mensalidade (com o desconto do cupom, se houve).
-             (array_agg(p.valor ORDER BY p.pago_em DESC) FILTER (WHERE p.tipo IS DISTINCT FROM 'upgrade'))[1] AS ultimo_valor_pago
+             -- Valor do último pagamento de mensalidade (com o desconto do cupom, se houve). O anual entra por receitaAnual.
+             (array_agg(p.valor ORDER BY p.pago_em DESC) FILTER (WHERE p.tipo IS DISTINCT FROM 'upgrade' AND p.tipo IS DISTINCT FROM 'anual'))[1] AS ultimo_valor_pago
       FROM pagamentos p
       WHERE p.business_id = b.id
     ) pg ON true
+    LEFT JOIN LATERAL (
+      SELECT json_agg(json_build_object('finalidade', c.finalidade, 'valor_total', c.valor_total, 'inicio', c.inicio, 'fim', c.fim))
+               FILTER (WHERE c.status IN ('pago', 'contestado') AND c.inicio IS NOT NULL AND c.fim IS NOT NULL) AS contratos_anuais,
+             -- Não renovado: sai da base no mês do bloqueio, que vem depois da carência.
+             bool_or(c.status IN ('pago', 'contestado') AND c.inicio < ${mesAtual}
+               AND c.fim + make_interval(days => ${CARENCIA_DIAS}::int) >= ${mesAtual}) AS anual_no_mes_anterior,
+             (array_agg(c.alerta ORDER BY c.alerta_em DESC) FILTER (WHERE c.alerta IS NOT NULL))[1] AS alerta_anual,
+             MAX(c.alerta_em) FILTER (WHERE c.alerta IS NOT NULL) AS alerta_anual_em
+      FROM contratos_anuais c
+      WHERE c.business_id = b.id
+    ) an ON true
     ${filtro}
     ORDER BY b.created_at DESC
   `);

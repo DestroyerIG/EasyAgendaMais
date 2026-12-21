@@ -19,7 +19,7 @@ Fontes de verdade:
 
 Os ids internos continuam `basico`, `profissional` e `premium` no banco e no Asaas. A cliente só vê Solo, Equipe e Salão, inclusive nas mensagens de erro e no SuperAdmin.
 
-Não há plano anual.
+O plano anual está descrito em "Plano anual", abaixo.
 
 ### Salão sob consulta
 
@@ -118,7 +118,9 @@ Tudo passa pelo **Asaas**. O Stripe foi removido do código e do banco (migraç�
 - Cada compra é uma linha de `contratos_anuais`. O pagamento libera os 12 meses uma vez só, qualquer que seja a ordem ou a repetição dos avisos do Asaas (`modules/anual/anual.webhook.ts`).
 - Depois do pagamento, a assinatura mensal do cartão é removida do Asaas e os Pix abertos são cancelados. Se o Asaas falhar, a rotina tenta de novo a cada 15 minutos.
 - Com o ano valendo, assinar, cancelar, reativar e trocar de plano no mensal respondem 409 `ANUAL_VIGENTE`. Uma mensalidade paga nesse período só é registrada e gera um alerta no contrato.
-- Estorno: no parcelado, o ano só é desfeito quando todas as parcelas foram devolvidas.
+- Aviso de renovação às 9h, 30 e 7 dias antes do fim, por e-mail e no sino, uma vez cada (`anualRotina.avisarRenovacoes`). Se o e-mail falhar, tenta no dia seguinte.
+- Estorno: o SuperAdmin pede em "Plano anual", no detalhe do negócio. O ano leva junto os upgrades pagos nele, e depois de 7 dias o pedido sai como fora do prazo. O pedido não muda a conta: quem desfaz o ano é o aviso do Asaas. No parcelado, isso só acontece quando todas as parcelas foram devolvidas.
+- Receita no SuperAdmin: cada contrato vale um doze avos por mês enquanto está valendo. Anual não renovado sai da base no mês do bloqueio.
 - Assinatura mensal do cartão que aparece com o ano já pago (checkout que ficou aberto) é removida no primeiro aviso, antes de cobrar.
 - A diferença de um upgrade vale só para o fim do ano para o qual foi calculada. Com um plano menor na fila, ela parte do plano da fila, que é o que o ano pagou.
 - `PLANO_ANUAL_ATIVO=true` libera a primeira compra. Desligada, quem já comprou continua podendo renovar.

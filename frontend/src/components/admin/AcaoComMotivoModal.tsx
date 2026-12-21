@@ -29,8 +29,8 @@ export interface AcaoComMotivoModalProps {
   segundaEscolha?: CampoEscolha;
   /** Mínimo de caracteres do motivo (o padrão é 3). */
   motivoMinimo?: number;
-  /** Mostra o campo de valor mensal em reais (valor combinado do Salão). */
-  campoValor?: boolean;
+  /** Mostra o campo de valor em reais (valor combinado do Salão). O texto troca o rótulo "Valor mensal (R$)". */
+  campoValor?: boolean | string;
   /** Ação sem volta: o operador digita este texto (ex.: o e-mail do negócio) para liberar o botão. */
   textoDeConfirmacao?: string;
   enviando?: boolean;
@@ -155,7 +155,7 @@ export function AcaoComMotivoModal({
         {campoValor ? (
           <Field
             id="acao-valor"
-            label="Valor mensal (R$)"
+            label={typeof campoValor === 'string' ? campoValor : 'Valor mensal (R$)'}
             hint="Valor combinado com o negócio. Ex.: 450,00."
             error={valor !== '' && !valorValido ? 'Use um valor de R$ 1,00 a R$ 99.999,00.' : undefined}
             required

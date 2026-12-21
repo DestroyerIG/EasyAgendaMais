@@ -413,8 +413,9 @@ export const anualRepository = {
     return new Map(linhas.map((l) => [l.providerPaymentId!, { inicio: l.inicio, fim: l.fim }]));
   },
 
-  async pagosDoNegocio(businessId: string): Promise<ContratoAnual[]> {
-    const linhas = await prisma.contratoAnual.findMany({ where: { businessId, status: 'pago' }, orderBy: { pagoEm: 'desc' } });
+  /** Contratos que chegaram a ser pagos, do mais novo para o mais antigo. */
+  async listarDoNegocio(businessId: string): Promise<ContratoAnual[]> {
+    const linhas = await prisma.contratoAnual.findMany({ where: { businessId, pagoEm: { not: null } }, orderBy: { pagoEm: 'desc' } });
     return linhas.map(mapear);
   },
 

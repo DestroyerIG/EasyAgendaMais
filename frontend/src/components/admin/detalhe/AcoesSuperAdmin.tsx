@@ -15,7 +15,7 @@ type Negocio = DetalheNegocio['negocio'];
 
 type TipoAcao =
   | 'concederCortesia' | 'renovarCortesia' | 'encerrarCortesia'
-  | 'estender' | 'bloquear' | 'desbloquear' | 'sincronizar' | 'valorSalao' | 'plano' | 'status' | 'cancelar' | 'excluir';
+  | 'estender' | 'bloquear' | 'desbloquear' | 'sincronizar' | 'valorSalao' | 'valorAnualSalao' | 'plano' | 'status' | 'cancelar' | 'excluir';
 
 /** Status de assinatura aceitos por PATCH /admin/subscriptions/:id/status. */
 const STATUS_ASSINATURA: Array<{ valor: string; rotulo: string }> = [
@@ -60,7 +60,7 @@ interface Config {
   voltarParaLista?: boolean;
   campoDias?: boolean;
   campoEscolha?: CampoEscolha;
-  campoValor?: boolean;
+  campoValor?: boolean | string;
   segundaEscolha?: CampoEscolha;
   motivoMinimo?: number;
   executar: (motivo: string, dias?: number, escolha?: string, valor?: number, segunda?: string) => Promise<unknown>;
@@ -122,6 +122,15 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
       sucesso: 'Valor do Salão definido.',
       campoValor: true,
       executar: (motivo, _dias, _escolha, valor) => adminApi.definirValorSalao(id, valor ?? 0, motivo),
+    },
+    valorAnualSalao: {
+      rotulo: 'Definir valor anual do Salão',
+      icone: 'event_available',
+      descricao: `Valor total de 12 meses do Salão combinado com ${n.nome}. Vale para a próxima compra ou renovação anual.`,
+      rotuloConfirmar: 'Definir valor anual',
+      sucesso: 'Valor anual do Salão definido.',
+      campoValor: 'Valor do ano (R$)',
+      executar: (motivo, _dias, _escolha, valor) => adminApi.definirValorAnualSalao(id, valor ?? 0, motivo),
     },
     bloquear: {
       rotulo: 'Bloquear acesso',
@@ -223,6 +232,7 @@ export function AcoesSuperAdmin({ negocio, cortesiaAtual = null, onConcluido }: 
     negocio.status === 'bloqueado_admin' ? 'desbloquear' : 'bloquear',
     'sincronizar',
     'valorSalao',
+    'valorAnualSalao',
     // Em cortesia, plano e status são os dela.
     ...(cortesiaAtual ? [] : (['plano', 'status'] as const)),
     'cancelar',

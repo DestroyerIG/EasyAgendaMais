@@ -9,7 +9,7 @@ import logger from '../../utils/logger.js';
 import { sendSuccess } from '../../utils/response.js';
 import { estadoContaService } from '../conta/estadoConta.service.js';
 import { anualRepository } from './anual.repository.js';
-import { DIAS_REEMBOLSO, podeReembolsar } from './anual.rules.js';
+import { DIAS_REEMBOLSO, contratosADevolver, podeReembolsar, somaDosContratos } from './anual.rules.js';
 import type { ContratoAnual } from './anual.types.js';
 
 // Ações do SuperAdmin no plano anual. O estorno só é pedido ao Asaas: quem desfaz o ano é o aviso dele.
@@ -26,19 +26,6 @@ export const ValorAnualSalaoSchema = Confirmacao.extend({
 });
 
 const DEVOLVIDA = new Set(['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS']);
-const upgrade = (c: ContratoAnual): boolean => c.finalidade === 'upgrade';
-const pagoEm = (c: ContratoAnual): number => c.pagoEm?.getTime() ?? 0;
-
-/** O que devolver, do mais novo para o mais antigo: o ano leva junto os upgrades pagos nele. */
-const aDevolver = async (c: ContratoAnual): Promise<ContratoAnual[]> => {
-  const pagos = (await anualRepository.pagosDoNegocio(c.businessId)).filter((p) => p.id !== c.id);
-  if (pagos.some((p) => pagoEm(p) > pagoEm(c) && (upgrade(c) || !upgrade(p)))) {
-    throw new AppError('Há um pagamento anual mais recente. Estorne primeiro o mais novo.', 409, 'ESTORNE_O_MAIS_RECENTE');
-  }
-  if (upgrade(c)) return [c];
-  const doAno = pagos.filter((p) => upgrade(p) && p.fim?.getTime() === c.fim?.getTime());
-  return [...doAno.sort((a, b) => pagoEm(b) - pagoEm(a)), c];
-};
 
 /** Pode ser pedido de novo depois de uma falha no meio: o que o Asaas já devolveu fica como está. */
 const pedirAoAsaas = async (c: ContratoAnual): Promise<void> => {
@@ -76,14 +63,12 @@ export const estornarAnual = async (req: Request, res: Response, next: NextFunct
     if (c.status !== 'pago' || !c.pagoEm) {
       throw new AppError('Só dá para estornar um contrato pago.', 409, 'CONTRATO_NAO_PAGO');
     }
-    const lista = await aDevolver(c);
+    const lista = contratosADevolver(c, await anualRepository.listarDoNegocio(tenantId));
+    if (!lista) throw new AppError('Há um pagamento anual mais recente. Estorne primeiro o mais novo.', 409, 'ESTORNE_O_MAIS_RECENTE');
     if (!foraDoPrazo && !podeReembolsar(c.pagoEm, new Date())) {
       throw new AppError(`O pagamento tem mais de ${DIAS_REEMBOLSO} dias. Confirme o estorno fora do prazo.`, 409, 'FORA_DO_PRAZO');
     }
-    const resumo = {
-      contratos: lista.map((x) => x.id),
-      valor: Number(lista.reduce((s, x) => s + x.valorTotal, 0).toFixed(2)),
-    };
+    const resumo = { contratos: lista.map((x) => x.id), valor: somaDosContratos(lista) };
     const base = auditoria(req, tenantId, 'ANUAL_REFUND_REQUESTED');
     try {
       for (const x of lista) await pedirAoAsaas(x);

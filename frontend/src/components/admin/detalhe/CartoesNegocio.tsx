@@ -31,7 +31,9 @@ export function CartoesNegocio({ detalhe }: { detalhe: DetalheNegocio }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <Cartao titulo="Plano atual" valor={rotuloPlano(n.plano)}>
-        {`${planoNoCatalogo(n.plano) ? formatCurrency(n.preco) : SEM_DADO} / mês`}
+        {n.ciclo === 'anual'
+          ? `Anual · até ${n.fimDoPeriodo ? formatDataNegocio(n.fimDoPeriodo) : SEM_DADO}`
+          : `${planoNoCatalogo(n.plano) ? formatCurrency(n.preco) : SEM_DADO} / mês`}
       </Cartao>
       <Cartao titulo="LTV" valor={temLtv ? formatCurrency(ltv.total) : SEM_DADO}>
         {temLtv && (

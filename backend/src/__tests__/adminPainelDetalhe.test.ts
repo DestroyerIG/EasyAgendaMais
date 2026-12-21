@@ -19,6 +19,8 @@ vi.mock('../modules/admin/painel.repository.js', () => ({ painelRepository: repo
 const indicacoes = vi.hoisted(() => ({ doNegocio: vi.fn().mockResolvedValue(null) }));
 vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesService: indicacoes }));
 vi.mock('../modules/cortesias/cortesias.service.js', () => ({ cortesiasService: cortesias }));
+const anual = vi.hoisted(() => ({ listarDoNegocio: vi.fn() }));
+vi.mock('../modules/anual/anual.repository.js', () => ({ anualRepository: anual }));
 vi.mock('../modules/billing/billingInfo.service.js', () => ({ billingInfoService: billing }));
 vi.mock('../middleware/auth.js', () => ({
   authMiddleware: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -72,6 +74,7 @@ beforeEach(() => {
   repo.uso.mockResolvedValue(usoBase);
   billing.faturas.mockResolvedValue({ anos: [2026], itens: [{ id: 'f1' }] });
   repo.auditoria.mockResolvedValue({ data: [], total: 0 });
+  anual.listarDoNegocio.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -85,6 +88,27 @@ describe('GET /admin/tenants/:id', () => {
     repo.extrasNegocio.mockResolvedValue(null);
     const res = await request.get(`/api/v1/admin/tenants/${ID}`);
     expect(res.status).toBe(404);
+  });
+
+  it('plano anual: contratos com o que o estorno devolve, e sem próxima cobrança', async () => {
+    const fim = new Date(Date.now() + 360 * MS_DIA);
+    const c = (id: string, extra: Record<string, unknown> = {}) => ({
+      id, plano: 'basico', finalidade: 'compra', status: 'pago', valorTotal: 478.8, forma: 'card', parcelas: 12,
+      inicio: new Date(), fim, pagoEm: new Date(Date.now() - 9 * MS_DIA), alerta: null, ...extra,
+    });
+    repo.linhaNegocio.mockResolvedValue(linha({ ciclo: 'anual', fimDoPeriodo: fim }));
+    anual.listarDoNegocio.mockResolvedValue([
+      c('up', { finalidade: 'upgrade', valorTotal: 400, plano: 'profissional', pagoEm: new Date(Date.now() - 2 * MS_DIA) }),
+      c('base'), c('velho', { status: 'estornado' }),
+    ]);
+    const d = (await request.get(`/api/v1/admin/tenants/${ID}`)).body.data;
+    expect(d.negocio.ciclo).toBe('anual');
+    expect(d.proximaCobranca).toBeNull();
+    expect(d.contratosAnuais.map((x: { id: string; estorno: unknown }) => [x.id, x.estorno])).toEqual([
+      ['up', { valor: 400, contratos: 1, dentroDoPrazo: true }],
+      ['base', { valor: 878.8, contratos: 2, dentroDoPrazo: false }],
+      ['velho', null],
+    ]);
   });
 
   it('devolve o negócio com os campos do detalhe e as faturas', async () => {

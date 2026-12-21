@@ -59,6 +59,8 @@ const ROTULO_ACAO: Record<string, string> = {
   SUBSCRIPTION_CANCELED: 'Assinatura cancelada',
   TRIAL_EXTENDED: 'Teste grátis estendido',
   SALAO_VALUE_SET: 'Valor do Salão definido',
+  SALAO_ANNUAL_VALUE_SET: 'Valor anual do Salão definido',
+  ANUAL_REFUND_REQUESTED: 'Estorno do plano anual pedido',
   CORTESIA_CONCEDIDA: 'Cortesia concedida',
   CORTESIA_RENOVADA: 'Cortesia renovada',
   CORTESIA_ENCERRADA: 'Cortesia encerrada',
@@ -73,7 +75,21 @@ const ROTULO_ACAO: Record<string, string> = {
 /** Código de ação da auditoria em português; código desconhecido aparece como veio. */
 export const rotuloAcao = (codigo: string): string => (tem(ROTULO_ACAO, codigo) ? ROTULO_ACAO[codigo] : codigo);
 
+const ROTULO_ALERTA_ANUAL: Record<string, string> = {
+  pagamento_duplicado: 'Pagou duas vezes: os dois anos contam. Ofereça a devolução de um deles.',
+  upgrade_sem_anual: 'Pagou a mudança de plano, mas o ano já não valia. Devolva o valor.',
+  mensalidade_paga_no_anual: 'Pagou uma mensalidade com o ano valendo. Devolva a mensalidade no Asaas.',
+  assinatura_mensal_ativa: 'A assinatura mensal continua ativa no Asaas. Cancele por lá.',
+  estorno_parcial: 'O Asaas devolveu só parte do valor. Confira por lá.',
+  estorno_fora_de_ordem: 'Estorno de um contrato que não era o último. Confira o plano e a data de fim.',
+  contestacao: 'Pagamento contestado no cartão.',
+};
+
+/** Alerta de um contrato anual, com o que fazer; código desconhecido aparece como veio. */
+export const rotuloAlertaAnual = (codigo: string): string => (tem(ROTULO_ALERTA_ANUAL, codigo) ? ROTULO_ALERTA_ANUAL[codigo] : codigo);
+
 const MENSAGEM_ALERTA: Record<TipoAlerta, string> = {
+  anual: 'Oi, {dono}! Aqui é do EasyAgenda+. Queremos falar sobre o pagamento do plano anual do {negocio}. Pode ser agora?',
   cobranca:
     'Oi, {dono}! Aqui é do EasyAgenda+. A mensalidade do {negocio} ainda não foi confirmada. Quer ajuda para regularizar? Dá para pagar pelo Pix direto no painel.',
   teste_sem_onboarding:

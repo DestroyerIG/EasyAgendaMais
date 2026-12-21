@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 
-const repo = vi.hoisted(() => ({ doNegocio: vi.fn(), pagosDoNegocio: vi.fn(), estornar: vi.fn() }));
+const repo = vi.hoisted(() => ({ doNegocio: vi.fn(), listarDoNegocio: vi.fn(), estornar: vi.fn() }));
 const asaas = vi.hoisted(() => ({ estornarParcelamento: vi.fn(), estornarCobranca: vi.fn(), statusDasParcelas: vi.fn(), getPayment: vi.fn() }));
 const subs = vi.hoisted(() => ({ getBusinessBillingContext: vi.fn(), mesclarMetadataCobranca: vi.fn() }));
 const audit = vi.hoisted(() => ({ logAdminAction: vi.fn(), safeLogFailure: vi.fn() }));
@@ -43,7 +43,7 @@ const estornar = (contratoId: string, extra: Record<string, unknown> = {}) =>
   request.post(`/api/v1/admin/subscriptions/${ID}/anual/${contratoId}/estornar`).send({ confirmation: 'CONFIRM', reason: 'Desistiu em 5 dias', ...extra });
 const com = (...cs: ReturnType<typeof contrato>[]) => {
   repo.doNegocio.mockImplementation(async (_n: string, id: string) => cs.find((c) => c.id === id) ?? null);
-  repo.pagosDoNegocio.mockResolvedValue(cs.filter((c) => c.status === 'pago' || c.status === 'contestado'));
+  repo.listarDoNegocio.mockResolvedValue(cs);
 };
 
 beforeEach(() => {

@@ -198,6 +198,17 @@ export const adminApi = {
     return response.data as { tenantId: string; valorSalao: number };
   },
 
+  /** Salão sob consulta: valor do ano combinado com o negócio. */
+  async definirValorAnualSalao(tenantId: string, valor: number, reason: string) {
+    const response = await api.patch(`/admin/subscriptions/${tenantId}/valor-anual-salao`, { ...actionPayload(reason), valor });
+    return response.data as { tenantId: string; valorAnualSalao: number };
+  },
+
+  async estornarAnual(tenantId: string, contratoId: string, reason: string, foraDoPrazo: boolean) {
+    const response = await api.post(`/admin/subscriptions/${tenantId}/anual/${contratoId}/estornar`, { ...actionPayload(reason), foraDoPrazo });
+    return response.data as { contratos: string[]; valor: number };
+  },
+
   async overrideSubscriptionPlan(tenantId: string, plan: string, reason?: string) {
     const response = await api.patch(`/admin/subscriptions/${tenantId}/plan`, {
       ...actionPayload(reason),

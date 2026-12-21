@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   inicioDoMes, precoDoPlano, segmentoDe, statusAdmin, resumoMrr, resumoTestes,
-  conversaoPorSegmento, resumoCancelamentos, cartoesGestao, negociosEmRisco, motivoParaNaoEstenderTeste, resumoCadastros,
+  conversaoPorSegmento, resumoCancelamentos, cartoesGestao, negociosEmRisco, motivoParaNaoEstenderTeste, resumoCadastros, receitaAnual,
   type LinhaNegocio,
 } from '../modules/admin/painel.rules.js';
 import { PLAN_PRICES } from '../config/planCatalog.js';
@@ -317,5 +317,53 @@ describe('resumoCadastros', () => {
     expect(resumoCadastros([], agora)).toEqual({ hoje: 0, ultimos7d: 0, ultimos30d: 0, recentes: [] });
     const muitos = Array.from({ length: 12 }, (_, i) => linha({ criadoEm: dias(-i) }));
     expect(resumoCadastros(muitos, agora, 8).recentes).toHaveLength(8);
+  });
+});
+
+describe('plano anual no painel', () => {
+  const contrato = (extra: Record<string, unknown> = {}) => ({
+    finalidade: 'compra' as const, valorTotal: 958.8, inicio: dias(-60), fim: dias(305), ...extra,
+  });
+  const anual = (parcial: Partial<LinhaNegocio> = {}) => linha({ ciclo: 'anual', valorPago: null, ...parcial });
+
+  it('o MRR do anual é um doze avos do valor pago', () => {
+    const receitaAnualMes = receitaAnual([contrato()], agora);
+    expect(receitaAnualMes).toBe(79.9);
+    expect(resumoMrr([anual({ receitaAnualMes })], agora).mrr).toBe(79.9);
+    // A mensalidade antiga não soma nem substitui o anual.
+    expect(resumoMrr([anual({ receitaAnualMes, valorPago: 99.9 })], agora).mrr).toBe(79.9);
+  });
+
+  it('upgrade no meio do ano soma as duas receitas', () => {
+    const base = contrato({ valorTotal: 478.8 });
+    const upgrade = contrato({ finalidade: 'upgrade', valorTotal: 401.09, inicio: dias(0) });
+    expect(receitaAnual([base, upgrade], agora)).toBeCloseTo(39.9 + 40, 1);
+  });
+
+  it('pago e ainda não iniciado não conta; quem vem do mensal segue com a mensalidade até lá', () => {
+    const futuro = contrato({ inicio: dias(10), fim: dias(375) });
+    expect(receitaAnual([futuro], agora)).toBe(0);
+    expect(resumoMrr([anual({ receitaAnualMes: 0 })], agora).mrr).toBe(0);
+    expect(resumoMrr([anual({ receitaAnualMes: 0, valorPago: 99.9 })], agora).mrr).toBe(99.9);
+    // Renovou antes do fim: conta só o ano que está valendo.
+    expect(receitaAnual([contrato({ fim: dias(10) }), contrato({ inicio: dias(10), fim: dias(375), valorTotal: 1200 })], agora)).toBe(79.9);
+  });
+
+  it('não renovado: a receita que saiu é a do último ano, e conta como churn', () => {
+    const receitaAnualMes = receitaAnual([contrato({ inicio: dias(-385), fim: dias(-20) })], agora);
+    expect(receitaAnualMes).toBe(79.9);
+    const l = anual({ receitaAnualMes, pagouMesAnterior: true, statusAssinatura: 'unpaid', inadimplenteDesde: dias(-20), fimDoPeriodo: dias(-20) });
+    expect(resumoMrr([l], agora)).toMatchObject({ mrr: 0, churn: 79.9 });
+    expect(resumoCancelamentos([l], agora)).toMatchObject({ churnContas: 1, receitaCancelada: 79.9 });
+  });
+
+  it('voltou para o mensal: vale a mensalidade', () => {
+    expect(resumoMrr([linha({ ciclo: 'mensal', valorPago: 49.9, receitaAnualMes: 79.9 })], agora).mrr).toBe(49.9);
+  });
+
+  it('alerta do contrato aparece em risco por 30 dias, antes dos outros', () => {
+    const comAlerta = (em: Date) => negociosEmRisco([anual({ receitaAnualMes: 79.9, alertaAnual: 'pagamento_duplicado', alertaAnualEm: em })], agora);
+    expect(comAlerta(dias(-29))).toEqual([expect.objectContaining({ tipo: 'anual', desde: dias(-29), mrr: 79.9 })]);
+    expect(comAlerta(dias(-31))).toEqual([]);
   });
 });

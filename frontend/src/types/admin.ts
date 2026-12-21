@@ -13,7 +13,7 @@ export type StatusAdmin =
   | 'cancelado'
   | 'cortesia';
 
-export type TipoAlerta = 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
+export type TipoAlerta = 'anual' | 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
 
 export type SegmentoAdmin = 'barbearia' | 'unhas' | 'cilios_sobrancelhas' | 'cabelo' | 'estetica' | 'outro';
 
@@ -147,7 +147,7 @@ export interface FaturaAdmin {
   forma: 'pix' | 'card';
   formaDetalhe: string;
   status: StatusFatura;
-  tipo: 'mensalidade' | 'upgrade';
+  tipo: 'mensalidade' | 'upgrade' | 'anual';
   url: string | null;
 }
 
@@ -179,6 +179,22 @@ export interface CortesiaNegocioAdmin {
 export type PrazoCortesia = 1 | 3 | 6 | 12 | null;
 
 // GET /admin/tenants/:id
+export interface ContratoAnualAdmin {
+  id: string;
+  plano: string;
+  finalidade: 'compra' | 'renovacao' | 'upgrade';
+  status: 'pago' | 'estornado' | 'contestado' | 'aguardando' | 'cancelado';
+  valorTotal: number;
+  forma: string;
+  parcelas: number | null;
+  inicio: string | null;
+  fim: string | null;
+  pagoEm: string | null;
+  alerta: string | null;
+  /** O que o estorno devolve hoje (o ano leva os upgrades junto). null = não dá para estornar. */
+  estorno: { valor: number; contratos: number; dentroDoPrazo: boolean } | null;
+}
+
 export interface DetalheNegocio {
   negocio: NegocioListado & {
     cpfCnpj: string | null;
@@ -186,6 +202,7 @@ export interface DetalheNegocio {
     criadoEm: string;
     suspensoMotivo: string | null;
     statusAssinatura: string;
+    ciclo: 'mensal' | 'anual';
     fimDoPeriodo: string | null;
     temAssinaturaGateway: boolean;
     jaPagou: boolean;
@@ -197,6 +214,8 @@ export interface DetalheNegocio {
   proximaCobranca: { data: string; valor: number } | null;
   /** null quando as faturas não puderam ser lidas (ex.: negócio bloqueado pelo admin). */
   faturas: FaturaAdmin[] | null;
+  /** Contratos anuais pagos, do mais novo para o mais antigo. */
+  contratosAnuais: ContratoAnualAdmin[];
   cortesia: CortesiaNegocioAdmin;
   /** Embaixador que trouxe o negócio. */
   indicadoPor: { id: string; nome: string; situacao: IndicadoAdmin['situacao'] } | null;

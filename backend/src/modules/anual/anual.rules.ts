@@ -76,6 +76,25 @@ export function receitaMensal(
 export const podeReembolsar = (pagoEm: Date, agora: Date): boolean =>
   agora.getTime() - pagoEm.getTime() <= DIAS_REEMBOLSO * DIA_MS;
 
+/**
+ * O que devolver no estorno de um contrato pago, do mais novo para o mais antigo: o ano leva junto os upgrades
+ * pagos nele. Null = há um pagamento mais recente, que precisa ser estornado antes.
+ */
+export function contratosADevolver<C extends { id: string; finalidade: Finalidade; status: StatusContrato; pagoEm: Date | null; fim: Date | null }>(
+  c: C,
+  doNegocio: C[],
+): C[] | null {
+  const quando = (x: C): number => x.pagoEm?.getTime() ?? 0;
+  const pagos = doNegocio.filter((x) => x.status === 'pago' && x.id !== c.id);
+  const upgrade = c.finalidade === 'upgrade';
+  if (pagos.some((x) => quando(x) > quando(c) && (upgrade || x.finalidade !== 'upgrade'))) return null;
+  if (upgrade) return [c];
+  const doAno = pagos.filter((x) => x.finalidade === 'upgrade' && x.fim?.getTime() === c.fim?.getTime());
+  return [...doAno.sort((a, b) => quando(b) - quando(a)), c];
+}
+
+export const somaDosContratos = (cs: Array<{ valorTotal: number }>): number => centavos(cs.reduce((s, c) => s + c.valorTotal, 0));
+
 /** Anual pago e dentro do prazo. Com contestação a conta sai de 'active' e deixa de ser vigente. */
 export function anualVigente(
   n: { ciclo?: unknown; current_period_end?: unknown; subscription_status?: unknown },
