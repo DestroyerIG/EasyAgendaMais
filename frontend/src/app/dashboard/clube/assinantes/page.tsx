@@ -22,7 +22,7 @@ export default function AssinantesPage() {
       access={access.evaluate('clube')}
       onUpgrade={() => goToPlans('clube')}
       onManageBilling={openBillingPortal}
-      title="Clube e pacotes no plano Salão"
+      title="Clube e pacotes no plano Equipe"
     >
       <ClubeTabs />
       <Suspense fallback={null}>

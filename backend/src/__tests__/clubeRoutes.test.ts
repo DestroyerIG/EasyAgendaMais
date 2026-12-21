@@ -36,8 +36,13 @@ const ofertaValida = { tipo: 'pacote', nome: 'Pacote Fibra 10 sessões', preco: 
 beforeEach(() => vi.clearAllMocks());
 
 describe('rotas do clube', () => {
-  it('fora do plano Salão: 403 e nada é chamado', async () => {
-    const r = await request.get('/api/v1/clube/ofertas').set('x-plan', 'profissional');
+  it('no plano Equipe o clube é liberado', async () => {
+    clube.listarOfertas.mockResolvedValue([]);
+    expect((await request.get('/api/v1/clube/ofertas').set('x-plan', 'profissional')).status).toBe(200);
+  });
+
+  it('no plano Solo: 403 e nada é chamado', async () => {
+    const r = await request.get('/api/v1/clube/ofertas').set('x-plan', 'basico');
     expect(r.status).toBe(403);
     expect(clube.listarOfertas).not.toHaveBeenCalled();
   });
@@ -92,7 +97,7 @@ describe('rotas do clube', () => {
     expect(r.headers['content-disposition']).toMatch(/attachment; filename="assinantes-/);
   });
 
-  it('contratos da cliente ficam visíveis mesmo fora do plano Salão', async () => {
+  it('contratos da cliente ficam visíveis mesmo no plano Solo', async () => {
     clube.contratosDoCliente.mockResolvedValue([]);
     expect((await request.get(`/api/v1/clube/clientes/${ID}`).set('x-plan', 'basico')).status).toBe(200);
   });

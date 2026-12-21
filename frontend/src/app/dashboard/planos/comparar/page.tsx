@@ -65,7 +65,7 @@ const RECURSOS_EXCLUSIVOS: Record<string, RecursoExclusivo> = {
     icone: 'loyalty',
     titulo: (p) => `Clube e pacotes fazem parte do plano ${p}`,
     texto: (a, p) => `Você tentou abrir o Clube e pacotes. Faça upgrade do plano ${a} para o ${p} para vender assinaturas mensais e pacotes de sessões, com a cobrança por Pix.`,
-    plano: (a) => (nivelPlano(a) < 2 ? 'premium' : null),
+    plano: (a) => (nivelPlano(a) < 1 ? 'profissional' : null),
   },
   app_profissional: {
     icone: 'smartphone',

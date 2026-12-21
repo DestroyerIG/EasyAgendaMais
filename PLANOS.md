@@ -42,7 +42,7 @@ Não há plano anual.
 | | Relatórios e exportação | — | ✓ | ✓ |
 | | App da profissional | — | ✓ | ✓ |
 | Expansão e gestão avançada | Salão-parceiro | — | — | ✓ |
-| | Clube e pacotes de serviços | — | — | ✓ |
+| | Clube e pacotes de serviços | — | ✓ | ✓ |
 | | Gestão de várias unidades | — | — | Em breve |
 
 - Lista de espera, campanhas, automações e Google Agenda funcionam em todos os planos.
@@ -66,7 +66,7 @@ Não há plano anual.
 | `exports` | Equipe | Exportações (PDF e CSV) |
 | `app_profissional` | Equipe | Convite, acesso e app da profissional (`/bancada`) |
 | `salao_parceiro` | Salão | Modo salão-parceiro nas comissões |
-| `clube` | Salão | Clube e pacotes |
+| `clube` | Equipe | Clube e pacotes |
 
 A checagem fica em `backend/src/middleware/subscriptionGuard.ts` (`requireFeature`) e em `featureAccessService.ts`. Sem permissão, a API responde `402`.
 
