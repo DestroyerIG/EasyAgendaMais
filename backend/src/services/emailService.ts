@@ -176,18 +176,21 @@ const buildEmailTemplate = ({ verificationUrl, businessName, ownerName }: EmailT
 };
 
 /** Mensagem simples do programa de embaixadores. Lança se o envio falhar. */
-async function enviarAoEmbaixador(
-  { to, nome, subject, paragrafos, oQue }: { to: string; nome: string; subject: string; paragrafos: string[]; oQue: string },
+async function enviarSimples(
+  { to, nome, titulo, subject, paragrafos, oQue, botao }: {
+    to: string; nome: string; titulo: string; subject: string; paragrafos: string[]; oQue: string; botao?: { texto: string; link: string };
+  },
 ): Promise<EmailDeliveryResult> {
   const primeiro = nome.trim().split(/\s+/)[0] || nome;
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px;">
-      <h2 style="margin: 0 0 16px; color: #111827;">Programa de embaixadores</h2>
+      <h2 style="margin: 0 0 16px; color: #111827;">${escaparHtml(titulo)}</h2>
       <p style="margin: 0 0 12px;">Olá, ${escaparHtml(primeiro)}.</p>
       ${paragrafos.map((p) => `<p style="margin: 0 0 12px;">${escaparHtml(p)}</p>`).join('\n      ')}
+      ${botao ? `<p style="margin: 20px 0 0;"><strong><a href="${escaparHtml(botao.link)}">${escaparHtml(botao.texto)}</a></strong></p>` : ''}
     </div>
   `;
-  const text = [`Olá, ${primeiro}.`, '', ...paragrafos].join('\n');
+  const text = [`Olá, ${primeiro}.`, '', ...paragrafos, ...(botao ? ['', `${botao.texto}: ${botao.link}`] : [])].join('\n');
 
   if (resendConfigurado()) {
     await enviarPeloResend({ to, subject, html, text });
@@ -366,7 +369,8 @@ export const emailService = {
 
   /** Recusa no programa de embaixadores, com o motivo. Lança se o envio falhar. */
   sendRecusaEmbaixador({ to, nome, motivo }: { to: string; nome: string; motivo: string }): Promise<EmailDeliveryResult> {
-    return enviarAoEmbaixador({
+    return enviarSimples({
+      titulo: 'Programa de embaixadores',
       to,
       nome,
       subject: 'Sua candidatura ao programa de embaixadores do EasyAgenda+',
@@ -381,7 +385,8 @@ export const emailService = {
 
   /** Chegou aos indicados ativos (ou voltou a tê-los). Lança se o envio falhar. */
   sendGratuidadeAtiva({ to, nome }: { to: string; nome: string }): Promise<EmailDeliveryResult> {
-    return enviarAoEmbaixador({
+    return enviarSimples({
+      titulo: 'Programa de embaixadores',
       to,
       nome,
       subject: 'Seu EasyAgenda+ está grátis',
@@ -397,7 +402,8 @@ export const emailService = {
   /** Faltam indicados ativos. Lança se o envio falhar. */
   sendGratuidadeRepor({ to, nome, ativos, ate }: { to: string; nome: string; ativos: number; ate: Date }): Promise<EmailDeliveryResult> {
     const data = dataBr(ate);
-    return enviarAoEmbaixador({
+    return enviarSimples({
+      titulo: 'Programa de embaixadores',
       to,
       nome,
       subject: `Reponha seus indicados até ${data} para continuar grátis`,
@@ -414,7 +420,8 @@ export const emailService = {
   sendGratuidadeTerminou(
     { to, nome, cobrancaVolta, podeVoltar }: { to: string; nome: string; cobrancaVolta: boolean; podeVoltar: boolean },
   ): Promise<EmailDeliveryResult> {
-    return enviarAoEmbaixador({
+    return enviarSimples({
+      titulo: 'Programa de embaixadores',
       to,
       nome,
       subject: 'Sua gratuidade no EasyAgenda+ terminou',
@@ -430,6 +437,28 @@ export const emailService = {
   },
 
   /** Backup do banco que falhou, para quem cuida do servidor. Lança se não conseguir entregar. */
+  /** Fim do plano anual chegando (30 e 7 dias antes). `valor` nulo = Salão sem valor combinado. Lança se o envio falhar. */
+  sendRenovacaoAnual(
+    { to, nome, plano, fim, dias, valor, link }: { to: string; nome: string; plano: string; fim: Date; dias: number; valor: number | null; link: string },
+  ): Promise<EmailDeliveryResult> {
+    const data = dataBr(fim);
+    const preco = valor === null ? null : valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return enviarSimples({
+      to,
+      nome,
+      titulo: 'Seu plano anual',
+      subject: dias <= 7 ? `Última semana do seu plano anual: vai até ${data}` : `Seu plano anual do EasyAgenda+ vai até ${data}`,
+      oQue: 'renovação do plano anual',
+      paragrafos: [
+        `Seu plano ${plano} anual vai até ${data} e não renova sozinho. ${preco === null
+          ? 'Para continuar, fale com a gente e combine o valor do próximo ano.'
+          : `Para continuar, renove por R$ ${preco}, no Pix ou em até 12x no cartão.`}`,
+        'Os 12 meses novos começam no fim do plano atual: renovar antes não faz você perder nenhum dia.',
+      ],
+      botao: { texto: 'Ver meu plano', link },
+    });
+  },
+
   async sendAlertaBackup({ to, dia, falhas }: { to: string; dia: string; falhas: string[] }): Promise<EmailDeliveryResult> {
     const subject = `Backup do EasyAgenda+ falhou em ${dia.split('-').reverse().join('/')}`;
     const paragrafos = [

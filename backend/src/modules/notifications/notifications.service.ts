@@ -34,6 +34,11 @@ export const notificationsService = {
     return notificationsRepository.countUnread(businessId);
   },
 
+  /** Para rotinas que podem repetir: o mesmo aviso já foi dado desde então? */
+  async jaAvisado(businessId: string, type: NotifyInput['type'], title: string, desde: Date): Promise<boolean> {
+    return notificationsRepository.existe(businessId, type, title, desde);
+  },
+
   async markRead(id: string, businessId: string): Promise<void> {
     const updated = await notificationsRepository.markRead(id, businessId);
     if (!updated) throw new NotFoundError('Notificação');

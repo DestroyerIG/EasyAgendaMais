@@ -77,6 +77,20 @@ export type NovoContrato = Pick<
   fim?: Date | null;
 };
 
+export interface RenovacaoAAvisar {
+  contratoId: string;
+  businessId: string;
+  email: string;
+  nome: string;
+  /** Plano que ela renova: o da fila, se houver. */
+  plano: PlanId;
+  metadata: unknown;
+  fim: Date;
+  pagoEm: Date;
+  aviso30Em: Date | null;
+  aviso7Em: Date | null;
+}
+
 export interface PagamentoConfirmado {
   /** null na diferença de upgrade que saiu sem cobrança. */
   paymentId: string | null;

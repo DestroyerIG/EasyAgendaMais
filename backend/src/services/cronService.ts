@@ -331,6 +331,16 @@ export const startReminderCron = (): void => {
     }
   }, { noOverlap: true });
 
+  // Fim do plano anual chegando: 9h em São Paulo, 30 e 7 dias antes.
+  cron.schedule('0 9 * * *', async () => {
+    try {
+      const { enviados } = await anualRotina.avisarRenovacoes();
+      if (enviados > 0) logger.info({ enviados }, 'Avisos de renovação do plano anual enviados');
+    } catch (error) {
+      logger.error({ err: error }, 'Erro nos avisos de renovação do plano anual');
+    }
+  }, { noOverlap: true, timezone: 'America/Sao_Paulo' });
+
   // Clube e pacotes: cobrança do ciclo seguinte, atraso, pacotes vencidos e adesões abandonadas.
   cron.schedule('25 * * * *', async () => {
     try {

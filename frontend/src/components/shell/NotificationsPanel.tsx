@@ -22,6 +22,7 @@ const ICON_BY_TYPE: Record<NotificationType, typeof CalendarPlus> = {
   recebimento_alerta: AlertTriangle,
   hora_atendimento: Bell,
   lista_espera: Hourglass,
+  plano_anual: CalendarClock,
 };
 
 const formatRelativo = (iso: string) =>

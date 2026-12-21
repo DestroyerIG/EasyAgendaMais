@@ -24,6 +24,10 @@ export const notificationsRepository = {
     });
   },
 
+  async existe(businessId: string, type: NotificationType, title: string, desde: Date): Promise<boolean> {
+    return (await prisma.notification.count({ where: { businessId, type, title, createdAt: { gte: desde } } })) > 0;
+  },
+
   async countUnread(businessId: string): Promise<number> {
     return prisma.notification.count({ where: { businessId, read: false } });
   },
