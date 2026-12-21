@@ -1,3 +1,6 @@
+import { anualRepository } from '../anual/anual.repository.js';
+import { contratosADevolver, podeReembolsar, somaDosContratos } from '../anual/anual.rules.js';
+import type { ContratoAnual } from '../anual/anual.types.js';
 import { linhaCsv } from '../crm/csv.js';
 import { indicacoesService } from '../indicacoes/indicacoes.service.js';
 import { cortesiasService } from '../cortesias/cortesias.service.js';
@@ -119,6 +122,20 @@ async function faturasOuNull(id: string): Promise<FaturaDto[] | null> {
   }
 }
 
+/** Contratos anuais na tela, com o que o estorno de cada um devolve hoje (null = não dá para estornar). */
+function contratosNaTela(contratos: ContratoAnual[], agora: Date) {
+  return contratos.map((c) => {
+    const lista = c.status === 'pago' ? contratosADevolver(c, contratos) : null;
+    return {
+      id: c.id, plano: c.plano, finalidade: c.finalidade, status: c.status, valorTotal: c.valorTotal,
+      forma: c.forma, parcelas: c.parcelas, inicio: c.inicio, fim: c.fim, pagoEm: c.pagoEm, alerta: c.alerta,
+      estorno: lista && {
+        valor: somaDosContratos(lista), contratos: lista.length, dentroDoPrazo: c.pagoEm !== null && podeReembolsar(c.pagoEm, agora),
+      },
+    };
+  });
+}
+
 const LIMITE_CSV_AUDITORIA = 5000;
 const csv = (cabecalho: string[], linhas: Array<Array<string | number | null>>): string =>
   BOM + [linhaCsv(cabecalho), ...linhas.map(linhaCsv)].join('\r\n') + '\r\n';
@@ -174,9 +191,9 @@ export const painelService = {
     const agora = new Date();
     const [l, extras] = await Promise.all([painelRepository.linhaNegocio(id), painelRepository.extrasNegocio(id)]);
     if (!l || !extras) throw new NotFoundError('Negócio');
-    const [ltv, uso, faturas, cortesia, indicadoPor] = await Promise.all([
+    const [ltv, uso, faturas, cortesia, indicadoPor, contratos] = await Promise.all([
       painelRepository.ltv(id), painelRepository.uso(id), faturasOuNull(id), cortesiasService.doNegocio(id),
-      indicacoesService.doNegocio(id),
+      indicacoesService.doNegocio(id), anualRepository.listarDoNegocio(id),
     ]);
     const listado = paraListado(l, agora);
     const pagante = listado.status === 'ativo' || listado.status === 'carencia';
@@ -189,6 +206,7 @@ export const painelService = {
         criadoEm: l.criadoEm.toISOString(),
         suspensoMotivo: extras.suspensoMotivo,
         statusAssinatura: l.statusAssinatura,
+        ciclo: l.ciclo ?? 'mensal',
         fimDoPeriodo: l.fimDoPeriodo ? l.fimDoPeriodo.toISOString() : null,
         temAssinaturaGateway: extras.temAssinaturaGateway,
         podeEstenderTeste: motivoParaNaoEstenderTeste(l) === null,
@@ -196,11 +214,12 @@ export const painelService = {
         usuarioDonoId: extras.usuarioDonoId,
       },
       ltv: { total: ltv.total, ciclos: ltv.ciclos, desde: ltv.desde ? ltv.desde.toISOString() : null },
-      // Próxima cobrança: next_due_date, senão o fim do período; só para quem paga hoje.
-      proximaCobranca: pagante && dataCobranca
+      // Próxima cobrança: next_due_date, senão o fim do período; só para quem paga hoje. O anual não renova sozinho.
+      proximaCobranca: pagante && l.ciclo !== 'anual' && dataCobranca
         ? { data: dataCobranca.toISOString(), valor: precoDoPlano(l.plano, l.valorCombinado ?? null) }
         : null,
       faturas,
+      contratosAnuais: contratosNaTela(contratos, agora),
       cortesia,
       indicadoPor,
       uso: {

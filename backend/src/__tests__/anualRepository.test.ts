@@ -336,6 +336,42 @@ describe.skipIf(!local)('contratos anuais no banco', () => {
     expect((await anualRepository.doNegocio(negocioId, c.id))!.limpezaPendente).toBe(false);
   });
 
+  it('lista quem avisar da renovação, e marca uma vez só', async () => {
+    const avisar = async () => (await anualRepository.aAvisar(new Date())).filter((l) => l.businessId === negocioId);
+    const c = await novo();
+    await pagar(c.id);
+    expect(await avisar()).toEqual([]);
+    const perto = dias(20);
+    const aproximar = async () => {
+      await prisma.contratoAnual.update({ where: { id: c.id }, data: { fim: perto } });
+      await prisma.business.update({ where: { id: negocioId }, data: { currentPeriodEnd: perto, subscriptionCurrentPeriodEnd: perto } });
+    };
+    await aproximar();
+    expect(await avisar()).toEqual([expect.objectContaining({ contratoId: c.id, plano: 'profissional', fim: perto, nome: 'Bela', aviso30Em: null })]);
+    const marcas = await Promise.all([anualRepository.marcarAviso(c.id, 30), anualRepository.marcarAviso(c.id, 30)]);
+    expect(marcas.filter(Boolean)).toHaveLength(1);
+    expect((await avisar())[0]!.aviso30Em).not.toBeNull();
+    await anualRepository.desmarcarAviso(c.id, 30);
+    expect(await anualRepository.marcarAviso(c.id, 30)).toBe(true);
+
+    // Já renovou: o fim da conta é outro.
+    await prisma.business.update({ where: { id: negocioId }, data: { currentPeriodEnd: dias(385) } });
+    expect(await avisar()).toEqual([]);
+    await aproximar();
+    await prisma.business.update({ where: { id: negocioId }, data: { active: false } });
+    expect(await avisar()).toEqual([]);
+    await prisma.business.update({ where: { id: negocioId }, data: { active: true } });
+    const cortesia = await prisma.cortesia.create({
+      data: { businessId: negocioId, plano: 'premium', inicio: agora, fim: dias(60), motivo: 'teste', planoAnterior: 'profissional', statusAssinaturaAnterior: 'active' },
+    });
+    await prisma.business.update({ where: { id: negocioId }, data: { cortesiaId: cortesia.id } });
+    expect(await avisar()).toEqual([]);
+    await prisma.business.update({ where: { id: negocioId }, data: { cortesiaId: null } });
+    expect(await avisar()).toHaveLength(1);
+    await anualRepository.contestar(c.id);
+    expect(await avisar()).toEqual([]);
+  });
+
   it('acha o contrato pela referência, pelo checkout, pelo parcelamento e pela cobrança', async () => {
     const c = await novo();
     await anualRepository.gravarCheckout(c.id, `chk_${c.id}`);

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Modal, Button, Field, Input, Select, Textarea } from '@/components/ui';
+import { formatCurrency } from '@/lib/formatters';
 
 const MOTIVO_MINIMO_PADRAO = 3;
 const MOTIVO_MAXIMO = 255;
@@ -29,14 +30,17 @@ export interface AcaoComMotivoModalProps {
   segundaEscolha?: CampoEscolha;
   /** Mínimo de caracteres do motivo (o padrão é 3). */
   motivoMinimo?: number;
-  /** Mostra o campo de valor mensal em reais (valor combinado do Salão). */
-  campoValor?: boolean;
+  /** Mostra o campo de valor em reais (valor combinado do Salão): por mês ou pelos 12 meses. */
+  campoValor?: boolean | 'ano';
   /** Ação sem volta: o operador digita este texto (ex.: o e-mail do negócio) para liberar o botão. */
   textoDeConfirmacao?: string;
   enviando?: boolean;
   onConfirmar: (motivo: string, dias?: number, escolha?: string, valor?: number, segundaEscolha?: string) => void;
   onFechar: () => void;
 }
+
+const dicaDoAno = (valor: number | null): string =>
+  `Total dos 12 meses, não o valor por mês.${valor ? ` Equivale a ${formatCurrency(valor / 12)} por mês.` : ' Ex.: 4800,00.'}`;
 
 // Toda ação do SuperAdmin pede motivo, gravado na auditoria.
 // A tela monta o modal só quando a ação está aberta, então o estado começa limpo a cada vez.
@@ -155,8 +159,8 @@ export function AcaoComMotivoModal({
         {campoValor ? (
           <Field
             id="acao-valor"
-            label="Valor mensal (R$)"
-            hint="Valor combinado com o negócio. Ex.: 450,00."
+            label={campoValor === 'ano' ? 'Valor do ano (R$)' : 'Valor mensal (R$)'}
+            hint={campoValor === 'ano' ? dicaDoAno(valorValido ? valorNumero : null) : 'Valor combinado com o negócio. Ex.: 450,00.'}
             error={valor !== '' && !valorValido ? 'Use um valor de R$ 1,00 a R$ 99.999,00.' : undefined}
             required
           >

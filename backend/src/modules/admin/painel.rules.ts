@@ -1,3 +1,4 @@
+import { receitaMensal, type Finalidade } from '../anual/anual.rules.js';
 import { calcularEstadoConta } from '../conta/estadoConta.rules.js';
 import { normalizeInternalSubscriptionStatus } from '../../services/billing/statusMapper.js';
 import { PLAN_PRICES } from '../../config/planCatalog.js';
@@ -23,12 +24,28 @@ export interface LinhaNegocio {
   valorPago?: number | null;
   /** Cortesia ativa (businesses.cortesia_id): acesso grátis, fora do MRR. */
   emCortesia?: boolean;
+  ciclo?: 'mensal' | 'anual';
+  /** Quanto o plano anual representa por mês. Zero antes de o ano começar; depois do fim, o do último ano. */
+  receitaAnualMes?: number;
+  /** Último alerta de um contrato anual (pagamento em dobro, contestação...). */
+  alertaAnual?: string | null;
+  alertaAnualEm?: Date | null;
+}
+
+export interface PeriodoAnual { finalidade: Finalidade; valorTotal: number; inicio: Date; fim: Date }
+
+export function receitaAnual(contratos: PeriodoAnual[], agora: Date): number {
+  const iniciados = contratos.filter((c) => c.inicio <= agora);
+  if (iniciados.length === 0) return 0;
+  const fim = Math.max(...iniciados.map((c) => c.fim.getTime()));
+  const em = fim > agora.getTime() ? agora : new Date(fim - 1);
+  return Number(iniciados.reduce((s, c) => s + receitaMensal(c, em), 0).toFixed(2));
 }
 
 export type StatusAdmin =
   | 'ativo' | 'teste' | 'carencia' | 'bloqueado_cobranca' | 'teste_encerrado' | 'bloqueado_admin' | 'cancelado'
   | 'cortesia';
-export type TipoAlerta = 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
+export type TipoAlerta = 'anual' | 'cobranca' | 'teste_sem_onboarding' | 'whatsapp' | 'sem_agendamento';
 
 function partesLocais(d: Date): { ano: number; mes: number; dia: number } {
   const partes = new Intl.DateTimeFormat('en-CA', {
@@ -80,10 +97,16 @@ export function statusAdmin(l: LinhaNegocio, agora: Date): StatusAdmin {
 /** `preco` é o preço de tabela do plano; `receita` é o que o negócio de fato pagou (cupom com desconto entra pelo valor pago). */
 type ComStatus = { l: LinhaNegocio; status: StatusAdmin; preco: number; receita: number };
 
+/** No anual, um doze avos do ano; antes de ele começar, a mensalidade que ainda vale. */
+function receitaDe(l: LinhaNegocio): number {
+  const mensal = l.valorPago && l.valorPago > 0 ? l.valorPago : 0;
+  return l.ciclo === 'anual' ? l.receitaAnualMes || mensal : mensal;
+}
+
 function comStatus(ls: LinhaNegocio[], agora: Date): ComStatus[] {
   return ls.map((l) => ({
     l, status: statusAdmin(l, agora), preco: precoDoPlano(l.plano, l.valorCombinado ?? null),
-    receita: l.valorPago && l.valorPago > 0 ? l.valorPago : 0,
+    receita: receitaDe(l),
   }));
 }
 
@@ -194,7 +217,9 @@ export function resumoCadastros(ls: LinhaNegocio[], agora: Date, limite = 8) {
   };
 }
 
-const ORDEM_ALERTA: TipoAlerta[] = ['cobranca', 'teste_sem_onboarding', 'whatsapp', 'sem_agendamento'];
+/** O alerta do anual pede uma ação do operador, mas não tem como ser marcado como resolvido: sai sozinho. */
+const DIAS_ALERTA_ANUAL = 30;
+const ORDEM_ALERTA: TipoAlerta[] = ['anual', 'cobranca', 'teste_sem_onboarding', 'whatsapp', 'sem_agendamento'];
 
 export interface AlertaRisco {
   id: string; nome: string; dono: string; whatsapp: string; segmento: string; plano: string;
@@ -214,7 +239,10 @@ export function negociosEmRisco(ls: LinhaNegocio[], agora: Date): AlertaRisco[] 
     let tipo: TipoAlerta | null = null;
     let desde: Date | null = null;
 
-    if (status === 'carencia' || status === 'bloqueado_cobranca') {
+    if (l.alertaAnual && l.alertaAnualEm && l.alertaAnualEm.getTime() >= t - DIAS_ALERTA_ANUAL * MS_DIA) {
+      tipo = 'anual';
+      desde = l.alertaAnualEm;
+    } else if (status === 'carencia' || status === 'bloqueado_cobranca') {
       tipo = 'cobranca';
       desde = l.inadimplenteDesde ?? agora;
     } else if (status === 'teste' && l.fimDoPeriodo && l.fimDoPeriodo.getTime() > t

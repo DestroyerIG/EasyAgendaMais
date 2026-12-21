@@ -8,6 +8,7 @@ import type { NegocioEmRisco, TipoAlerta } from '@/types/admin';
 import { CAIXA, tempoDesde } from '../formato';
 
 const ALERTA: Record<TipoAlerta, { texto: string; icone: string }> = {
+  anual: { texto: 'Plano anual precisa de atenção', icone: 'receipt_long' },
   cobranca: { texto: 'Cobrança em atraso', icone: 'credit_card_off' },
   teste_sem_onboarding: { texto: 'Teste vence em até 48 h sem configuração concluída', icone: 'hourglass_bottom' },
   whatsapp: { texto: 'WhatsApp desconectado', icone: 'signal_disconnected' },

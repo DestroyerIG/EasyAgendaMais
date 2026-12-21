@@ -56,11 +56,13 @@ describe('indicado ativo', () => {
   });
   it.each<[string, Partial<ContaIndicada>]>([
     ['em dia (e quem cancelou com mês pago, que segue active)', {}],
+    ['no 6º mês de um plano anual', { primeiroPagamentoEm: new Date('2026-07-10T00:00:00Z'), fimDoPeriodo: new Date('2027-07-10T00:00:00Z') }],
     ['pagou durante o teste', { status: 'trialing' }],
     ['próxima cobrança gerada, com o mês pago valendo', { status: 'pending', inadimplenteDesde: new Date('2027-01-09T00:00:00Z') }],
   ])('conta: %s', (_n, p) => expect(indicadoAtivo(conta(p), AGORA)).toBe(true));
   it.each<[string, Partial<ContaIndicada>]>([
     ['teste sem pagar', { status: 'trialing', primeiroPagamentoEm: null }],
+    ['anual estornado, de volta ao teste', { status: 'trialing', primeiroPagamentoEm: null, fimDoPeriodo: new Date('2027-01-15T00:00:00Z') }],
     ['única mensalidade estornada', { primeiroPagamentoEm: null }],
     ['atraso, mesmo na carência', { status: 'past_due', inadimplenteDesde: new Date('2027-01-09T00:00:00Z') }],
     ['Pix vencido', { status: 'unpaid', inadimplenteDesde: new Date('2027-01-01T00:00:00Z') }],

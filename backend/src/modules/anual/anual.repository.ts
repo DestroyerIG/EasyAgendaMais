@@ -5,7 +5,7 @@ import { AppError, NotFoundError } from '../../utils/errors.js';
 import { direcaoTroca } from '../billing/planChange.rules.js';
 import { fimDoPeriodoPago } from '../cortesias/cortesias.rules.js';
 import { JANELA_RENOVACAO_DIAS, anualVigente, periodoComprado } from './anual.rules.js';
-import type { AlertaAnual, ContratoAnual, EstadoAnterior, NovoContrato, PagamentoConfirmado } from './anual.types.js';
+import type { AlertaAnual, ContratoAnual, EstadoAnterior, NovoContrato, PagamentoConfirmado, RenovacaoAAvisar } from './anual.types.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -413,6 +413,58 @@ export const anualRepository = {
     return new Map(linhas.map((l) => [l.providerPaymentId!, { inicio: l.inicio, fim: l.fim }]));
   },
 
+  /** Contratos que chegaram a ser pagos, do mais novo para o mais antigo. */
+  async listarDoNegocio(businessId: string): Promise<ContratoAnual[]> {
+    const linhas = await prisma.contratoAnual.findMany({ where: { businessId, pagoEm: { not: null } }, orderBy: { pagoEm: 'desc' } });
+    return linhas.map(mapear);
+  },
+
+  /** Anuais que acabam em até 30 dias. Quem já renovou (o fim da conta é outro) ou está em cortesia fica de fora. */
+  async aAvisar(agora: Date): Promise<RenovacaoAAvisar[]> {
+    const linhas = await prisma.contratoAnual.findMany({
+      where: {
+        status: 'pago',
+        finalidade: { not: 'upgrade' },
+        fim: { gt: agora, lte: new Date(agora.getTime() + JANELA_RENOVACAO_DIAS * DIA_MS) },
+        business: { active: true, ciclo: 'anual', subscriptionStatus: 'active', cortesiaId: null },
+      },
+      include: {
+        business: {
+          select: {
+            email: true, ownerName: true, plan: true, planoAgendado: true, metadata: true,
+            currentPeriodEnd: true, subscriptionCurrentPeriodEnd: true,
+          },
+        },
+      },
+      orderBy: { fim: 'asc' },
+    });
+    return linhas
+      .filter((l) => (l.business.currentPeriodEnd ?? l.business.subscriptionCurrentPeriodEnd)?.getTime() === l.fim!.getTime())
+      .map((l) => ({
+        contratoId: l.id,
+        businessId: l.businessId,
+        email: l.business.email,
+        nome: l.business.ownerName,
+        plano: normalizePlan(l.business.planoAgendado ?? l.business.plan),
+        metadata: l.business.metadata,
+        fim: l.fim!,
+        pagoEm: l.pagoEm!,
+        aviso30Em: l.aviso30Em,
+        aviso7Em: l.aviso7Em,
+      }));
+  },
+
+  /** false = outra rotina já marcou. */
+  async marcarAviso(id: string, janela: 7 | 30): Promise<boolean> {
+    const coluna = janela === 7 ? 'aviso7Em' : 'aviso30Em';
+    const { count } = await prisma.contratoAnual.updateMany({ where: { id, [coluna]: null }, data: { [coluna]: new Date() } });
+    return count > 0;
+  },
+
+  async desmarcarAviso(id: string, janela: 7 | 30): Promise<void> {
+    await prisma.contratoAnual.update({ where: { id }, data: janela === 7 ? { aviso7Em: null } : { aviso30Em: null } });
+  },
+
   async comLimpezaPendente(): Promise<ContratoAnual[]> {
     const linhas = await prisma.contratoAnual.findMany({ where: { limpezaPendente: true }, orderBy: { pagoEm: 'asc' }, take: 50 });
     return linhas.map(mapear);
@@ -439,6 +491,7 @@ export const anualRepository = {
   },
 
   async alertar(id: string, alerta: AlertaAnual): Promise<void> {
-    await prisma.contratoAnual.update({ where: { id }, data: { alerta, alertaEm: new Date() } });
+    // Um aviso atrasado não reabre um contrato que já foi estornado por inteiro.
+    await prisma.contratoAnual.updateMany({ where: { id, status: { not: 'estornado' } }, data: { alerta, alertaEm: new Date() } });
   },
 };

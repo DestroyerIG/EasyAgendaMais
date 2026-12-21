@@ -551,7 +551,8 @@ O Stripe foi removido (migração `20261104120000_remove_stripe`): não há rota
 | PATCH | `/tenants/:id/block`, `/tenants/:id/unblock`, `/tenants/:id/trial` (estende o teste), `/users/:id/block`, `/users/:id/unblock` |
 | DELETE | `/tenants/:id`, `/coupons/:id` |
 | POST | `/subscriptions/:id/resync`, `/subscriptions/:id/cancel`, `/coupons` |
-| PATCH | `/subscriptions/:id/plan`, `/subscriptions/:id/valor-salao` (valor mensal combinado do Salão), `/subscriptions/:id/status`, `/coupons/:id` |
+| PATCH | `/subscriptions/:id/plan`, `/subscriptions/:id/valor-salao` (valor mensal combinado do Salão), `/subscriptions/:id/valor-anual-salao` (valor do ano), `/subscriptions/:id/status`, `/coupons/:id` |
+| POST | `/subscriptions/:id/anual/:contratoId/estornar` | Pede ao Asaas o estorno do contrato anual. Corpo: `reason`, `confirmation` e `foraDoPrazo` (exigido depois de 7 dias). 409 `ESTORNE_O_MAIS_RECENTE`, `FORA_DO_PRAZO` ou `CONTRATO_NAO_PAGO` |
 
 Depoimentos (`/admin/depoimentos`, também `platform_admin`):
 

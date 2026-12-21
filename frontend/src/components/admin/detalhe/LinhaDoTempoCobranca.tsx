@@ -12,7 +12,7 @@ const STATUS_FATURA: Record<StatusFatura, { rotulo: string; tom: string; ponto: 
   estornado: { rotulo: 'Estornado', tom: 'bg-muted/12 text-muted', ponto: 'bg-muted' },
 };
 
-const ROTULO_TIPO = { mensalidade: 'Mensalidade', upgrade: 'Mudança de plano' } as const;
+const ROTULO_TIPO = { mensalidade: 'Mensalidade', upgrade: 'Mudança de plano', anual: 'Plano anual' } as const;
 
 interface Props {
   proximaCobranca: DetalheNegocio['proximaCobranca'];

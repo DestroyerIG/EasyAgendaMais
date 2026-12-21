@@ -53,6 +53,7 @@ const detalhe = (negocio: Partial<Negocio> = {}, extra: Partial<DetalheNegocio> 
     criadoEm: '2026-03-01T12:00:00.000Z',
     suspensoMotivo: null,
     statusAssinatura: 'active',
+    ciclo: 'mensal',
     fimDoPeriodo: '2026-11-15T12:00:00.000Z',
     temAssinaturaGateway: true,
     jaPagou: true,
@@ -78,6 +79,7 @@ const detalhe = (negocio: Partial<Negocio> = {}, extra: Partial<DetalheNegocio> 
       url: 'https://pagamento.exemplo/f1',
     },
   ],
+  contratosAnuais: [],
   cortesia: { atual: null, historico: [] },
   uso: {
     profissionaisAtivas: 2,
