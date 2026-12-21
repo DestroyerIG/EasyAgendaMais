@@ -1573,6 +1573,12 @@ export const asaasService = {
   },
 
   /** Remove uma cobrança avulsa ainda não paga (Pix do mês, diferença de upgrade). */
+  /** Situação de cada parcela de um parcelamento (no máximo 21). */
+  async statusDasParcelas(installmentId: string): Promise<string[]> {
+    const { data } = (await asaasClient.get(`/installments/${installmentId}/payments?limit=100`)) as { data?: { status?: string }[] };
+    return (data ?? []).map((p) => String(p.status ?? '').toUpperCase());
+  },
+
   async cancelarCobranca(paymentId: string): Promise<void> {
     await asaasClient.delete(`/payments/${paymentId}`);
   },

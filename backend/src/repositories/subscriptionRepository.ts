@@ -321,6 +321,8 @@ export const subscriptionRepository = {
       nextDueDate?: string | Date | null;
       lastPaymentDate?: string | Date | null;
       canceledAt?: string | Date | null;
+      /** Só 'mensal': quem liga o anual é o módulo anual. */
+      ciclo?: 'mensal' | null;
       metadata?: unknown;
     },
     _client: unknown = null
@@ -371,6 +373,7 @@ export const subscriptionRepository = {
           next_due_date = COALESCE(${vencimento}::timestamp, next_due_date, ${fim}::timestamp),
           last_payment_date = COALESCE(${pagoEm}::timestamp, last_payment_date),
           canceled_at = COALESCE(${canceladoEm}::timestamp, canceled_at),
+          ciclo = COALESCE(${payload.ciclo ?? null}::text, ciclo),
           metadata = COALESCE(metadata, '{}'::jsonb) || COALESCE(${metadata}::jsonb, '{}'::jsonb),
           subscription_updated_at = CURRENT_TIMESTAMP
       WHERE id = ${businessId}::uuid
@@ -444,8 +447,9 @@ export const subscriptionRepository = {
       SET subscription_status = CASE WHEN subscription_cancel_at_period_end THEN 'canceled' ELSE 'unpaid' END,
           subscription_updated_at = CURRENT_TIMESTAMP
       -- Pix vence mês a mês; o cartão só expira aqui quando foi cancelado (senão o Asaas cobra de novo).
+      -- O anual nunca renova sozinho, em nenhuma forma de pagamento.
       WHERE (
-        (provider = 'asaas' AND payment_method = 'pix')
+        (provider = 'asaas' AND (payment_method = 'pix' OR ciclo = 'anual'))
         OR (provider = 'asaas' AND payment_method = 'card' AND subscription_cancel_at_period_end
             AND subscription_status <> 'trialing')
       )

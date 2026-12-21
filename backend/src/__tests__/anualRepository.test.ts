@@ -168,6 +168,38 @@ describe.skipIf(!local)('contratos anuais no banco', () => {
     expect(await anualRepository.criar(pedido)).toMatchObject({ reaproveitado: true, contrato: { id: a.contrato.id, providerPaymentId: 'pay_9' } });
   });
 
+  it('a rotina encerra o anual no cartão vencido e não toca no mensal do cartão', async () => {
+    const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
+    await criarNegocio({ ciclo: 'anual', subscriptionStatus: 'active', provider: 'asaas', paymentMethod: 'card', currentPeriodEnd: dias(-1) });
+    const comAnual = negocioId;
+    await criarNegocio({ subscriptionStatus: 'active', provider: 'asaas', paymentMethod: 'card', providerSubscriptionId: 'sub_1', currentPeriodEnd: dias(-1) });
+    const { businessIds } = await subscriptionRepository.expireOneTimeSubscriptions();
+    expect(businessIds).toContain(comAnual);
+    expect(businessIds).not.toContain(negocioId);
+    expect((await prisma.business.findUnique({ where: { id: comAnual } }))!.subscriptionStatus).toBe('unpaid');
+  });
+
+  it('pagar o mensal depois do anual volta o ciclo', async () => {
+    const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
+    await criarNegocio({ ciclo: 'anual' });
+    await subscriptionRepository.updateSubscriptionState(negocioId, { subscriptionStatus: 'active' });
+    expect((await negocio()).ciclo).toBe('anual');
+    await subscriptionRepository.updateSubscriptionState(negocioId, { ciclo: 'mensal' });
+    expect((await negocio()).ciclo).toBe('mensal');
+  });
+
+  it('limpeza concluída some da fila e apaga só o próprio alerta', async () => {
+    const c = await novo();
+    await pagar(c.id);
+    const naFila = async () => (await anualRepository.comLimpezaPendente()).some((x) => x.id === c.id);
+    expect(await naFila()).toBe(true);
+    await anualRepository.alertar(c.id, 'assinatura_mensal_ativa');
+    await anualRepository.concluirLimpeza(c.id);
+    expect(await naFila()).toBe(false);
+    expect((await anualRepository.vigenteDoNegocio(negocioId))).toMatchObject({ id: c.id, alerta: null });
+    expect((await anualRepository.periodosPorCobranca(negocioId)).get(`pay_${c.id}`)).toEqual({ inicio: dias(5), fim: somarUmAno(dias(5)) });
+  });
+
   it('acha o contrato pela referência, pelo checkout, pelo parcelamento e pela cobrança', async () => {
     const c = await novo();
     await anualRepository.gravarCheckout(c.id, `chk_${c.id}`);

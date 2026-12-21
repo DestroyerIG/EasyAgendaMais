@@ -30,6 +30,8 @@ const asaas = vi.hoisted(() => ({
   getPaymentWithPixData: vi.fn(),
 }));
 
+// Nenhuma cobrança destes testes é de contrato anual (anualConvivencia.test.ts cobre esse caso).
+vi.mock('../modules/anual/anual.webhook.js', () => ({ contratoDoAviso: async () => null, tratarAvisoAnual: vi.fn() }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: repo }));
 vi.mock('../integrations/asaas/service.js', () => ({ asaasService: asaas }));
 vi.mock('../modules/conta/estadoConta.service.js', () => ({ estadoContaService: { invalidar: vi.fn() } }));

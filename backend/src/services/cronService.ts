@@ -7,6 +7,7 @@ import { subscriptionRepository } from '../repositories/subscriptionRepository.j
 // @ts-ignore — sendWhatsAppMessage is a legacy JS service not yet typed
 import { sendWhatsAppMessage } from './whatsapp/index.js';
 import { inboxCron } from '../modules/whatsappInbox/inbox.cron.js';
+import { anualRotina } from '../modules/anual/anual.rotina.js';
 import { planChangeService } from '../modules/billing/planChange.service.js';
 import { gratuidadeService } from '../modules/cortesias/gratuidade.service.js';
 import { filaEnvios } from '../modules/whatsappFila/fila.service.js';
@@ -319,6 +320,16 @@ export const startReminderCron = (): void => {
       logger.error({ err: error }, 'Erro ao expirar assinaturas one-time');
     }
   });
+
+  // Anual pago com o Asaas fora do ar: termina de remover a assinatura mensal e os Pix abertos.
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      const prontos = await anualRotina.limparPendentes();
+      if (prontos > 0) logger.info({ prontos }, 'Cobranças mensais removidas depois da compra do anual');
+    } catch (error) {
+      logger.error({ err: error }, 'Erro ao concluir a troca para o plano anual');
+    }
+  }, { noOverlap: true });
 
   // Clube e pacotes: cobrança do ciclo seguinte, atraso, pacotes vencidos e adesões abandonadas.
   cron.schedule('25 * * * *', async () => {

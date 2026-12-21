@@ -300,7 +300,7 @@ export const anualRepository = {
         });
       }
       return mapear(
-        await tx.contratoAnual.update({ where: { id }, data: { alerta, alertaEm: alerta ? agora : null, limpezaPendente: false } }),
+        await tx.contratoAnual.update({ where: { id }, data: { alerta, alertaEm: alerta ? agora : null } }),
       );
     });
   },
@@ -322,6 +322,36 @@ export const anualRepository = {
       if (vigente(n, agora) && c.fim && c.fim > agora) await gravarNegocio(tx, n, { status: 'unpaid' });
       return c;
     });
+  },
+
+  /** Contrato que sustenta a assinatura anual de hoje (o de fim mais distante). */
+  async vigenteDoNegocio(businessId: string): Promise<ContratoAnual | null> {
+    const l = await prisma.contratoAnual.findFirst({
+      where: { businessId, status: 'pago', finalidade: { not: 'upgrade' }, fim: { gt: new Date() } },
+      orderBy: { fim: 'desc' },
+    });
+    return l && mapear(l);
+  },
+
+  /** Períodos por cobrança, para as faturas. */
+  async periodosPorCobranca(businessId: string): Promise<Map<string, { inicio: Date | null; fim: Date | null }>> {
+    const linhas = await prisma.contratoAnual.findMany({
+      where: { businessId, providerPaymentId: { not: null } },
+      select: { providerPaymentId: true, inicio: true, fim: true },
+    });
+    return new Map(linhas.map((l) => [l.providerPaymentId!, { inicio: l.inicio, fim: l.fim }]));
+  },
+
+  async comLimpezaPendente(): Promise<ContratoAnual[]> {
+    const linhas = await prisma.contratoAnual.findMany({ where: { limpezaPendente: true }, orderBy: { pagoEm: 'asc' }, take: 50 });
+    return linhas.map(mapear);
+  },
+
+  async concluirLimpeza(id: string): Promise<void> {
+    await prisma.$transaction([
+      prisma.contratoAnual.update({ where: { id }, data: { limpezaPendente: false, atualizadoEm: new Date() } }),
+      prisma.contratoAnual.updateMany({ where: { id, alerta: 'assinatura_mensal_ativa' }, data: { alerta: null, alertaEm: null } }),
+    ]);
   },
 
   async alertar(id: string, alerta: AlertaAnual): Promise<void> {

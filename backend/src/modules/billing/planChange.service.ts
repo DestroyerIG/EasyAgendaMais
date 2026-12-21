@@ -7,6 +7,7 @@ import { asaasService } from '../../integrations/asaas/service.js';
 import { asaasClient } from '../../integrations/asaas/client.js';
 import { mapAsaasStatusToInternalStatus, resolveBillingProviderFromContext } from '../../services/billing/statusMapper.js';
 import type { PlanId } from '../../types/domain.js';
+import { recusarSeAnual } from '../anual/anual.guarda.js';
 import { semACortesia } from '../cortesias/cortesias.rules.js';
 import { planChangeRepository } from './planChange.repository.js';
 import { valorMensal, valorMensalOuErro } from '../../config/valorPlano.js';
@@ -216,6 +217,7 @@ const upgradeAvulso = async (ctx: Contexto, atual: PlanId, novo: PlanId, forma: 
 export const planChangeService = {
   async previa(businessId: string, plano: PlanId): Promise<PreviaTroca> {
     const ctx = await carregar(businessId);
+    recusarSeAnual(ctx);
     const forma = formaDaAssinatura(ctx);
     const { atual, direcao } = validarPlano(ctx, plano);
     const { inicio, fim } = periodo(ctx);
@@ -253,6 +255,7 @@ export const planChangeService = {
 
   async trocar(businessId: string, plano: PlanId): Promise<ResultadoTroca> {
     const ctx = await carregar(businessId);
+    recusarSeAnual(ctx);
     const forma = formaDaAssinatura(ctx);
     const { atual, direcao } = validarPlano(ctx, plano);
     valorMensalOuErro(ctx, plano);
@@ -274,6 +277,7 @@ export const planChangeService = {
 
   async cancelar(businessId: string): Promise<{ cancelado: 'downgrade' | 'upgrade' }> {
     const ctx = await carregar(businessId);
+    recusarSeAnual(ctx);
 
     if (ctx.plano_agendado) {
       await valorDaAssinaturaCartao(ctx, normalizePlan(ctx.plan));

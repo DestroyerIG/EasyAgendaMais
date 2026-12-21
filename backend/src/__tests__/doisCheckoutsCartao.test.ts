@@ -31,6 +31,8 @@ const asaas = vi.hoisted(() => ({
 const cupons = vi.hoisted(() => ({ validate: vi.fn(), reserve: vi.fn(), release: vi.fn() }));
 const ind = vi.hoisted(() => ({ descontoDoNegocio: vi.fn(), gastarDesconto: vi.fn(), devolverDesconto: vi.fn() }));
 
+// Nenhuma cobrança destes testes é de contrato anual (anualConvivencia.test.ts cobre esse caso).
+vi.mock('../modules/anual/anual.webhook.js', () => ({ contratoDoAviso: async () => null, tratarAvisoAnual: vi.fn() }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: repo }));
 vi.mock('../integrations/asaas/service.js', () => ({ asaasService: asaas }));
 vi.mock('../services/couponService.js', () => ({ couponService: cupons }));
