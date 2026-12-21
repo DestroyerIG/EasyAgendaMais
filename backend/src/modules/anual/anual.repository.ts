@@ -89,6 +89,52 @@ const statusRestaurado = (e: EstadoAnterior, agora: Date): string => {
   return e.status === 'trialing' ? 'incomplete' : 'unpaid';
 };
 
+/**
+ * O estado anterior pode ser o de outra compra que já foi devolvida (as duas pagas por engano, a mais antiga
+ * devolvida primeiro): nesse caso vale o que havia antes dela, e o aviso dela está resolvido.
+ */
+const semOsJaEstornados = async (tx: Tx, c: ContratoAnual, inicial: EstadoAnterior): Promise<EstadoAnterior> => {
+  let antes = inicial;
+  for (;;) {
+    const base = { businessId: c.businessId, status: 'estornado', id: { not: c.id } };
+    const devolvido: Linha | null =
+      c.finalidade === 'upgrade'
+        ? await tx.contratoAnual.findFirst({
+            where: { ...base, finalidade: 'upgrade', plano: antes.plan, fim: c.fim, alerta: 'estorno_fora_de_ordem' },
+            orderBy: { pagoEm: 'desc' },
+          })
+        : antes.ciclo === 'anual' && antes.providerPaymentId
+          ? await tx.contratoAnual.findFirst({
+              where: { ...base, finalidade: { not: 'upgrade' }, providerPaymentId: antes.providerPaymentId },
+            })
+          : null;
+    const anterior = devolvido && mapear(devolvido).estadoAnterior;
+    if (!devolvido || !anterior) return antes;
+    await tx.contratoAnual.updateMany({
+      where: { id: devolvido.id, alerta: 'estorno_fora_de_ordem' },
+      data: { alerta: null, alertaEm: null },
+    });
+    antes = anterior;
+  }
+};
+
+const mudarAssinaturas = (
+  id: string,
+  mudar: (e: EstadoAnterior) => EstadoAnterior,
+  pendente: (e: EstadoAnterior) => boolean,
+): Promise<ContratoAnual> =>
+  prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM contratos_anuais WHERE id = ${id}::uuid FOR UPDATE`;
+    const atual = mapear(await tx.contratoAnual.findUniqueOrThrow({ where: { id } }));
+    const estado = mudar(atual.estadoAnterior ?? ({} as EstadoAnterior));
+    return mapear(
+      await tx.contratoAnual.update({
+        where: { id },
+        data: { estadoAnterior: estado as unknown as Prisma.InputJsonValue, limpezaPendente: pendente(estado), atualizadoEm: new Date() },
+      }),
+    );
+  });
+
 export const anualRepository = {
   /**
    * Registra o pedido. O mesmo Pix pedido de novo devolve o contrato que já tem cobrança; enquanto a
@@ -101,7 +147,7 @@ export const anualRepository = {
       const igual = await tx.contratoAnual.findFirst({
         where: {
           businessId: d.businessId, status: 'aguardando', plano: d.plano, finalidade: d.finalidade, forma: d.forma,
-          valorTotal: d.valorTotal, cupom: d.cupom, checkoutId: null,
+          valorTotal: d.valorTotal, cupom: d.cupom, fim: d.fim ?? null, checkoutId: null,
           criadoEm: { gt: new Date(agora - PIX_REAPROVEITAVEL_MS) },
         },
         orderBy: { criadoEm: 'desc' },
@@ -171,6 +217,8 @@ export const anualRepository = {
 
       const agora = new Date();
       const atual = normalizePlan(planoDe(n));
+      // Plano menor na fila: é ele que o ano em vigor pagou.
+      const naFila = n.planoAgendado && n.planoAgendadoEm ? normalizePlan(n.planoAgendado) : null;
       const novo = normalizePlan(c.plano);
       const comAnual = vigente(n, agora);
       const fimAtual = fimDe(n);
@@ -179,12 +227,14 @@ export const anualRepository = {
       let fim = agora;
 
       if (c.finalidade === 'upgrade') {
-        if (!comAnual) alerta = 'upgrade_sem_anual';
-        else {
-          fim = fimAtual!;
-          if (direcaoTroca(atual, novo) !== 'upgrade') alerta = 'pagamento_duplicado';
-          else await gravarNegocio(tx, n, { plan: novo, desiredPlan: novo, planoAgendado: null, planoAgendadoEm: null });
-        }
+        if (comAnual) fim = fimAtual!;
+        // A diferença foi calculada até c.fim: se o ano foi renovado antes de pagar, ela não cobre o novo prazo.
+        if (!comAnual || (c.fim && c.fim.getTime() !== fim.getTime())) alerta = 'upgrade_sem_anual';
+        else if (direcaoTroca(naFila ?? atual, novo) !== 'upgrade') alerta = 'pagamento_duplicado';
+        else if (direcaoTroca(atual, novo) === 'downgrade') {
+          // O plano de hoje é maior que o comprado: segue até a data da troca, e o comprado entra na fila.
+          await gravarNegocio(tx, n, { desiredPlan: novo, planoAgendado: novo });
+        } else await gravarNegocio(tx, n, { plan: novo, desiredPlan: novo, planoAgendado: null, planoAgendadoEm: null });
       } else {
         ({ inicio, fim } = periodoComprado(fimDoPeriodoPago({ status: statusDe(n), fimDoPeriodo: fimAtual }), agora));
         // Renovar só é possível nos últimos 30 dias: com mais que isso pela frente, o ano foi pago duas vezes.
@@ -195,7 +245,8 @@ export const anualRepository = {
           status: 'active',
           desiredPlan: novo,
           planoAgendado: depois ? novo : null,
-          planoAgendadoEm: depois ? inicio : null,
+          // Pago duas vezes: o plano menor continua entrando na data do primeiro.
+          planoAgendadoEm: depois ? (naFila === novo ? n.planoAgendadoEm : inicio) : null,
           ciclo: 'anual',
           provider: 'asaas',
           paymentMethod: pago.forma,
@@ -239,7 +290,7 @@ export const anualRepository = {
             alertaEm: alerta ? agora : null,
             providerPaymentId: pago.paymentId,
             providerInstallmentId: pago.installmentId,
-            estadoAnterior: fotografar(n) as unknown as Prisma.InputJsonValue,
+            ...(c.finalidade === 'upgrade' && alerta ? {} : { estadoAnterior: fotografar(n) as unknown as Prisma.InputJsonValue }),
             limpezaPendente: c.finalidade !== 'upgrade',
             atualizadoEm: agora,
           },
@@ -254,8 +305,10 @@ export const anualRepository = {
       const dono = await tx.contratoAnual.findUnique({ where: { id }, select: { businessId: true } });
       if (!dono) return null;
       const n = await travar(tx, dono.businessId);
+      const contestado = (await tx.contratoAnual.count({ where: { id, status: 'contestado' } })) > 0;
+      // Também antes da confirmação: assim, uma confirmação atrasada não libera um ano já devolvido.
       const { count } = await tx.contratoAnual.updateMany({
-        where: { id, status: { in: ['pago', 'contestado'] } },
+        where: { id, status: { not: 'estornado' } },
         data: { status: 'estornado', atualizadoEm: new Date() },
       });
       if (count === 0) return null;
@@ -269,15 +322,33 @@ export const anualRepository = {
         });
       }
 
-      const antes = c.estadoAnterior;
-      const aindaVale = n.ciclo === 'anual' && !!antes && fimDe(n)?.getTime() === c.fim?.getTime();
+      const aindaVale =
+        n.ciclo === 'anual' &&
+        fimDe(n)?.getTime() === c.fim?.getTime() &&
+        // Outro upgrade veio por cima: quem está valendo é ele.
+        (c.finalidade !== 'upgrade' || [planoDe(n), n.planoAgendado].includes(c.plano));
       let alerta: AlertaAnual | null = null;
-      // Upgrade que não chegou a valer não tem o que desfazer.
-      const semEfeito = c.finalidade === 'upgrade' && c.alerta !== null;
-      if (!semEfeito && !aindaVale) alerta = 'estorno_fora_de_ordem';
-      else if (!semEfeito && antes && c.finalidade === 'upgrade') {
-        await gravarNegocio(tx, n, { plan: antes.plan, desiredPlan: antes.plan });
-      } else if (!semEfeito && antes) {
+      const antes = c.estadoAnterior && aindaVale ? await semOsJaEstornados(tx, c, c.estadoAnterior) : null;
+      if (c.estadoAnterior && !antes) alerta = 'estorno_fora_de_ordem';
+      else if (antes && c.finalidade === 'upgrade') {
+        const em = dataOuNull(antes.planoAgendadoEm);
+        const trocou = !!antes.planoAgendado && !!em && em <= agora;
+        const plan = trocou ? antes.planoAgendado! : antes.plan;
+        // A contestação do upgrade parou a conta inteira: o ano que segue pago volta a valer.
+        const religar =
+          contestado &&
+          statusDe(n) === 'unpaid' &&
+          (await tx.contratoAnual.count({
+            where: { businessId: c.businessId, status: 'pago', finalidade: { not: 'upgrade' }, fim: { gt: agora } },
+          })) > 0;
+        await gravarNegocio(tx, n, {
+          plan,
+          ...(religar ? { status: 'active' } : {}),
+          desiredPlan: antes.planoAgendado ?? plan,
+          planoAgendado: trocou ? null : antes.planoAgendado,
+          planoAgendadoEm: trocou ? null : em,
+        });
+      } else if (antes) {
         const fim = dataOuNull(antes.fim);
         const inicio = dataOuNull(antes.inicio);
         await gravarNegocio(tx, n, {
@@ -313,13 +384,13 @@ export const anualRepository = {
       const n = await travar(tx, dono.businessId);
       const agora = new Date();
       const { count } = await tx.contratoAnual.updateMany({
-        where: { id, status: 'pago' },
+        where: { id, status: { in: ['aguardando', 'cancelado', 'pago'] } },
         data: { status: 'contestado', alerta: 'contestacao', alertaEm: agora, atualizadoEm: agora },
       });
       if (count === 0) return null;
       const c = mapear(await tx.contratoAnual.findUniqueOrThrow({ where: { id } }));
-      // Ano que já acabou não derruba a conta de hoje.
-      if (vigente(n, agora) && c.fim && c.fim > agora) await gravarNegocio(tx, n, { status: 'unpaid' });
+      // Ano que já acabou, ou que nunca valeu, não derruba a conta de hoje.
+      if (c.estadoAnterior && vigente(n, agora) && c.fim && c.fim > agora) await gravarNegocio(tx, n, { status: 'unpaid' });
       return c;
     });
   },
@@ -347,11 +418,24 @@ export const anualRepository = {
     return linhas.map(mapear);
   },
 
-  async concluirLimpeza(id: string): Promise<void> {
-    await prisma.$transaction([
-      prisma.contratoAnual.update({ where: { id }, data: { limpezaPendente: false, atualizadoEm: new Date() } }),
-      prisma.contratoAnual.updateMany({ where: { id, alerta: 'assinatura_mensal_ativa' }, data: { alerta: null, alertaEm: null } }),
-    ]);
+  /** Assinatura mensal que apareceu com o ano já pago: fica na fila até sair do Asaas. */
+  async agendarRemocao(id: string, subscriptionId: string): Promise<ContratoAnual> {
+    return mudarAssinaturas(id, (e) => ({
+      ...e,
+      assinaturasExtras: [...new Set([...(e.assinaturasExtras ?? []), subscriptionId])],
+    }), () => true);
+  },
+
+  /** `removidas` são as que saíram do Asaas; outra que tenha entrado na fila enquanto isso continua nela. */
+  async concluirLimpeza(id: string, removidas: string[]): Promise<void> {
+    const c = await mudarAssinaturas(id, (e) => ({
+      ...e,
+      assinaturasExtras: (e.assinaturasExtras ?? []).filter((s) => !removidas.includes(s)),
+      assinaturasRemovidas: [...new Set([...(e.assinaturasRemovidas ?? []), ...removidas])],
+    }), (e) => (e.assinaturasExtras ?? []).length > 0);
+    if (!c.limpezaPendente) {
+      await prisma.contratoAnual.updateMany({ where: { id, alerta: 'assinatura_mensal_ativa' }, data: { alerta: null, alertaEm: null } });
+    }
   },
 
   async alertar(id: string, alerta: AlertaAnual): Promise<void> {

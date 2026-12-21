@@ -11,7 +11,7 @@ const asaas = vi.hoisted(() => ({
   resolveBillingPeriodFromPayment: vi.fn(() => ({ periodStart: new Date('2027-03-10T12:00:00Z'), periodEnd: new Date('2027-04-10T12:00:00Z') })),
   buscarAssinatura: vi.fn(), cancelSubscription: vi.fn(), criarCheckoutCartao: vi.fn(), getPaymentWithPixData: vi.fn(), getPayment: vi.fn(),
 }));
-const webhook = vi.hoisted(() => ({ contratoDoAviso: vi.fn(), tratarAvisoAnual: vi.fn() }));
+const webhook = vi.hoisted(() => ({ contratoDoAviso: vi.fn(), tratarAvisoAnual: vi.fn(), removerAssinaturaNoAnual: vi.fn() }));
 const anual = vi.hoisted(() => ({ vigenteDoNegocio: vi.fn(), alertar: vi.fn() }));
 
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: subs }));
@@ -74,7 +74,13 @@ describe('avisos do Asaas', () => {
     expect(subs.updateSubscriptionState).not.toHaveBeenCalled();
     expect(subs.upsertBillingPayment).toHaveBeenCalledWith(expect.objectContaining({ providerPaymentId: 'pay_mensal' }), null);
     expect(anual.alertar).toHaveBeenCalledWith('c1', 'mensalidade_paga_no_anual');
-    expect(asaas.cancelSubscription).toHaveBeenCalledWith('sub_velha');
+    expect(webhook.removerAssinaturaNoAnual).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }), 'sub_velha');
+  });
+
+  it('assinatura do cartão criada depois do anual é removida já na cobrança pendente, antes de cobrar', async () => {
+    await receber('PAYMENT_CREATED', mensalidade({ status: 'PENDING', confirmedDate: null, dueDate: '2027-03-20', subscription: 'sub_nova' }));
+    expect(webhook.removerAssinaturaNoAnual).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }), 'sub_nova');
+    expect(anual.alertar).not.toHaveBeenCalled();
   });
 
   it('recebimento de mensalidade antiga, já paga, só registra', async () => {
@@ -94,7 +100,7 @@ describe('avisos do Asaas', () => {
   it('mensalidade paga depois do fim do anual volta para o mensal', async () => {
     subs.getBusinessBillingContext.mockResolvedValue(negocio({ subscription_status: 'unpaid', payment_method: 'pix', current_period_end: new Date('2027-03-01') }));
     await receber('PAYMENT_RECEIVED', mensalidade({ status: 'RECEIVED', billingType: 'PIX', subscription: null }));
-    expect(subs.updateSubscriptionState).toHaveBeenCalledWith(ID, expect.objectContaining({ subscriptionStatus: 'active', ciclo: 'mensal' }), null);
+    expect(subs.updateSubscriptionState).toHaveBeenCalledWith(ID, expect.objectContaining({ subscriptionStatus: 'active', ciclo: 'mensal', seMensal: true }), null);
   });
 });
 

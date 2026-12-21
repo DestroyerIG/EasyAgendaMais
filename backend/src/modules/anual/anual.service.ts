@@ -64,22 +64,27 @@ const montarUpgrade = (ctx: Contexto, plano: PlanId, agora: Date): Pedido => {
     throw new AppError('Você ainda não tem um plano anual em vigor.', 409, 'SEM_ANUAL');
   }
   const atual = normalizePlan(ctx.plan);
-  if (direcaoTroca(atual, plano) !== 'upgrade') {
+  // Comprou um plano menor com o maior ainda correndo: o ano pago é o do plano que está na fila.
+  const em = dataOuNull(ctx.plano_agendado_em);
+  const pago = ctx.plano_agendado && em ? normalizePlan(ctx.plano_agendado) : atual;
+  if (direcaoTroca(pago, plano) !== 'upgrade') {
     throw new AppError(
-      `Durante o ano, só dá para mudar para um plano maior que o ${PLAN_CATALOG[atual].nome}.`,
+      `Durante o ano, só dá para mudar para um plano maior que o ${PLAN_CATALOG[pago].nome}.`,
       400,
       'PLANO_INVALIDO',
     );
   }
   const novo = valorAnualOuErro(ctx, plano);
-  const { valor } = diferencaUpgrade({ atual: valorAnual(ctx, atual) ?? 0, novo, fim, agora });
+  const fila = pago !== atual && em ? { valor: valorAnual(ctx, pago) ?? 0, em } : null;
+  const { valor } = diferencaUpgrade({ atual: valorAnual(ctx, atual) ?? 0, novo, fim, agora, fila });
+  const valeEm = fila && direcaoTroca(atual, plano) === 'downgrade' && fila.em > agora ? fila.em : agora;
   return {
     ctx,
     cupomId: null,
     cupomCodigo: null,
     previa: {
       finalidade: 'upgrade', valorTabela: valor, desconto: 0, origemDesconto: null, valorTotal: valor,
-      parcelasMax: parcelasMax(valor), inicio: agora.toISOString(), fim: fim.toISOString(), planoValeEm: agora.toISOString(),
+      parcelasMax: parcelasMax(valor), inicio: agora.toISOString(), fim: fim.toISOString(), planoValeEm: valeEm.toISOString(),
     },
   };
 };
@@ -227,6 +232,7 @@ export const anualService = {
       forma: pedido.paymentMethod,
       cupom: cupomCodigo,
       indicacao: previa.origemDesconto === 'indicacao',
+      ...(previa.finalidade === 'upgrade' ? { fim: new Date(previa.fim) } : {}),
     });
     if (reaproveitado) return pixJaAberto(contrato);
 

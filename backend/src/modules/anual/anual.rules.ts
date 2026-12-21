@@ -43,13 +43,22 @@ export const parcelasMax = (total: number): number =>
 export const totalComDesconto = (valorAnual: number, desconto: number): number =>
   Math.max(COBRANCA_MINIMA, centavos(valorAnual - desconto));
 
-/** (anual novo − anual atual) × dias que faltam ÷ 365, arredondado para baixo em centavos. */
-export function diferencaUpgrade(p: { atual: number; novo: number; fim: Date; agora: Date }): {
-  valor: number;
-  dias: number;
-} {
+/**
+ * (anual novo − anual atual) × dias que faltam ÷ 365, arredondado para baixo em centavos.
+ * Com um plano menor na fila (o ano pago é o dele), os dias até a troca contam sobre o plano de hoje e o resto
+ * sobre o da fila. Dias em que o plano de hoje já é igual ou maior que o novo não custam nada.
+ */
+export function diferencaUpgrade(p: {
+  atual: number;
+  novo: number;
+  fim: Date;
+  agora: Date;
+  fila?: { valor: number; em: Date } | null;
+}): { valor: number; dias: number } {
   const dias = Math.max(0, Math.ceil((p.fim.getTime() - p.agora.getTime()) / DIA_MS));
-  const bruto = Math.floor((((p.novo - p.atual) * dias) / 365) * 100 + 1e-6) / 100;
+  const ateTroca = p.fila ? Math.min(dias, Math.max(0, Math.ceil((p.fila.em.getTime() - p.agora.getTime()) / DIA_MS))) : dias;
+  const soma = Math.max(0, p.novo - p.atual) * ateTroca + (p.fila ? (p.novo - p.fila.valor) * (dias - ateTroca) : 0);
+  const bruto = Math.floor((soma / 365) * 100 + 1e-6) / 100;
   return { valor: bruto < COBRANCA_MINIMA ? 0 : bruto, dias };
 }
 

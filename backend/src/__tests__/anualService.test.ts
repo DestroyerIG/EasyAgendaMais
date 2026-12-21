@@ -222,6 +222,25 @@ describe('compra', () => {
     nadaNoAsaas();
   });
 
+  it('com o Solo anual na fila, o upgrade cobra a partir do Solo que foi pago', async () => {
+    const naFila = (plan: string) => anual(plan, 375, { plano_agendado: 'basico', plano_agendado_em: dias(10), metadata: { valorAnualCombinado: 1998.8 } });
+    subs.getBusinessBillingContext.mockResolvedValue(naFila('profissional'));
+    // Equipe: já está nele por 10 dias; paga só os 365 do ano.
+    expect(await previa({ finalidade: 'upgrade' })).toMatchObject({ valorTotal: 480, planoValeEm: AGORA.toISOString() });
+    // Salão: 10 dias sobre o Equipe (28,49) e 365 sobre o Solo (1520).
+    expect(await previa({ finalidade: 'upgrade', plan: 'premium' })).toMatchObject({ valorTotal: 1548.49 });
+    await expect(previa({ finalidade: 'upgrade', plan: 'basico' })).rejects.toMatchObject({ code: 'PLANO_INVALIDO' });
+    // Do Salão para o Equipe: nada a cobrar pelos dias do Salão, e o Equipe entra na data da troca.
+    subs.getBusinessBillingContext.mockResolvedValue(naFila('premium'));
+    expect(await previa({ finalidade: 'upgrade' })).toMatchObject({ valorTotal: 480, planoValeEm: dias(10).toISOString() });
+  });
+
+  it('o upgrade guarda a data de fim para a qual foi calculado', async () => {
+    subs.getBusinessBillingContext.mockResolvedValue(anual('basico', 182));
+    await comprar({ finalidade: 'upgrade', paymentMethod: 'pix' });
+    expect(repo.criar).toHaveBeenCalledWith(expect.objectContaining({ finalidade: 'upgrade', fim: dias(182) }));
+  });
+
   it('renovação e upgrade não usam cupom nem indicação', async () => {
     indicacoes.descontoDisponivel.mockResolvedValue({ nome: 'Ana', percentual: 30, valor: 29.97 });
     subs.getBusinessBillingContext.mockResolvedValue(anual('basico', 20));

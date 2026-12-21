@@ -1,3 +1,4 @@
+import { AppError } from '../utils/errors.js';
 import { prisma } from '../config/prisma.js';
 import { Prisma } from '@prisma/client';
 
@@ -10,6 +11,18 @@ const normalizeJsonb = (value: unknown): string | null => {
 };
 
 /** Cortesia do negócio (programa de embaixadores), com o plano e o status que a cobrança teria sem ela. */
+/**
+ * Condição de quem ainda não tem o ano pago. Vai no WHERE da gravação, e não numa leitura antes dela: o anual
+ * pode ser confirmado no meio do tratamento de um aviso mensal, e os 12 meses virariam um.
+ */
+const SEM_ANUAL_VIGENTE = Prisma.sql`NOT (
+  ciclo = 'anual'
+  AND COALESCE(current_period_end, subscription_current_period_end, '-infinity') > NOW()
+  AND COALESCE((SELECT c.status_assinatura_anterior FROM cortesias c WHERE c.id = cortesia_id), subscription_status) = 'active'
+)`;
+/** O aviso falha e o Asaas o repete: na volta, ele é tratado como mensalidade durante o anual. */
+const anualJaPago = (): AppError => new AppError('O plano anual foi pago enquanto esta cobrança era tratada.', 409, 'ANUAL_VIGENTE');
+
 const COLUNAS_CORTESIA = Prisma.sql`
   cortesia_id,
   (SELECT c.situacao FROM cortesias c WHERE c.id = businesses.cortesia_id) AS cortesia_situacao,
@@ -166,6 +179,7 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
+             ciclo,
              metadata,
              ${COLUNAS_CORTESIA}
       FROM businesses
@@ -234,7 +248,7 @@ export const subscriptionRepository = {
     businessId: string,
     { subscriptionId, customerId, fimDoTeste }: { subscriptionId: string; customerId: string | null; fimDoTeste: Date },
   ): Promise<void> {
-    await prisma.$queryRaw(Prisma.sql`
+    const ligados = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       UPDATE businesses
       SET provider = 'asaas',
           payment_method = 'card',
@@ -243,8 +257,10 @@ export const subscriptionRepository = {
           subscription_current_period_end = ${fimDoTeste}::timestamp,
           subscription_cancel_at_period_end = false,
           subscription_updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${businessId}::uuid
+      WHERE id = ${businessId}::uuid AND ${SEM_ANUAL_VIGENTE}
+      RETURNING id
     `);
+    if (ligados.length === 0) throw anualJaPago();
   },
 
   async findByProviderSubscriptionId(provider: string, providerSubscriptionId: string, _client: unknown = null): Promise<Record<string, unknown> | null> {
@@ -264,6 +280,7 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
+             ciclo,
              metadata,
              ${COLUNAS_CORTESIA}
       FROM businesses
@@ -292,6 +309,7 @@ export const subscriptionRepository = {
              next_due_date,
              last_payment_date,
              canceled_at,
+             ciclo,
              metadata,
              ${COLUNAS_CORTESIA}
       FROM businesses
@@ -323,6 +341,8 @@ export const subscriptionRepository = {
       canceledAt?: string | Date | null;
       /** Só 'mensal': quem liga o anual é o módulo anual. */
       ciclo?: 'mensal' | null;
+      /** Gravação do fluxo mensal: recusada (409) se o anual foi pago depois que o contexto foi lido. */
+      seMensal?: boolean;
       metadata?: unknown;
     },
     _client: unknown = null
@@ -352,7 +372,7 @@ export const subscriptionRepository = {
         SET plano_anterior = COALESCE(${plano}::text, plano_anterior),
             status_assinatura_anterior = COALESCE(${status}::text, status_assinatura_anterior),
             atualizado_em = now()
-        WHERE id = (SELECT b.cortesia_id FROM businesses b WHERE b.id = ${businessId}::uuid)
+        WHERE id = (SELECT b.cortesia_id FROM businesses b WHERE b.id = ${businessId}::uuid AND ${payload.seMensal ? SEM_ANUAL_VIGENTE : Prisma.sql`TRUE`})
       )
       UPDATE businesses
       SET plan = CASE WHEN cortesia_id IS NULL THEN COALESCE(${plano}::text, plan) ELSE plan END,
@@ -376,7 +396,7 @@ export const subscriptionRepository = {
           ciclo = COALESCE(${payload.ciclo ?? null}::text, ciclo),
           metadata = COALESCE(metadata, '{}'::jsonb) || COALESCE(${metadata}::jsonb, '{}'::jsonb),
           subscription_updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${businessId}::uuid
+      WHERE id = ${businessId}::uuid AND ${payload.seMensal ? SEM_ANUAL_VIGENTE : Prisma.sql`TRUE`}
       RETURNING id, plan, subscription_status,
                 subscription_current_period_start,
                 subscription_current_period_end,
@@ -394,6 +414,7 @@ export const subscriptionRepository = {
                 metadata
     `);
 
+    if (payload.seMensal && result.length === 0) throw anualJaPago();
     return result[0] || null;
   },
 

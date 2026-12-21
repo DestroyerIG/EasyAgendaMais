@@ -37,6 +37,10 @@ export interface EstadoAnterior {
   planoAgendadoEm: string | null;
   cancelAtPeriodEnd: boolean;
   lastPaymentDate: string | null;
+  /** Assinaturas mensais do cartão que apareceram depois do pagamento e ainda precisam sair do Asaas. */
+  assinaturasExtras?: string[];
+  /** As que já saíram. Existir quer dizer que a primeira limpeza terminou. */
+  assinaturasRemovidas?: string[];
 }
 
 export interface ContratoAnual {
@@ -57,6 +61,7 @@ export interface ContratoAnual {
   providerInstallmentId: string | null;
   inicio: Date | null;
   fim: Date | null;
+  /** null = o pagamento não mudou a conta (ainda não pago, ou upgrade sem efeito): não há o que desfazer. */
   estadoAnterior: EstadoAnterior | null;
   limpezaPendente: boolean;
   alerta: AlertaAnual | null;
@@ -67,7 +72,10 @@ export interface ContratoAnual {
 export type NovoContrato = Pick<
   ContratoAnual,
   'businessId' | 'plano' | 'finalidade' | 'valorTabela' | 'desconto' | 'valorTotal' | 'forma' | 'cupom' | 'indicacao'
->;
+> & {
+  /** Upgrade: fim do ano para o qual a diferença foi calculada. */
+  fim?: Date | null;
+};
 
 export interface PagamentoConfirmado {
   /** null na diferença de upgrade que saiu sem cobrança. */

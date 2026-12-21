@@ -54,25 +54,29 @@ const cancelarOutrosPix = async (c: ContratoAnual): Promise<void> => {
 /**
  * Depois do pagamento: a assinatura mensal do cartão sai do Asaas (nunca duas cobrando), os Pix abertos são
  * cancelados e o desconto é gasto. Pode rodar de novo sem efeito. false = tentar mais tarde.
+ * Depois da primeira vez, só remove assinaturas novas: outro desconto que a cliente ganhou não é gasto.
  */
 export async function limparMensal(c: ContratoAnual): Promise<boolean> {
   try {
-    const assinatura = c.estadoAnterior?.subscriptionId;
-    if (assinatura) {
+    const estado = c.estadoAnterior;
+    const jaRemovidas = estado?.assinaturasRemovidas;
+    const assinaturas = [...new Set([estado?.subscriptionId, ...(estado?.assinaturasExtras ?? [])])]
+      .filter((s): s is string => !!s && !jaRemovidas?.includes(s));
+    for (const assinatura of assinaturas) {
       try {
         await asaasService.cancelSubscription(assinatura);
       } catch (error) {
         if (codigoHttp(error) !== 404) throw error;
       }
     }
-    if (c.status === 'pago') {
+    if (c.status === 'pago' && !jaRemovidas) {
       await cancelarOutrosPix(c);
       if (c.indicacao && !(await indicacoesService.gastarDesconto(c.businessId))) {
         logger.warn({ businessId: c.businessId, contratoId: c.id }, 'Desconto da indicação já tinha sido usado em outra cobrança');
       }
       await subscriptionRepository.mesclarMetadataCobranca(c.businessId, { descontoPrimeiraMensalidade: null, descontoAplicado: null });
     }
-    await anualRepository.concluirLimpeza(c.id);
+    await anualRepository.concluirLimpeza(c.id, assinaturas);
     return true;
   } catch (err) {
     logger.error({ err, businessId: c.businessId, contratoId: c.id }, 'Anual pago, mas a cobrança mensal ainda não foi removida; vai tentar de novo');
@@ -83,6 +87,12 @@ export async function limparMensal(c: ContratoAnual): Promise<boolean> {
     }
     return false;
   }
+}
+
+/** Assinatura mensal que apareceu com o ano já pago: sai do Asaas agora ou, se ele falhar, pela rotina. */
+export async function removerAssinaturaNoAnual(c: ContratoAnual, subscriptionId: string): Promise<void> {
+  if (c.estadoAnterior?.assinaturasRemovidas?.includes(subscriptionId)) return;
+  await limparMensal(await anualRepository.agendarRemocao(c.id, subscriptionId));
 }
 
 const confirmar = async (c: ContratoAnual, p: NormalizedAsaasWebhookPayload): Promise<void> => {
@@ -127,12 +137,12 @@ export async function tratarAvisoAnual(c: ContratoAnual, p: NormalizedAsaasWebho
   if (p.eventType === 'PAYMENT_PARTIALLY_REFUNDED') {
     if (emVigor) await anualRepository.alertar(c.id, 'estorno_parcial');
   } else if (/CHARGEBACK/.test(status)) {
-    if (c.status === 'pago' && (await anualRepository.contestar(c.id))) {
+    if (await anualRepository.contestar(c.id)) {
       estadoContaService.invalidar(c.businessId);
       logger.warn({ event: 'anual_contestado', businessId: c.businessId, contratoId: c.id }, 'Contrato anual contestado no cartão');
     }
   } else if (status === 'REFUNDED') {
-    if (emVigor) await estornar(c, p);
+    if (c.status !== 'estornado') await estornar(c, p);
   } else if (apagada || status === 'OVERDUE') {
     if (c.status === 'aguardando') await anualRepository.cancelar(c.id);
     if (apagada && p.paymentId) await subscriptionRepository.marcarCobrancasCanceladas([p.paymentId]);

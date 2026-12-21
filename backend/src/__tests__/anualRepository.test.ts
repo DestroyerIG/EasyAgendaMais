@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Roda contra um Postgres descartável com as migrações aplicadas:
 //   TESTE_ANUAL_DATABASE_URL=postgresql://postgres@127.0.0.1:55471/anual npx vitest run anualRepository
+// O banco precisa estar em UTC, como o de produção (ALTER DATABASE anual SET timezone='UTC').
 // Só aceita banco local, para nunca tocar em produção. Sem a variável, os testes são pulados.
 const url = process.env.TESTE_ANUAL_DATABASE_URL ?? '';
 const local = /^postgres(ql)?:\/\/[^/]*@?(127\.0\.0\.1|localhost):\d+\//.test(url);
@@ -194,10 +195,145 @@ describe.skipIf(!local)('contratos anuais no banco', () => {
     const naFila = async () => (await anualRepository.comLimpezaPendente()).some((x) => x.id === c.id);
     expect(await naFila()).toBe(true);
     await anualRepository.alertar(c.id, 'assinatura_mensal_ativa');
-    await anualRepository.concluirLimpeza(c.id);
+    await anualRepository.concluirLimpeza(c.id, []);
     expect(await naFila()).toBe(false);
     expect((await anualRepository.vigenteDoNegocio(negocioId))).toMatchObject({ id: c.id, alerta: null });
     expect((await anualRepository.periodosPorCobranca(negocioId)).get(`pay_${c.id}`)).toEqual({ inicio: dias(5), fim: somarUmAno(dias(5)) });
+  });
+
+  it('upgrade parcelado: a devolução parcial avisa e a total ainda desfaz o plano', async () => {
+    await pagar((await novo({ plano: 'basico' })).id);
+    const up = await novo({ finalidade: 'upgrade', valorTotal: 239.34 });
+    await pagar(up.id);
+    await anualRepository.alertar(up.id, 'estorno_parcial');
+    expect(await anualRepository.estornar(up.id)).toMatchObject({ status: 'estornado', alerta: null });
+    expect(await negocio()).toMatchObject({ plan: 'basico', ciclo: 'anual', subscriptionStatus: 'active' });
+  });
+
+  it('upgrade contestado e devolvido: o ano que está pago volta a valer', async () => {
+    await pagar((await novo({ plano: 'basico' })).id);
+    const up = await novo({ finalidade: 'upgrade', valorTotal: 239.34 });
+    await pagar(up.id);
+    await anualRepository.contestar(up.id);
+    expect((await negocio()).subscriptionStatus).toBe('unpaid');
+    await anualRepository.estornar(up.id);
+    expect(await negocio()).toMatchObject({ plan: 'basico', subscriptionStatus: 'active' });
+  });
+
+  it('dois upgrades devolvidos fora de ordem terminam no plano do ano', async () => {
+    await pagar((await novo({ plano: 'basico' })).id);
+    const u1 = await novo({ finalidade: 'upgrade', valorTotal: 239.34 });
+    await pagar(u1.id);
+    const u2 = await novo({ finalidade: 'upgrade', plano: 'premium', valorTotal: 300 });
+    await pagar(u2.id);
+    expect(await anualRepository.estornar(u1.id)).toMatchObject({ alerta: 'estorno_fora_de_ordem' });
+    expect((await negocio()).plan).toBe('premium');
+    await anualRepository.estornar(u2.id);
+    expect((await negocio()).plan).toBe('basico');
+    expect((await anualRepository.doNegocio(negocioId, u1.id))!.alerta).toBeNull();
+  });
+
+  it('dois anos pagos por engano e devolvidos, o mais antigo primeiro: não sobra ano nenhum', async () => {
+    const [a, b] = [await novo(), await novo()];
+    await pagar(a.id);
+    await pagar(b.id);
+    expect(await anualRepository.estornar(a.id)).toMatchObject({ alerta: 'estorno_fora_de_ordem' });
+    await anualRepository.estornar(b.id);
+    expect(await negocio()).toMatchObject({ ciclo: 'mensal', plan: 'basico', subscriptionStatus: 'trialing', currentPeriodEnd: dias(5) });
+    expect((await anualRepository.doNegocio(negocioId, a.id))!.alerta).toBeNull();
+  });
+
+  it('devolução ou contestação antes da confirmação: a confirmação atrasada não libera o ano', async () => {
+    const [a, b] = [await novo(), await novo()];
+    expect(await anualRepository.estornar(a.id)).toMatchObject({ status: 'estornado', alerta: null });
+    expect(await anualRepository.contestar(b.id)).toMatchObject({ status: 'contestado', alerta: 'contestacao' });
+    expect(await pagar(a.id)).toBeNull();
+    expect(await pagar(b.id)).toBeNull();
+    expect(await negocio()).toMatchObject({ ciclo: 'mensal', plan: 'basico', subscriptionStatus: 'trialing' });
+  });
+
+  describe('Solo anual comprado com o Equipe ainda correndo', () => {
+    beforeEach(async () => {
+      await criarNegocio({ plan: 'profissional', subscriptionStatus: 'active' });
+      await pagar((await novo({ plano: 'basico' })).id);
+    });
+
+    it('voltar para o Equipe tira o Solo da fila; a devolução põe de volta', async () => {
+      const up = await novo({ finalidade: 'upgrade', valorTotal: 480 });
+      expect(await pagar(up.id)).toMatchObject({ alerta: null });
+      expect(await negocio()).toMatchObject({ plan: 'profissional', planoAgendado: null });
+      await anualRepository.estornar(up.id);
+      expect(await negocio()).toMatchObject({ plan: 'profissional', planoAgendado: 'basico', planoAgendadoEm: dias(5) });
+    });
+
+    it('devolvido depois da data da troca, fica no Solo que foi pago', async () => {
+      const up = await novo({ finalidade: 'upgrade', plano: 'premium', valorTotal: 900 });
+      await prisma.business.update({ where: { id: negocioId }, data: { planoAgendadoEm: dias(-1) } });
+      await pagar(up.id);
+      await anualRepository.estornar(up.id);
+      expect(await negocio()).toMatchObject({ plan: 'basico', planoAgendado: null });
+    });
+  });
+
+  it('upgrade para um plano abaixo do atual vale na data da troca', async () => {
+    await criarNegocio({ plan: 'premium', subscriptionStatus: 'active' });
+    await pagar((await novo({ plano: 'basico' })).id);
+    await pagar((await novo({ finalidade: 'upgrade', valorTotal: 480 })).id);
+    expect(await negocio()).toMatchObject({ plan: 'premium', planoAgendado: 'profissional', planoAgendadoEm: dias(5) });
+  });
+
+  it('upgrade calculado para poucos dias não vale no ano renovado depois', async () => {
+    await pagar((await novo({ plano: 'basico' })).id);
+    const fim = (await negocio()).currentPeriodEnd;
+    const up = await novo({ finalidade: 'upgrade', valorTotal: 26, fim });
+    await pagar((await novo({ plano: 'basico', finalidade: 'renovacao' })).id);
+    expect(await pagar(up.id)).toMatchObject({ alerta: 'upgrade_sem_anual' });
+    expect((await negocio()).plan).toBe('basico');
+  });
+
+  it('gravação do mensal que perdeu a corrida para o anual é recusada', async () => {
+    const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
+    await pagar((await novo()).id);
+    const antes = await negocio();
+    await expect(subscriptionRepository.updateSubscriptionState(negocioId, {
+      subscriptionStatus: 'active', currentPeriodEnd: dias(30), providerSubscriptionId: 'sub_velha', seMensal: true,
+    })).rejects.toMatchObject({ statusCode: 409, code: 'ANUAL_VIGENTE' });
+    await expect(subscriptionRepository.ligarCartaoNoTeste(negocioId, { subscriptionId: 'sub_velha', customerId: null, fimDoTeste: dias(9) }))
+      .rejects.toMatchObject({ code: 'ANUAL_VIGENTE' });
+    expect(await negocio()).toEqual(antes);
+  });
+
+  it('com o ano vencido, a mesma gravação passa', async () => {
+    const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
+    await criarNegocio({ ciclo: 'anual', subscriptionStatus: 'active', currentPeriodEnd: dias(-1) });
+    await subscriptionRepository.updateSubscriptionState(negocioId, { currentPeriodEnd: dias(30), ciclo: 'mensal', seMensal: true });
+    expect(await negocio()).toMatchObject({ ciclo: 'mensal', currentPeriodEnd: dias(30) });
+  });
+
+  it('quem acha o negócio pela cobrança, assinatura ou cliente também sabe que é anual', async () => {
+    const { subscriptionRepository } = await import('../repositories/subscriptionRepository.js');
+    const k = randomUUID();
+    await criarNegocio({ ciclo: 'anual', provider: 'asaas', providerPaymentId: `p_${k}`, providerSubscriptionId: `s_${k}`, providerCustomerId: `c_${k}` });
+    for (const achado of [
+      await subscriptionRepository.findByProviderPaymentId('asaas', `p_${k}`),
+      await subscriptionRepository.findByProviderSubscriptionId('asaas', `s_${k}`),
+      await subscriptionRepository.findByProviderCustomerId('asaas', `c_${k}`),
+    ]) expect(achado).toMatchObject({ id: negocioId, ciclo: 'anual' });
+  });
+
+  it('assinatura mensal criada depois entra na fila de remoção até sair', async () => {
+    const c = await novo();
+    await pagar(c.id);
+    await anualRepository.concluirLimpeza(c.id, ['sub_1']);
+    const naFila = await anualRepository.agendarRemocao(c.id, 'sub_2');
+    expect(naFila).toMatchObject({ limpezaPendente: true, estadoAnterior: { assinaturasExtras: ['sub_2'], assinaturasRemovidas: ['sub_1'] } });
+    await anualRepository.agendarRemocao(c.id, 'sub_3');
+    await anualRepository.concluirLimpeza(c.id, ['sub_2']);
+    expect(await anualRepository.doNegocio(negocioId, c.id)).toMatchObject({
+      limpezaPendente: true, estadoAnterior: { plan: 'basico', assinaturasExtras: ['sub_3'], assinaturasRemovidas: ['sub_1', 'sub_2'] },
+    });
+    await anualRepository.concluirLimpeza(c.id, ['sub_3']);
+    expect((await anualRepository.doNegocio(negocioId, c.id))!.limpezaPendente).toBe(false);
   });
 
   it('acha o contrato pela referência, pelo checkout, pelo parcelamento e pela cobrança', async () => {

@@ -12,7 +12,7 @@ import { planChangeService } from '../modules/billing/planChange.service.js';
 import { recusarSeAnual } from '../modules/anual/anual.guarda.js';
 import { anualRepository } from '../modules/anual/anual.repository.js';
 import { JANELA_RENOVACAO_DIAS, anualVigente } from '../modules/anual/anual.rules.js';
-import { contratoDoAviso, tratarAvisoAnual } from '../modules/anual/anual.webhook.js';
+import { contratoDoAviso, removerAssinaturaNoAnual, tratarAvisoAnual } from '../modules/anual/anual.webhook.js';
 import { ehReferenciaUpgrade } from '../modules/billing/planChange.rules.js';
 import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
@@ -369,6 +369,7 @@ const updateBusinessFromAsaasPayment = async ({
       nextDueDate: dueDate,
       lastPaymentDate: paidAt,
       canceledAt: internalStatus === 'canceled' ? new Date() : null,
+      seMensal: true,
       // Mensalidade paga depois que o anual acabou: a assinatura volta a ser mensal.
       ...(internalStatus === 'active' && business.ciclo === 'anual' ? { ciclo: 'mensal' as const } : {}),
       metadata: buildAsaasMetadata({
@@ -642,6 +643,7 @@ const avulsaCanceladaPorNos = async (business: BusinessBillingContext, payload: 
 /**
  * Cobrança do mensal que chega com o ano já pago (assinatura antiga cobrada na véspera, Pix esquecido): só o
  * registro dela. No fluxo comum, o prazo de 12 meses cairia para um. Se foi paga agora, avisa o SuperAdmin.
+ * A assinatura do cartão sai do Asaas já no primeiro aviso, mesmo pendente: esperar seria cobrar duas vezes.
  */
 const mensalidadeDuranteAnual = async (business: BusinessBillingContext, payload: NormalizedWebhookPayload): Promise<boolean> => {
   if (!anualVigente(business as { ciclo?: unknown }, new Date())) return false;
@@ -659,11 +661,16 @@ const mensalidadeDuranteAnual = async (business: BusinessBillingContext, payload
   });
   if (payload.payment.deleted === true || payload.eventType === 'PAYMENT_DELETED') {
     if (payload.paymentId) await subscriptionRepository.marcarCobrancasCanceladas([payload.paymentId]);
-  } else if (payload.internalStatus === 'active' && !registro?.paid_at) {
-    const contrato = await anualRepository.vigenteDoNegocio(business.id);
+    return true;
+  }
+  const contrato = await anualRepository.vigenteDoNegocio(business.id);
+  if (payload.internalStatus === 'active' && !registro?.paid_at) {
     if (contrato) await anualRepository.alertar(contrato.id, 'mensalidade_paga_no_anual');
-    if (payload.subscriptionId) await removerAssinaturaCartao(business.id, payload.subscriptionId);
     logger.warn({ businessId: business.id, paymentId: payload.paymentId }, 'Mensalidade paga com o plano anual valendo: conferir devolução');
+  }
+  if (payload.subscriptionId) {
+    if (contrato) await removerAssinaturaNoAnual(contrato, payload.subscriptionId);
+    else await removerAssinaturaCartao(business.id, payload.subscriptionId);
   }
   return true;
 };
@@ -690,6 +697,7 @@ const outroPixSustenta = async (business: BusinessBillingContext, paymentId: str
       currentPeriodEnd: periodEnd,
       nextDueDate: outro.due_date,
       lastPaymentDate: outro.paid_at,
+      seMensal: true,
     });
     estadoContaService.invalidar(business.id);
   }

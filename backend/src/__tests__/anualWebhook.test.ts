@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const repo = vi.hoisted(() => ({
   buscar: vi.fn(), confirmarPagamento: vi.fn(), cancelar: vi.fn(), estornar: vi.fn(), contestar: vi.fn(), alertar: vi.fn(),
-  concluirLimpeza: vi.fn(),
+  concluirLimpeza: vi.fn(), agendarRemocao: vi.fn(),
 }));
 const subs = vi.hoisted(() => ({ cobrancasAbertas: vi.fn(), marcarCobrancasCanceladas: vi.fn(), mesclarMetadataCobranca: vi.fn() }));
 const asaas = vi.hoisted(() => ({ cancelSubscription: vi.fn(), cancelarCobranca: vi.fn(), getPayment: vi.fn(), statusDasParcelas: vi.fn() }));
@@ -16,7 +16,7 @@ vi.mock('../modules/indicacoes/indicacoes.service.js', () => ({ indicacoesServic
 vi.mock('../modules/conta/estadoConta.service.js', () => ({ estadoContaService: estado }));
 vi.mock('../utils/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { contratoDoAviso, limparMensal, tratarAvisoAnual } = await import('../modules/anual/anual.webhook.js');
+const { contratoDoAviso, limparMensal, removerAssinaturaNoAnual, tratarAvisoAnual } = await import('../modules/anual/anual.webhook.js');
 const { normalizeAsaasWebhookPayload } = await import('../integrations/asaas/mapper.js');
 
 const ID = '22222222-2222-4222-8222-222222222222';
@@ -129,6 +129,15 @@ describe('estorno e contestação', () => {
     expect(repo.estornar).toHaveBeenCalledTimes(1);
   });
 
+  it('devolução ou contestação que chega antes da confirmação fica registrada', async () => {
+    for (const status of ['aguardando', 'cancelado']) {
+      await tratarAvisoAnual(contrato({ status }), aviso('PAYMENT_REFUNDED', { status: 'REFUNDED', installment: null }));
+      await tratarAvisoAnual(contrato({ status }), aviso('PAYMENT_CHARGEBACK_REQUESTED', { status: 'CHARGEBACK_REQUESTED' }));
+    }
+    expect(repo.estornar).toHaveBeenCalledTimes(2);
+    expect(repo.contestar).toHaveBeenCalledTimes(2);
+  });
+
   it('estorno parcial só avisa', async () => {
     await tratarAvisoAnual(pago, aviso('PAYMENT_PARTIALLY_REFUNDED', { status: 'CONFIRMED' }));
     expect(repo.alertar).toHaveBeenCalledWith(ID, 'estorno_parcial');
@@ -155,7 +164,7 @@ describe('limpeza depois do pagamento', () => {
     expect(asaas.cancelarCobranca.mock.calls.map((c) => c[0])).toEqual(['pix_a', 'pix_b']);
     expect(indicacoes.gastarDesconto).toHaveBeenCalledWith('n1');
     expect(subs.mesclarMetadataCobranca).toHaveBeenCalledWith('n1', { descontoPrimeiraMensalidade: null, descontoAplicado: null });
-    expect(repo.concluirLimpeza).toHaveBeenCalledWith(ID);
+    expect(repo.concluirLimpeza).toHaveBeenCalledWith(ID, ['sub_1']);
   });
 
   it('assinatura que o Asaas não tem mais conta como removida', async () => {
@@ -183,6 +192,19 @@ describe('limpeza depois do pagamento', () => {
     asaas.getPayment.mockResolvedValue({ status: 'RECEIVED' });
     expect(await limparMensal(pago)).toBe(true);
     expect(subs.marcarCobrancasCanceladas).not.toHaveBeenCalled();
+  });
+
+  it('assinatura criada depois do anual é removida, sem gastar outra indicação', async () => {
+    const limpo = { ...(pago as object), indicacao: true, estadoAnterior: { subscriptionId: 'sub_1', assinaturasRemovidas: ['sub_1'] } } as never;
+    repo.agendarRemocao.mockResolvedValue({ ...(limpo as object), estadoAnterior: { subscriptionId: 'sub_1', assinaturasRemovidas: ['sub_1'], assinaturasExtras: ['sub_2'] } });
+    await removerAssinaturaNoAnual(limpo, 'sub_2');
+    expect(repo.agendarRemocao).toHaveBeenCalledWith(ID, 'sub_2');
+    expect(asaas.cancelSubscription.mock.calls).toEqual([['sub_2']]);
+    expect(repo.concluirLimpeza).toHaveBeenCalledWith(ID, ['sub_2']);
+    expect(indicacoes.gastarDesconto).not.toHaveBeenCalled();
+
+    await removerAssinaturaNoAnual(limpo, 'sub_1');
+    expect(repo.agendarRemocao).toHaveBeenCalledTimes(1);
   });
 
   it('contrato já estornado só remove a assinatura antiga', async () => {

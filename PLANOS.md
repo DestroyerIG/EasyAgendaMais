@@ -119,6 +119,8 @@ Tudo passa pelo **Asaas**. O Stripe foi removido do código e do banco (migraç�
 - Depois do pagamento, a assinatura mensal do cartão é removida do Asaas e os Pix abertos são cancelados. Se o Asaas falhar, a rotina tenta de novo a cada 15 minutos.
 - Com o ano valendo, assinar, cancelar, reativar e trocar de plano no mensal respondem 409 `ANUAL_VIGENTE`. Uma mensalidade paga nesse período só é registrada e gera um alerta no contrato.
 - Estorno: no parcelado, o ano só é desfeito quando todas as parcelas foram devolvidas.
+- Assinatura mensal do cartão que aparece com o ano já pago (checkout que ficou aberto) é removida no primeiro aviso, antes de cobrar.
+- A diferença de um upgrade vale só para o fim do ano para o qual foi calculada. Com um plano menor na fila, ela parte do plano da fila, que é o que o ano pagou.
 - `PLANO_ANUAL_ATIVO=true` libera a primeira compra. Desligada, quem já comprou continua podendo renovar.
 
 ## Troca de plano (`/billing/change-plan`)
