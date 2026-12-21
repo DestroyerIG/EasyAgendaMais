@@ -723,6 +723,8 @@ const tratarCobrancaCartao = async (
 
   if (apagada) {
     await guardarSoACobranca(business, payload);
+    // O aviso traz o status antigo (PENDING): sem isto, ela seguiria como cobrança em aberto.
+    if (payload.paymentId) await subscriptionRepository.marcarCobrancasCanceladas([payload.paymentId]);
     return true;
   }
 

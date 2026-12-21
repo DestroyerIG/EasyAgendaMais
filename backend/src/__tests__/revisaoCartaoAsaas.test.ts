@@ -15,6 +15,7 @@ const repo = vi.hoisted(() => ({
   mesclarMetadataCobranca: vi.fn(),
   ligarCartaoNoTeste: vi.fn(),
   cobrancaPendenteCartao: vi.fn(),
+  marcarCobrancasCanceladas: vi.fn(),
 }));
 const asaas = vi.hoisted(() => ({
   resolveBillingPeriodFromPayment: vi.fn((p: { confirmedDate?: string | null }) => {
@@ -93,6 +94,8 @@ describe('C1: cobrança apagada não derruba a conta', () => {
     expect(repo.updateSubscriptionState).not.toHaveBeenCalled();
     // Nem religa o cartão no teste (isso zeraria o cancelamento).
     expect(repo.ligarCartaoNoTeste).not.toHaveBeenCalled();
+    // Sai das cobranças em aberto: adiar uma cobrança removida é recusado pelo Asaas.
+    expect(repo.marcarCobrancasCanceladas).toHaveBeenCalledWith(['pay_1']);
   });
 });
 
