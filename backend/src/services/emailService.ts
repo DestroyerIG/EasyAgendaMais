@@ -175,7 +175,7 @@ const buildEmailTemplate = ({ verificationUrl, businessName, ownerName }: EmailT
   return { html, text };
 };
 
-/** Mensagem simples do programa de embaixadores. Lança se o envio falhar. */
+/** Mensagem simples: saudação, parágrafos e um link opcional. Lança se o envio falhar. */
 async function enviarSimples(
   { to, nome, titulo, subject, paragrafos, oQue, botao }: {
     to: string; nome: string; titulo: string; subject: string; paragrafos: string[]; oQue: string; botao?: { texto: string; link: string };
@@ -436,7 +436,6 @@ export const emailService = {
     });
   },
 
-  /** Backup do banco que falhou, para quem cuida do servidor. Lança se não conseguir entregar. */
   /** Fim do plano anual chegando (30 e 7 dias antes). `valor` nulo = Salão sem valor combinado. Lança se o envio falhar. */
   sendRenovacaoAnual(
     { to, nome, plano, fim, dias, valor, link }: { to: string; nome: string; plano: string; fim: Date; dias: number; valor: number | null; link: string },
@@ -459,6 +458,7 @@ export const emailService = {
     });
   },
 
+  /** Backup do banco que falhou, para quem cuida do servidor. Lança se não conseguir entregar. */
   async sendAlertaBackup({ to, dia, falhas }: { to: string; dia: string; falhas: string[] }): Promise<EmailDeliveryResult> {
     const subject = `Backup do EasyAgenda+ falhou em ${dia.split('-').reverse().join('/')}`;
     const paragrafos = [

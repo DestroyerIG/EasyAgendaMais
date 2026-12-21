@@ -25,6 +25,7 @@ beforeEach(() => {
   repo.marcarAviso.mockResolvedValue(true);
   repo.desmarcarAviso.mockResolvedValue(undefined);
   sino.jaAvisado.mockResolvedValue(false);
+  email.sendRenovacaoAnual.mockResolvedValue({ delivered: true, mode: 'smtp' });
 });
 
 describe('avisos de renovação', () => {
@@ -80,6 +81,13 @@ describe('avisos de renovação', () => {
     await anualRotina.avisarRenovacoes(AGORA);
     expect(sino.jaAvisado).toHaveBeenCalledWith('n1', 'plano_anual', 'Seu plano anual vai até 10/01/2028', dias(-335));
     expect(sino.notify).not.toHaveBeenCalled();
+  });
+
+  it('e-mail não configurado conta como não enviado', async () => {
+    repo.aAvisar.mockResolvedValue([linha()]);
+    email.sendRenovacaoAnual.mockResolvedValue({ delivered: false, mode: 'log' });
+    expect(await anualRotina.avisarRenovacoes(AGORA)).toEqual({ enviados: 0 });
+    expect(repo.desmarcarAviso).toHaveBeenCalledWith('c1', 30);
   });
 
   it('Salão usa o valor combinado; sem ele, avisa sem valor', async () => {

@@ -491,6 +491,7 @@ export const anualRepository = {
   },
 
   async alertar(id: string, alerta: AlertaAnual): Promise<void> {
-    await prisma.contratoAnual.update({ where: { id }, data: { alerta, alertaEm: new Date() } });
+    // Um aviso atrasado não reabre um contrato que já foi estornado por inteiro.
+    await prisma.contratoAnual.updateMany({ where: { id, status: { not: 'estornado' } }, data: { alerta, alertaEm: new Date() } });
   },
 };

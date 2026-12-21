@@ -60,7 +60,7 @@ interface Config {
   voltarParaLista?: boolean;
   campoDias?: boolean;
   campoEscolha?: CampoEscolha;
-  campoValor?: boolean | string;
+  campoValor?: boolean | 'ano';
   segundaEscolha?: CampoEscolha;
   motivoMinimo?: number;
   executar: (motivo: string, dias?: number, escolha?: string, valor?: number, segunda?: string) => Promise<unknown>;
@@ -129,7 +129,7 @@ function configuracoes(n: Negocio): Record<TipoAcao, Config> {
       descricao: `Valor total de 12 meses do Salão combinado com ${n.nome}. Vale para a próxima compra ou renovação anual.`,
       rotuloConfirmar: 'Definir valor anual',
       sucesso: 'Valor anual do Salão definido.',
-      campoValor: 'Valor do ano (R$)',
+      campoValor: 'ano',
       executar: (motivo, _dias, _escolha, valor) => adminApi.definirValorAnualSalao(id, valor ?? 0, motivo),
     },
     bloquear: {

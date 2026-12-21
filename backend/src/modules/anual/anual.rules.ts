@@ -79,13 +79,18 @@ export const podeReembolsar = (pagoEm: Date, agora: Date): boolean =>
 /**
  * O que devolver no estorno de um contrato pago, do mais novo para o mais antigo: o ano leva junto os upgrades
  * pagos nele. Null = há um pagamento mais recente, que precisa ser estornado antes.
+ * Upgrade sem efeito (estadoAnterior null) não mudou a conta: sai sozinho e não entra na ordem dos outros.
  */
-export function contratosADevolver<C extends { id: string; finalidade: Finalidade; status: StatusContrato; pagoEm: Date | null; fim: Date | null }>(
+export function contratosADevolver<
+  C extends { id: string; finalidade: Finalidade; status: StatusContrato; pagoEm: Date | null; fim: Date | null; estadoAnterior: unknown },
+>(
   c: C,
   doNegocio: C[],
 ): C[] | null {
   const quando = (x: C): number => x.pagoEm?.getTime() ?? 0;
-  const pagos = doNegocio.filter((x) => x.status === 'pago' && x.id !== c.id);
+  const semEfeito = (x: C): boolean => x.finalidade === 'upgrade' && x.estadoAnterior === null;
+  if (semEfeito(c)) return [c];
+  const pagos = doNegocio.filter((x) => x.status === 'pago' && x.id !== c.id && !semEfeito(x));
   const upgrade = c.finalidade === 'upgrade';
   if (pagos.some((x) => quando(x) > quando(c) && (upgrade || x.finalidade !== 'upgrade'))) return null;
   if (upgrade) return [c];

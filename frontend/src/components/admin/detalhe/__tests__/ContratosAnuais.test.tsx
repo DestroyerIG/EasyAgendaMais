@@ -65,6 +65,17 @@ describe('ContratosAnuais', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ foraDoPrazo: true })));
   });
 
+  it('recusa do Asaas: mostra o motivo e recarrega, porque parte pode ter saído', async () => {
+    const onConcluido = vi.fn();
+    post.mockRejectedValue(new Error('falhou'));
+    render(<ContratosAnuais tenantId="t1" contratos={[contrato()]} onConcluido={onConcluido} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Estornar anual' }));
+    motivo('Desistiu');
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir estorno' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(onConcluido).toHaveBeenCalled();
+  });
+
   it('sem estorno possível: sem botão, e explica quando há um pagamento mais novo', () => {
     render(<ContratosAnuais tenantId="t1" contratos={[contrato({ estorno: null }), contrato({ id: 'c2', status: 'estornado', estorno: null })]} onConcluido={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Estornar anual' })).not.toBeInTheDocument();
@@ -84,6 +95,8 @@ describe('anual nas outras partes do detalhe', () => {
     render(<AcoesSuperAdmin negocio={negocio as unknown as DetalheNegocio['negocio']} onConcluido={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Definir valor anual do Salão/ }));
     fireEvent.change(screen.getByLabelText(/Valor do ano/), { target: { value: '1999,90' } });
+    expect(screen.getByText(/total dos 12 meses/i)).toBeInTheDocument();
+    expect(screen.getByText(/166,66 por mês/)).toBeInTheDocument();
     motivo('Combinado');
     fireEvent.click(screen.getByRole('button', { name: 'Definir valor anual' }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/admin/subscriptions/t1/valor-anual-salao', { confirmation: 'CONFIRM', reason: 'Combinado', valor: 1999.9 }));

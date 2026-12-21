@@ -180,14 +180,23 @@ async function consultar(id?: string): Promise<LinhaNegocio[]> {
     ) pg ON true
     LEFT JOIN LATERAL (
       SELECT json_agg(json_build_object('finalidade', c.finalidade, 'valor_total', c.valor_total, 'inicio', c.inicio, 'fim', c.fim))
-               FILTER (WHERE c.status IN ('pago', 'contestado') AND c.inicio IS NOT NULL AND c.fim IS NOT NULL) AS contratos_anuais,
-             -- Não renovado: sai da base no mês do bloqueio, que vem depois da carência.
-             bool_or(c.status IN ('pago', 'contestado') AND c.inicio < ${mesAtual}
-               AND c.fim + make_interval(days => ${CARENCIA_DIAS}::int) >= ${mesAtual}) AS anual_no_mes_anterior,
+               FILTER (WHERE c.conta AND c.inicio IS NOT NULL AND c.fim IS NOT NULL) AS contratos_anuais,
+             -- Sai da base uma vez só: no mês do bloqueio (fim do ano ou inadimplência, mais a carência) ou do cancelamento.
+             bool_or(c.conta AND c.inicio < ${mesAtual} AND ${mesAtual} <= LEAST(
+               LEAST(c.fim, b.inadimplente_desde) + make_interval(days => ${CARENCIA_DIAS}::int),
+               CASE WHEN b.subscription_status = 'canceled' THEN
+                 CASE WHEN b.canceled_at AT TIME ZONE 'UTC' > c.inicio THEN b.canceled_at ELSE b.subscription_updated_at END AT TIME ZONE 'UTC'
+               END
+             )) AS anual_no_mes_anterior,
              (array_agg(c.alerta ORDER BY c.alerta_em DESC) FILTER (WHERE c.alerta IS NOT NULL))[1] AS alerta_anual,
              MAX(c.alerta_em) FILTER (WHERE c.alerta IS NOT NULL) AS alerta_anual_em
-      FROM contratos_anuais c
-      WHERE c.business_id = b.id
+      FROM (
+        SELECT ca.*,
+               -- O contestado só conta enquanto a conta está parada por ele: com ela em dia, vale outro pagamento.
+               (ca.status = 'pago' OR (ca.status = 'contestado' AND b.inadimplente_desde IS NOT NULL)) AS conta
+        FROM contratos_anuais ca
+        WHERE ca.business_id = b.id
+      ) c
     ) an ON true
     ${filtro}
     ORDER BY b.created_at DESC

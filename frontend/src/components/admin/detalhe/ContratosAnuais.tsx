@@ -64,6 +64,8 @@ export function ContratosAnuais({ tenantId, contratos, onConcluido }: Props) {
       onConcluido();
     } catch (e) {
       showToast(getApiErrorMessage(e, 'Não foi possível pedir o estorno.'), 'error');
+      // Com dois contratos, um dos pedidos pode ter sido aceito.
+      onConcluido();
     } finally {
       setEnviando(false);
     }

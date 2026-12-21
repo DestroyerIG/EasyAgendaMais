@@ -21,27 +21,40 @@ const Confirmacao = z.object({
 export const EstornoParamsSchema = z.object({ id: z.string().uuid('ID inválido'), contratoId: z.string().uuid('ID inválido') });
 export const EstornarAnualSchema = Confirmacao.extend({ foraDoPrazo: z.boolean().default(false) });
 export const ValorAnualSalaoSchema = Confirmacao.extend({
-  valor: z.number().min(5).max(999999)
+  valor: z.number().min(5).max(99999)
     .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, 'Use no máximo duas casas decimais'),
 });
 
 const DEVOLVIDA = new Set(['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS']);
 
-/** Pode ser pedido de novo depois de uma falha no meio: o que o Asaas já devolveu fica como está. */
+const temCobranca = (c: ContratoAnual): boolean => !!(c.providerInstallmentId ?? c.providerPaymentId);
+
+const desfazerAqui = async (c: ContratoAnual): Promise<void> => {
+  await anualRepository.estornar(c.id);
+  estadoContaService.invalidar(c.businessId);
+};
+
+/** Pode ser pedido de novo depois de uma falha no meio: o que o Asaas já está devolvendo fica como está. */
 const pedirAoAsaas = async (c: ContratoAnual): Promise<void> => {
-  if (c.providerInstallmentId) {
-    const parcelas = await asaasService.statusDasParcelas(c.providerInstallmentId);
-    if (parcelas.length > 0 && parcelas.every((s) => DEVOLVIDA.has(s))) return;
-    await asaasService.estornarParcelamento(c.providerInstallmentId);
-  } else if (c.providerPaymentId) {
-    const cobranca = await asaasService.getPayment(c.providerPaymentId);
-    if (DEVOLVIDA.has(String(cobranca?.status ?? '').toUpperCase())) return;
-    await asaasService.estornarCobranca(c.providerPaymentId);
-  } else {
-    // Diferença de upgrade que saiu sem cobrança: não haverá aviso do Asaas.
-    await anualRepository.estornar(c.id);
-    estadoContaService.invalidar(c.businessId);
-  }
+  const situacao = c.providerInstallmentId
+    ? await asaasService.statusDasParcelas(c.providerInstallmentId)
+    : [String((await asaasService.getPayment(c.providerPaymentId!))?.status ?? '').toUpperCase()];
+  // Já devolvido, mas o contrato segue pago: o aviso do Asaas se perdeu.
+  if (situacao.length > 0 && situacao.every((s) => s === 'REFUNDED')) return desfazerAqui(c);
+  if (situacao.length > 0 && situacao.every((s) => DEVOLVIDA.has(s))) return;
+  if (c.providerInstallmentId) await asaasService.estornarParcelamento(c.providerInstallmentId);
+  else await asaasService.estornarCobranca(c.providerPaymentId!);
+};
+
+/** Com um pedido já aceito, a mensagem precisa dizer o que saiu e o que falta. */
+const erroDoEstorno = (error: unknown, pedidos: ContratoAnual[]): unknown => {
+  if (pedidos.length === 0) return error;
+  const e = error as { message?: string; statusCode?: number };
+  return new AppError(
+    `A devolução da mudança de plano já foi pedida, mas a do ano não: ${e.message ?? 'erro no Asaas'} Tente de novo para completar.`,
+    e.statusCode ?? 502,
+    'ESTORNO_INCOMPLETO',
+  );
 };
 
 const auditoria = (req: Request, tenantId: string, actionType: string) => ({
@@ -70,12 +83,23 @@ export const estornarAnual = async (req: Request, res: Response, next: NextFunct
     }
     const resumo = { contratos: lista.map((x) => x.id), valor: somaDosContratos(lista) };
     const base = auditoria(req, tenantId, 'ANUAL_REFUND_REQUESTED');
+    const pedidos: ContratoAnual[] = [];
+    const comCobranca = lista.filter(temCobranca);
     try {
-      for (const x of lista) await pedirAoAsaas(x);
+      for (const x of comCobranca) {
+        await pedirAoAsaas(x);
+        pedidos.push(x);
+      }
+      // Upgrade que saiu sem cobrança não terá aviso do Asaas. Só cai depois que a devolução do ano foi aceita.
+      for (const x of lista.filter((y) => !temCobranca(y))) await desfazerAqui(x);
     } catch (error) {
       logger.error({ err: error, tenantId, contratoId }, 'Falha ao pedir o estorno do plano anual');
-      await auditLogService.safeLogFailure({ ...base, details: { ...resumo, reason }, errorMessage: (error as Error).message });
-      throw error;
+      await auditLogService.safeLogFailure({
+        ...base,
+        details: { ...resumo, reason, pedidos: pedidos.map((x) => x.id), valorPedido: somaDosContratos(pedidos), falhou: comCobranca[pedidos.length]?.id ?? null },
+        errorMessage: (error as Error).message,
+      });
+      throw erroDoEstorno(error, pedidos);
     }
     await auditLogService.logAdminAction({ ...base, details: { ...resumo, reason, foraDoPrazo } });
     logger.info({ tenantId, ...resumo }, 'Admin: estorno do plano anual pedido');

@@ -112,6 +112,42 @@ describe('POST /admin/subscriptions/:id/anual/:contratoId/estornar', () => {
     expect(asaas.estornarParcelamento.mock.calls).toEqual([['ins_2']]);
   });
 
+  it('upgrade que não teve efeito é devolvido sozinho, mesmo com um ano mais novo, e não trava os outros', async () => {
+    const semEfeito = contrato(UP, { finalidade: 'upgrade', fim: null, estadoAnterior: null });
+    com(semEfeito, contrato(NOVO, { finalidade: 'renovacao', pagoEm: dias(-1), fim: dias(725) }));
+    expect((await estornar(UP)).body.data.contratos).toEqual([UP]);
+    com(contrato(BASE, { finalidade: 'upgrade' }), { ...semEfeito, pagoEm: dias(-1) });
+    expect((await estornar(BASE)).body.data.contratos).toEqual([BASE]);
+  });
+
+  it('falha entre os dois estornos: diz o que já saiu, na tela e na auditoria', async () => {
+    com(contrato(BASE), contrato(UP, { finalidade: 'upgrade', valorTotal: 400, pagoEm: dias(-2) }));
+    asaas.estornarParcelamento.mockImplementation(async (id: string) => {
+      if (id === 'ins_2') throw new AppError('Saldo insuficiente.', 400, 'ASAAS_API_ERROR');
+    });
+    const res = await estornar(BASE);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/mudança de plano já foi pedida.*Saldo insuficiente/);
+    expect(audit.safeLogFailure).toHaveBeenCalledWith(expect.objectContaining({
+      details: expect.objectContaining({ pedidos: [UP], valorPedido: 400, falhou: BASE }),
+    }));
+  });
+
+  it('estorno do ano recusado: o upgrade sem cobrança continua valendo', async () => {
+    com(contrato(BASE), contrato(UP, { finalidade: 'upgrade', valorTotal: 0, pagoEm: dias(-2), providerPaymentId: null, providerInstallmentId: null }));
+    asaas.estornarParcelamento.mockRejectedValue(new AppError('Saldo insuficiente.', 400, 'ASAAS_API_ERROR'));
+    expect((await estornar(BASE)).status).toBe(400);
+    expect(repo.estornar).not.toHaveBeenCalled();
+  });
+
+  it('o Asaas já devolveu e o aviso se perdeu: desfaz o ano aqui', async () => {
+    com(contrato(BASE));
+    asaas.statusDasParcelas.mockResolvedValue(['REFUNDED', 'REFUNDED']);
+    expect((await estornar(BASE)).status).toBe(200);
+    expect(asaas.estornarParcelamento).not.toHaveBeenCalled();
+    expect(repo.estornar).toHaveBeenCalledWith(BASE);
+  });
+
   it('contrato de outro negócio, não pago ou já estornado', async () => {
     com();
     expect((await estornar(BASE)).status).toBe(404);

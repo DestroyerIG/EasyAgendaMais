@@ -36,11 +36,11 @@ export const anualRotina = {
           await notificationsService.notify(l.businessId, {
             type: 'plano_anual',
             title,
-            description: `Ele acaba em ${dataBr(l.fim)} e não renova sozinho. ${valor === null ? 'Fale com a gente para renovar.' : `Renove por ${reais(valor)}.`}`,
+            description: `${valor === null ? 'Fale com a gente para renovar.' : `Renove por ${reais(valor)}.`} Ele acaba em ${dataBr(l.fim)} e não renova sozinho.`,
             link: '/planos',
           });
         }
-        await emailService.sendRenovacaoAnual({
+        const { delivered } = await emailService.sendRenovacaoAnual({
           to: l.email,
           nome: l.nome,
           plano: PLAN_CATALOG[l.plano].nome,
@@ -49,6 +49,7 @@ export const anualRotina = {
           valor,
           link: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/planos`,
         });
+        if (!delivered) throw new Error('Envio de e-mail não configurado');
         enviados += 1;
       } catch (err) {
         logger.error({ err, businessId: l.businessId, contratoId: l.contratoId }, 'Aviso de renovação do anual não enviado; tenta amanhã');

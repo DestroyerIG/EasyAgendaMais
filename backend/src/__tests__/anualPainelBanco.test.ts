@@ -72,6 +72,40 @@ describe.skipIf(!local)('plano anual no painel, no banco', () => {
     expect(await cobriu(mes - 380 * DIA, mes - 15 * DIA)).toBe(false);
   });
 
+  it('contestado ou cancelado no meio do ano sai da base uma vez só', async () => {
+    const contrato = await comprar();
+    const mes = inicioDoMes(agora).getTime();
+    await prisma.contratoAnual.update({ where: { id: contrato }, data: { inicio: new Date(mes - 150 * DIA), fim: new Date(mes + 215 * DIA) } });
+    await anualRepository.contestar(contrato);
+    const desde = async (em: number) => {
+      await prisma.business.update({ where: { id }, data: { inadimplenteDesde: new Date(em) } });
+      return (await linha()).pagouMesAnterior;
+    };
+    expect((await linha()).statusAssinatura).toBe('unpaid');
+    expect(await desde(mes - 90 * DIA)).toBe(false);
+    expect(await desde(mes - 2 * DIA)).toBe(true);
+
+    await prisma.contratoAnual.update({ where: { id: contrato }, data: { status: 'pago' } });
+    await prisma.business.update({ where: { id }, data: { subscriptionStatus: 'canceled', canceledAt: new Date(mes - 40 * DIA) } });
+    expect((await linha()).pagouMesAnterior).toBe(false);
+    await prisma.business.update({ where: { id }, data: { canceledAt: new Date(mes + 1000) } });
+    expect((await linha()).pagouMesAnterior).toBe(true);
+  });
+
+  it('comprou de novo depois de contestar: a receita não dobra', async () => {
+    await anualRepository.contestar(await comprar());
+    expect((await linha()).receitaAnualMes).toBe(79.9);
+    await comprar();
+    expect(await linha()).toMatchObject({ statusAssinatura: 'active', receitaAnualMes: 79.9 });
+  });
+
+  it('contrato já estornado não recebe alerta atrasado', async () => {
+    const contrato = await comprar();
+    await anualRepository.estornar(contrato);
+    await anualRepository.alertar(contrato, 'estorno_parcial');
+    expect((await linha()).alertaAnual).toBeNull();
+  });
+
   it('traz o alerta mais recente e lista os contratos pagos', async () => {
     const contrato = await comprar();
     await anualRepository.alertar(contrato, 'pagamento_duplicado');
