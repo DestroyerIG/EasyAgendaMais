@@ -932,8 +932,10 @@ const rethrowAsaasError = (
 // ---------------------------------------------------------------------------
 
 /** Referência do Pix anual: leva o contrato, para o aviso de pagamento achar a compra. */
-export const referenciaAnual = (businessId: string, plano: string, contratoId: string): string =>
-  `${buildExternalReference({ businessId, plan: plano })}:anual:${contratoId}`;
+// Sem o plano: o Asaas recusa externalReference com mais de 100 caracteres, e o contrato já guarda o plano.
+// O aviso acha o contrato pelo final ":anual:<id>", nos dois formatos.
+export const referenciaAnual = (businessId: string, _plano: string, contratoId: string): string =>
+  `business:${businessId}:anual:${contratoId}`;
 
 export const asaasService = {
   onlyNumbers,
