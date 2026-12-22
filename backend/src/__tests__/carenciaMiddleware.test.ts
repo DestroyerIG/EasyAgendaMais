@@ -202,6 +202,13 @@ describe('rotas isentas passam em qualquer estado', () => {
     ['GET', '/api/v1/depoimentos/meu'],
     ['POST', '/api/v1/depoimentos'],
     ['POST', '/api/v1/depoimentos/retirar'],
+    // Comprar o anual e acompanhar o pagamento: é por aí que a conta vencida volta.
+    ['POST', '/api/v1/billing/anual/previa'],
+    ['POST', '/api/v1/billing/anual'],
+    ['GET', '/api/v1/billing/anual/4b1d6f0e-2c3a-4e5b-9f6a-7b8c9d0e1f2a'],
+    // CPF/CNPJ pedido pelo Asaas antes do Pix.
+    ['GET', '/api/v1/business/profile'],
+    ['PUT', '/api/v1/business/profile'],
   ];
 
   it.each(isentas)('bloqueada: %s %s passa com estadoConta', async (method, path) => {
@@ -230,6 +237,9 @@ describe('rotas isentas passam em qualquer estado', () => {
     ['POST', '/api/v1/depoimentos/dispensar'],
     ['GET', '/api/v1/depoimentos/outra-coisa'],
     ['GET', '/api/v1/depoimentos/meu/extra'],
+    ['POST', '/api/v1/billing/anual/previa/extra'],
+    ['GET', '/api/v1/billing/anual/a/b'],
+    ['PUT', '/api/v1/business/profile/extra'],
   ])('bloqueada: %s %s não é isenta e dá 402', async (method, path) => {
     mockCtx.current = ctxBloqueada();
     mockCtx.falha = false;

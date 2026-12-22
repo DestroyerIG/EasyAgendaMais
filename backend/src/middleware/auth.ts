@@ -37,6 +37,11 @@ const SUBSCRIPTION_EXEMPT_ROUTES: RegExp[] = [
   /^\/api\/v1\/billing\/webhooks\/asaas$/i,
   /^\/api\/v1\/billing\/webhook\/asaas$/i,
   /^\/api\/v1\/business\/account-profile$/i,
+  // CPF/CNPJ que o Asaas pede antes de gerar o Pix de quem está regularizando.
+  /^\/api\/v1\/business\/profile$/i,
+  // Plano anual: comprar, renovar e acompanhar o pagamento. A conta vencida volta por aqui.
+  /^\/api\/v1\/billing\/anual(\/previa)?$/i,
+  /^\/api\/v1\/billing\/anual\/[^/]+$/i,
   // Modo de contingência: a dona sempre consegue ver as faturas e regularizar a
   // assinatura, mesmo com a conta bloqueada.
   /^\/api\/v1\/billing\/invoices$/i,
