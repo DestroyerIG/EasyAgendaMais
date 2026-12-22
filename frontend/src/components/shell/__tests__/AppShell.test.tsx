@@ -36,6 +36,9 @@ vi.mock('@/lib/conta', () => ({
 const mockBilling = vi.hoisted(() => ({ getStatus: vi.fn() }));
 vi.mock('@/lib/billing', () => ({ billingApi: mockBilling }));
 
+// Complete seus dados tem o próprio teste; aqui só importa onde ele entra.
+vi.mock('@/components/conta/CompletarDados', () => ({ CompletarDados: () => <p>completar dados</p> }));
+
 const { AppShell } = await import('../AppShell');
 
 const LABELS = ['Hoje', 'Agenda', 'Clientes', 'Caixa', 'Clube e pacotes', 'WhatsApp', 'Relatórios', 'Minha página', 'Configurações'];
@@ -221,6 +224,11 @@ describe('AppShell', () => {
     renderShell();
     expect(screen.getByText('conteúdo')).toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('o pedido de Complete seus dados entra no painel', () => {
+    renderShell();
+    expect(screen.getByText('completar dados')).toBeInTheDocument();
   });
 
   it('funcionária não é mandada para o onboarding', () => {

@@ -631,23 +631,13 @@ const reconcileSupabaseConfirmedUser = async ({
           'Reconciliação: novo tenant criado a partir de pending_registration'
         );
       } else {
-        const meta = (supabaseUser.user_metadata as Record<string, unknown>) || {};
-        const displayName = (meta.full_name as string) || (meta.name as string) || normalizedEmail;
-        const createdBusiness = await authRepository.createBusiness(client, {
-          name: displayName,
-          ownerName: displayName,
-          email: normalizedEmail,
-          whatsapp: '',
-          cpfCnpj: null,
-          plan: planoDoTeste(DEFAULT_PLAN),
-          desiredPlan: DEFAULT_PLAN,
-        });
-        businessId = (createdBusiness as Record<string, unknown>).id as string;
-        summary.businessCreated = true;
-        logger.info(
-          { event: 'tenant_created_new', businessId, email: normalizedEmail, supabaseUserId, reason, source: 'supabase_identity' },
-          'Reconciliação: novo tenant criado a partir de identidade Supabase'
+        // Sem cadastro pendente não há dados do negócio: criar aqui deixaria nome = e-mail, sem
+        // WhatsApp e sem CPF (o login antigo pelo Google fazia isso). A pessoa refaz o cadastro.
+        logger.warn(
+          { event: 'tenant_creation_blocked_without_registration', email: maskEmail(normalizedEmail), reason },
+          'Reconciliação: sem cadastro pendente, nenhum negócio é criado'
         );
+        throw new AppError('Termine seu cadastro para entrar: faltam os dados do negócio.', 409, 'CADASTRO_INCOMPLETO');
       }
     }
 
