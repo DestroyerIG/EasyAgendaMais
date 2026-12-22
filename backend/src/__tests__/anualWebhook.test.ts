@@ -52,6 +52,12 @@ describe('achar o contrato do aviso', () => {
     expect(repo.buscar).toHaveBeenCalledWith({ contratoId: ID, checkoutId: 'chk_1', installmentId: 'ins_1', paymentId: 'pay_1' });
   });
 
+  it('referência curta (sem o plano) também acha o contrato', async () => {
+    repo.buscar.mockResolvedValue(pago);
+    await contratoDoAviso(aviso('PAYMENT_CONFIRMED', { externalReference: `business:n1:anual:${ID}` }));
+    expect(repo.buscar).toHaveBeenCalledWith({ contratoId: ID, checkoutId: 'chk_1', installmentId: 'ins_1', paymentId: 'pay_1' });
+  });
+
   it('referência mensal não vira contrato', async () => {
     await contratoDoAviso(aviso('PAYMENT_CONFIRMED', { externalReference: 'business:n1:plan:basico', checkoutSession: null, installment: null }));
     expect(repo.buscar).toHaveBeenCalledWith({ contratoId: null, checkoutId: null, installmentId: null, paymentId: 'pay_1' });
