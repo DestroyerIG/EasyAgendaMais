@@ -51,6 +51,7 @@ describe('asaasService', () => {
     mockLogger.debug.mockClear();
     mockLogger.fatal.mockClear();
     mockAsaasClient.get.mockResolvedValue({ data: [] });
+    asaasService.esquecerNotificacoesDesligadas();
 
     mockAsaasMapper.mapAsaasPaymentToPixData.mockReturnValue({
       qrCode: 'data:image/png;base64,abc',
@@ -124,6 +125,7 @@ describe('asaasService', () => {
         cpfCnpj: '12345678000195',
         mobilePhone: '11977776666',
         externalReference: 'tenant-empty-fields-1',
+        notificationDisabled: true,
       }
     );
   });
@@ -149,6 +151,7 @@ describe('asaasService', () => {
         mobilePhone: '83988887777',
         email: 'maria@provedor.com.br',
         externalReference: 'tenant-asaas-cpf-1',
+        notificationDisabled: true,
       }
     );
   });
@@ -218,7 +221,7 @@ describe('asaasService', () => {
     });
 
     expect(mockAsaasClient.get).not.toHaveBeenCalled();
-    expect(mockAsaasClient.post).not.toHaveBeenCalled();
+    expect(mockAsaasClient.post.mock.calls).toEqual([['/customers/cus_saved_1', { notificationDisabled: true }]]);
     expect(result).toEqual({ id: 'cus_saved_1' });
     expect(onCustomerResolved).toHaveBeenCalledWith('cus_saved_1', {
       source: 'db',
@@ -261,7 +264,7 @@ describe('asaasService', () => {
         offset: 0,
       },
     });
-    expect(mockAsaasClient.post).not.toHaveBeenCalled();
+    expect(mockAsaasClient.post.mock.calls).toEqual([['/customers/cus_existing_1', { notificationDisabled: true }]]);
     expect(result).toEqual({ id: 'cus_existing_1' });
     expect(onCustomerResolved).toHaveBeenCalledWith('cus_existing_1', {
       source: 'asaas_lookup_before_create',
@@ -312,6 +315,7 @@ describe('asaasService', () => {
         cpfCnpj: '12345678000195',
         mobilePhone: '83999999999',
         externalReference: 'tenant-asaas-3',
+        notificationDisabled: true,
       }
     );
 
