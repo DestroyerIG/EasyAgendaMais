@@ -84,3 +84,22 @@ export const esperaAnual = {
     try { window.sessionStorage.removeItem(CHAVE_ESPERA); } catch { /* navegação privada */ }
   },
 };
+
+/** Ciclo escolhido na página de preços antes do cadastro: a confirmação do e-mail pode abrir em outra aba. */
+const CHAVE_CICLO = 'easyagendamais:ciclo-escolhido';
+export const cicloEscolhido = {
+  guardar(ciclo: Ciclo) {
+    try { window.localStorage.setItem(CHAVE_CICLO, ciclo); } catch { /* navegação privada */ }
+  },
+  ler(): Ciclo | null {
+    try {
+      const v = window.localStorage.getItem(CHAVE_CICLO);
+      return v === 'anual' || v === 'mensal' ? v : null;
+    } catch {
+      return null;
+    }
+  },
+  limpar() {
+    try { window.localStorage.removeItem(CHAVE_CICLO); } catch { /* navegação privada */ }
+  },
+};

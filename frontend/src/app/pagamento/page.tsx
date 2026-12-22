@@ -22,7 +22,7 @@ import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/c
 import { AvisoDescontoIndicacao } from '@/components/indicacao/AvisoDescontoIndicacao';
 import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/useDescontoIndicacao';
 import { contaApi, type EstadoConta } from '@/lib/conta';
-import { anualAtivo, esperaAnual, type Ciclo } from '@/lib/anual';
+import { anualAtivo, cicloEscolhido, esperaAnual, type Ciclo } from '@/lib/anual';
 import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
 import { CompraAnual, EsperaAnual } from '@/components/planos/CompraAnual';
 import { PrecoAnual, totalAnualDe } from '@/components/planos/PrecoAnual';
@@ -76,7 +76,9 @@ function PagamentoContent() {
   const [contratoEmEspera, setContratoEmEspera] = useState<string | null>(null);
   useEffect(() => {
     setContratoEmEspera(esperaAnual.ler());
-  }, []);
+    // Escolheu o Anual na página de preços antes de se cadastrar.
+    if (vendeAnual && cicloEscolhido.ler() === 'anual') setCiclo('anual');
+  }, [vendeAnual]);
   const { user, loading: authLoading, logout } = useAuth();
   const { showToast } = useToast();
 
@@ -108,6 +110,7 @@ function PagamentoContent() {
   const noAnual = ciclo === 'anual';
   const totalAnual = totalAnualDe(planoDoCatalogo(plan.id), billingStatus?.valorAnualSalao);
   const anualConfirmado = () => {
+    cicloEscolhido.limpar();
     showToast('Plano anual confirmado! Aproveite o sistema.', 'success');
     router.replace('/dashboard');
   };

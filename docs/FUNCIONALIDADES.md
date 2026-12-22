@@ -69,6 +69,7 @@ Abre sozinho no primeiro acesso de uma conta nova (`/onboarding`). São 6 etapas
 - A assinatura é cobrada **só pelo Asaas** (o Stripe saiu do código e do banco): **cartão** (assinatura recorrente no Checkout do Asaas; o número do cartão nunca passa pelo EasyAgenda+) ou **Pix** (cobrança mensal avulsa). Tela de pagamento em `/pagamento`, que pede CPF/CNPJ quando o Pix exige.
 - **Salão sob consulta:** o plano Salão mostra "Sob consulta" e "Falar com a gente" (WhatsApp). O SuperAdmin define o valor mensal combinado do negócio, e só então a dona assina ou faz o upgrade no checkout normal. Quem já estava no Salão continua em R$ 199,90 até ter valor combinado.
 - O cupom vale só na primeira mensalidade.
+- **Plano anual:** 20% de desconto, pago de uma vez no Pix ou no cartão em até 12x, e sem renovação automática. A dona escolhe Mensal ou Anual em `/pagamento`, na comparação e na página de preços. O plano mostra até quando vale, e a renovação abre 30 dias antes do fim, com aviso por e-mail e no sino. Fica escondido até `NEXT_PUBLIC_PLANO_ANUAL_ATIVO=true`. Regras em `PLANOS.md`.
 - Sem assinatura ativa, o painel fica restrito a Plano e cobrança. Regras em `PLANOS.md`.
 
 #### Quando a cobrança falha (modo de contingência)

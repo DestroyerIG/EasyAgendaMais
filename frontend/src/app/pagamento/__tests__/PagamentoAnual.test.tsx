@@ -128,3 +128,12 @@ describe('/pagamento com o plano anual', () => {
     expect(anual.previa).not.toHaveBeenCalled();
   });
 });
+
+describe('/pagamento depois do cadastro pelo anual', () => {
+  it('quem escolheu o Anual na página de preços chega no Anual', async () => {
+    window.localStorage.setItem('easyagendamais:ciclo-escolhido', 'anual');
+    await abrir();
+    expect(screen.getByRole('radio', { name: 'Anual · economize 20%' })).toHaveAttribute('aria-checked', 'true');
+    window.localStorage.clear();
+  });
+});

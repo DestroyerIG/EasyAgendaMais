@@ -108,7 +108,7 @@ export const NAIL_DESIGNERS: ConteudoSegmento = {
   planos: {
     recomendacao: 'Recomendado pra quem atende sozinha: comece pelo plano Solo',
     title: 'O plano sob medida pra quem atende em mesa própria',
-    subtitle: 'Sem contratos de fidelidade ou taxas ocultas. Só o que você precisa pra focar no seu trabalho de mesa.',
+    subtitle: 'No plano mensal, sem fidelidade. E sem taxas ocultas. Só o que você precisa pra focar no seu trabalho de mesa.',
   },
   faq: {
     title: 'Perguntas comuns das Nail Designers',
@@ -223,7 +223,7 @@ export const BARBEARIA: ConteudoSegmento = {
   planos: {
     recomendacao: 'Barbeiro sozinho? Comece pelo Solo. Com até 5 barbeiros, o Equipe inclui comissões.',
     title: 'O plano certo para o tamanho da sua barbearia',
-    subtitle: 'Sem contratos de fidelidade ou taxas ocultas. Do barbeiro autônomo à barbearia com equipe.',
+    subtitle: 'No plano mensal, sem fidelidade. E sem taxas ocultas. Do barbeiro autônomo à barbearia com equipe.',
   },
   faq: {
     title: 'Perguntas comuns de barbearias',
@@ -466,7 +466,7 @@ export const ESTETICA: ConteudoSegmento = {
   planos: {
     recomendacao: 'Atende sozinha? Comece pelo Solo. Com até 5 profissionais, o Equipe inclui comissões.',
     title: 'O plano certo para o seu espaço de estética',
-    subtitle: 'Sem contratos de fidelidade ou taxas ocultas. Da esteticista autônoma à clínica com equipe.',
+    subtitle: 'No plano mensal, sem fidelidade. E sem taxas ocultas. Da esteticista autônoma à clínica com equipe.',
   },
   faq: {
     title: 'Perguntas comuns de clínicas de estética',
@@ -586,7 +586,7 @@ export const CILIOS: ConteudoSegmento = {
   planos: {
     recomendacao: 'Recomendado pra quem atende sozinha: comece pelo plano Solo',
     title: 'O plano sob medida pra quem atende na própria maca',
-    subtitle: 'Sem contratos de fidelidade ou taxas ocultas. Só o que você precisa pra focar nos seus atendimentos.',
+    subtitle: 'No plano mensal, sem fidelidade. E sem taxas ocultas. Só o que você precisa pra focar nos seus atendimentos.',
   },
   faq: {
     title: 'Perguntas comuns de lash e brow designers',

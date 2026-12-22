@@ -124,6 +124,10 @@ Tudo passa pelo **Asaas**. O Stripe foi removido do código e do banco (migraç�
 - Assinatura mensal do cartão que aparece com o ano já pago (checkout que ficou aberto) é removida no primeiro aviso, antes de cobrar.
 - A diferença de um upgrade vale só para o fim do ano para o qual foi calculada. Com um plano menor na fila, ela parte do plano da fila, que é o que o ano pagou.
 - `PLANO_ANUAL_ATIVO=true` libera a primeira compra. Desligada, quem já comprou continua podendo renovar.
+- Telas: com `NEXT_PUBLIC_PLANO_ANUAL_ATIVO=true`, a página de preços, `/pagamento` e a comparação ganham o seletor Mensal ou Anual, que abre no Mensal. O total do ano aparece sempre junto do valor por mês. Antes de pagar, o resumo mostra desconto, início e fim.
+- Quem já está no anual vê "Seu plano vai até DD/MM/AAAA e não renova sozinho.", sem "Cancelar assinatura", mesmo com a chave desligada. A partir de 30 dias do fim, uma faixa no painel leva à renovação.
+- Upgrade no meio do ano: pela comparação, pagando a diferença até a mesma data de fim. Plano menor, só na renovação.
+- Na volta do cartão, a tela consulta o contrato até ele ser pago e pede para não pagar de novo: a página do Asaas pode continuar em "processando" no 12x mesmo já pago.
 
 ## Troca de plano (`/billing/change-plan`)
 

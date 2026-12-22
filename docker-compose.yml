@@ -89,6 +89,7 @@ services:
         NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
         NEXT_PUBLIC_APP_URL: http://localhost:3000
         NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO: ${NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO:-}
+        NEXT_PUBLIC_PLANO_ANUAL_ATIVO: ${NEXT_PUBLIC_PLANO_ANUAL_ATIVO:-}
         BACKEND_ORIGIN: http://localhost:5000
     restart: unless-stopped
     depends_on:
