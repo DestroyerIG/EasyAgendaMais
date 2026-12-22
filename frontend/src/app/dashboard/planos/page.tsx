@@ -21,6 +21,9 @@ import { PricingPlansSection } from '@/components/marketing/PricingPlansSection'
 import { ForcedDark } from '@/components/theme/ForcedDark';
 import { SettingsTabs } from '@/components/shell/SettingsTabs';
 import { PixPagamento } from '@/components/planos/PixPagamento';
+import { CompraAnual, EsperaAnual } from '@/components/planos/CompraAnual';
+import { totalAnualDe } from '@/components/planos/PrecoAnual';
+import { anualAtivo, dataCurta, esperaAnual, mensalDoAnual } from '@/lib/anual';
 import { isPlanId, type PlanId } from '@/lib/plans';
 import {
   billingApi,
@@ -79,6 +82,9 @@ export default function PlanosPage() {
   const [confirmarCancelamento, setConfirmarCancelamento] = useState(false);
   const [acao, setAcao] = useState<null | 'cancelar' | 'reativar' | 'mudanca' | 'gerar'>(null);
   const [voltouDoCartao, setVoltouDoCartao] = useState(false);
+  // Plano anual: compra ou renovação no modal, e a espera na volta do cartão (?anual=<contrato>).
+  const [compraAnual, setCompraAnual] = useState<null | 'migrar' | 'renovar'>(null);
+  const [contratoEmEspera, setContratoEmEspera] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     const [s, c, f] = await Promise.allSettled([
@@ -118,6 +124,12 @@ export default function PlanosPage() {
   }, [carregar]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const doRetorno = new URLSearchParams(window.location.search).get('anual');
+    setContratoEmEspera(doRetorno || esperaAnual.ler());
+  }, []);
+
+  useEffect(() => {
     void carregarFaturas(ano);
   }, [ano, carregarFaturas]);
 
@@ -142,6 +154,14 @@ export default function PlanosPage() {
   const canceladaNoFim = Boolean(status?.cancelAtPeriodEnd) && statusAssinatura === 'active' && !cortesia;
   const semPagamento = statusAssinatura && !cortesia ? SEM_PAGAMENTO.includes(statusAssinatura) : false;
   const precisaEscolher = !assinaturaPaga && !semPagamento && !cortesia;
+  // 'anual' com `anual` nulo: o ano acabou e ela renova pelo mesmo caminho.
+  const ehAnual = status?.ciclo === 'anual' && !cortesia;
+  const anualVigente = ehAnual ? status?.anual ?? null : null;
+  const fimAnual = dataCurta(anualVigente?.fim ?? null);
+  const podeRenovar = ehAnual && (!anualVigente || anualVigente.podeRenovar);
+  const planoRenovacao: PlanId = anualVigente?.plano && isPlanId(anualVigente.plano) ? anualVigente.plano : planId;
+  const totalAnual = totalAnualDe(planoCatalogo, status?.valorAnualSalao);
+  const ofereceAnual = anualAtivo() && !ehAnual && !cortesia && assinaturaPaga && totalAnual !== null;
   const suporte = linkSuporteWhatsapp(`Olá! Tenho uma dúvida sobre a cobrança do ${user?.businessName || 'meu negócio'}.`);
 
   const recursos = useMemo(() => {
@@ -207,6 +227,14 @@ export default function PlanosPage() {
       await recarregarTudo();
     });
 
+  const anualConfirmado = () => {
+    setCompraAnual(null);
+    setContratoEmEspera(null);
+    if (new URLSearchParams(window.location.search).has('anual')) window.history.replaceState(null, '', window.location.pathname);
+    showToast('Plano anual confirmado!', 'success');
+    void recarregarTudo();
+  };
+
   const pagamentoConfirmado = () => {
     setPixAberto(null);
     showToast('Pagamento confirmado!', 'success');
@@ -215,7 +243,7 @@ export default function PlanosPage() {
 
   // Com mudança de plano agendada o valor da próxima cobrança é outro.
   const descontoProxima =
-    assinaturaPaga && !canceladaNoFim && !status?.planoAgendado && preco !== null ? status?.descontoProximaCobranca ?? null : null;
+    status?.ciclo !== 'anual' && assinaturaPaga && !canceladaNoFim && !status?.planoAgendado && preco !== null ? status?.descontoProximaCobranca ?? null : null;
   // Mesma conta do servidor: deixa no mínimo R$ 5 a pagar.
   const valorProxima = preco !== null && descontoProxima ? Math.max(5, preco - descontoProxima.valor) : preco;
   const proximaCobranca = dataLonga(fimPeriodo);
@@ -273,8 +301,22 @@ export default function PlanosPage() {
               <p className="text-muted">Você não paga nada durante a cortesia.</p>
             </div>
           </div>
-        ) : (
+        ) : contratoEmEspera || ehAnual ? null : (
           <ConviteCartao />
+        )}
+        {contratoEmEspera && (
+          <EsperaAnual contratoId={contratoEmEspera} onConfirmado={anualConfirmado} onDesistiu={() => setContratoEmEspera(null)} />
+        )}
+        {podeRenovar && !contratoEmEspera && (
+          <div role="status" className="flex flex-col gap-3 rounded-card border border-brand/40 bg-brand/12 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="flex items-center gap-2 text-[14px] text-ink">
+              <Icon name="event_repeat" size={20} className="text-brand-text" />
+              {fimAnual ? `Seu plano anual vai até ${fimAnual}. Renove para continuar sem interrupção.` : 'Seu plano anual terminou. Renove para continuar.'}
+            </span>
+            <Button size="sm" onClick={() => setCompraAnual('renovar')}>
+              Renovar o plano anual
+            </Button>
+          </div>
         )}
         {voltouDoCartao && (
           <div role="status" className="flex items-start gap-2 rounded-card border border-line bg-surface p-4 text-ink">
@@ -314,7 +356,14 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {!cortesia && status?.planoAgendado && isPlanId(status.planoAgendado) && (
+        {ehAnual && status?.planoAgendado && isPlanId(status.planoAgendado) && (
+          <div className="flex items-center gap-2 rounded-card border border-line bg-surface p-4 text-[14px] text-ink">
+            <Icon name="event_repeat" size={20} className="text-brand-text" />
+            Na renovação, seu plano passa a ser {NOME_PLANO[status.planoAgendado]}
+            {diaMes(status.planoAgendadoEm) ? `, em ${diaMes(status.planoAgendadoEm)}` : ''}.
+          </div>
+        )}
+        {!cortesia && !ehAnual && status?.planoAgendado && isPlanId(status.planoAgendado) && (
           <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="flex items-center gap-2 text-[14px] text-ink">
               <Icon name="event_repeat" size={20} className="text-brand-text" />
@@ -356,7 +405,7 @@ export default function PlanosPage() {
           <div className="relative flex flex-wrap items-start justify-between gap-4 border-b border-line pb-6">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-3">
-                <h3 className="text-xl font-bold text-ink">Plano {nome} (Mensal)</h3>
+                <h3 className="text-xl font-bold text-ink">Plano {nome} ({ehAnual ? 'Anual' : 'Mensal'})</h3>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-bold ${
                     statusAssinatura === 'active' && !canceladaNoFim ? 'bg-success/12 text-success-text' : 'bg-warning/12 text-warning-text'
@@ -366,7 +415,11 @@ export default function PlanosPage() {
                 </span>
               </div>
               <p className="text-[14px] text-muted">
-                {noCartao
+                {ehAnual
+                  ? fimAnual
+                    ? `Seu plano vai até ${fimAnual} e não renova sozinho.`
+                    : 'Seu plano anual terminou e não renova sozinho.'
+                  : noCartao
                   ? 'Ciclo mensal com renovação automática no cartão cadastrado.'
                   : provider === 'asaas'
                   ? 'Ciclo mensal pago por Pix a cada vencimento.'
@@ -374,13 +427,21 @@ export default function PlanosPage() {
               </p>
             </div>
             <div className="text-right">
-              {preco !== null && (
+              {ehAnual && totalAnual !== null ? (
+                <>
+                  <div className="text-2xl font-bold tracking-tight text-ink">
+                    {formatCurrency(totalAnual)}
+                    <span className="ml-1 text-[14px] font-normal text-muted">/ ano</span>
+                  </div>
+                  <div className="mt-1 text-[13px] text-muted">equivale a {formatCurrency(mensalDoAnual(totalAnual))}/mês</div>
+                </>
+              ) : !ehAnual && preco !== null && (
                 <div className="text-2xl font-bold tracking-tight text-ink">
                   {formatCurrency(preco)}
                   <span className="ml-1 text-[14px] font-normal text-muted">/ mês</span>
                 </div>
               )}
-              {proximaCobranca && assinaturaPaga && !canceladaNoFim && (
+              {!ehAnual && proximaCobranca && assinaturaPaga && !canceladaNoFim && (
                 <div className="mt-1 text-[13px] font-semibold text-brand-text">
                   Próxima cobrança: {proximaCobranca}{' '}
                   {diasProxima !== null && <span className="font-normal text-muted">(em {diasProxima} dias)</span>}
@@ -424,8 +485,16 @@ export default function PlanosPage() {
           <div className="relative flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
             <div className="flex items-center gap-2 text-[14px] text-muted">
               <Icon name="info" size={20} />
-              Sem multas de fidelidade ou taxa de cancelamento.
+              {ehAnual
+                ? 'Você pode desistir em até 7 dias de cada pagamento, com reembolso total.'
+                : 'Sem multas de fidelidade ou taxa de cancelamento.'}
             </div>
+            <div className="flex flex-wrap gap-2">
+            {ofereceAnual && !contratoEmEspera && (
+              <Button variant="secondary" onClick={() => setCompraAnual('migrar')}>
+                Mudar para o anual
+              </Button>
+            )}
             {!cortesia && (
               <Link
                 href="/planos/comparar"
@@ -435,6 +504,7 @@ export default function PlanosPage() {
                 <Icon name="arrow_forward" size={18} />
               </Link>
             )}
+            </div>
           </div>
         </Card>
 
@@ -453,13 +523,13 @@ export default function PlanosPage() {
                 <div className="space-y-4 rounded-xl border border-line/70 bg-surface-2 p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[14px] font-semibold text-ink">{forma.bandeira ?? 'Cartão de crédito'}</span>
-                    <span className="font-mono text-[13px] text-muted">Débito automático</span>
+                    <span className="font-mono text-[13px] text-muted">{ehAnual ? 'Plano anual' : 'Débito automático'}</span>
                   </div>
                   <div className="space-y-1">
                     <div className="font-mono text-[17px] tracking-wider text-ink">•••• •••• •••• {forma.final ?? '••••'}</div>
                   </div>
                 </div>
-                {assinaturaPaga && !canceladaNoFim && valorProxima !== null && (
+                {!ehAnual && assinaturaPaga && !canceladaNoFim && valorProxima !== null && (
                   <div className="flex items-start gap-2.5 rounded-lg bg-success/12 p-3 text-ink">
                     <Icon name="verified_user" size={18} className="mt-0.5 shrink-0 text-success-text" />
                     <p className="text-[13px] leading-relaxed">
@@ -478,9 +548,11 @@ export default function PlanosPage() {
                     <Icon name="qr_code_2" size={20} />
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[14px] font-semibold text-ink">Pix · cobrança mensal</span>
+                    <span className="text-[14px] font-semibold text-ink">{ehAnual ? 'Pix · plano anual' : 'Pix · cobrança mensal'}</span>
                     <span className="text-[13px] text-muted">
-                      {forma.cobrancaAberta
+                      {ehAnual
+                        ? 'Pago de uma vez. A renovação abre aqui 30 dias antes do fim.'
+                        : forma.cobrancaAberta
                         ? `Cobrança de ${formatCurrency(forma.cobrancaAberta.valor)} em aberto${
                             forma.cobrancaAberta.vencimento ? `, vence em ${diaMes(forma.cobrancaAberta.vencimento)}` : ''
                           }.`
@@ -498,7 +570,7 @@ export default function PlanosPage() {
             )}
           </div>
 
-          {!cortesia && forma?.tipo === 'card' && forma.urlFatura && (
+          {!cortesia && !ehAnual && forma?.tipo === 'card' && forma.urlFatura && (
             <Button
               variant="secondary"
               fullWidth
@@ -508,7 +580,7 @@ export default function PlanosPage() {
               Pagar a fatura com outro cartão
             </Button>
           )}
-          {!cortesia && forma?.tipo === 'pix' && forma.cobrancaAberta && (
+          {!cortesia && !ehAnual && forma?.tipo === 'pix' && forma.cobrancaAberta && (
             <Button
               fullWidth
               onClick={() =>
@@ -662,7 +734,18 @@ export default function PlanosPage() {
 
       {(assinaturaPaga || canceladaNoFim) && (
         <Card className="mt-6 space-y-4">
-          {canceladaNoFim ? (
+          {ehAnual ? (
+            <div className="max-w-2xl space-y-1">
+              <div className="flex items-center gap-2">
+                <Icon name="event_available" size={18} className="text-muted" />
+                <span className="text-[15px] font-bold text-ink">Plano anual</span>
+              </div>
+              <p className="text-[14px] leading-relaxed text-muted">
+                {fimAnual ? `Seu plano vai até ${fimAnual} e não renova sozinho.` : 'Seu plano anual terminou e não renova sozinho.'}{' '}
+                Avisamos 30 e 7 dias antes do fim, e a renovação abre aqui. Seus dados não são apagados.
+              </p>
+            </div>
+          ) : canceladaNoFim ? (
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
               <div className="max-w-2xl space-y-1">
                 <div className="flex items-center gap-2">
@@ -721,7 +804,7 @@ export default function PlanosPage() {
         </Card>
       )}
 
-      {precisaEscolher && !carregando && (
+      {precisaEscolher && !carregando && !contratoEmEspera && (
         <div id="assinar" className="mt-10 space-y-4">
           <h3 className="text-xl font-bold text-ink">Escolha seu plano</h3>
           <ForcedDark className="rounded-card p-4 sm:p-6">
@@ -750,6 +833,21 @@ export default function PlanosPage() {
           Você mantém acesso até <strong>{vespera(fimPeriodo) ?? 'o fim do período pago'}</strong>. Depois disso, o painel
           fica bloqueado até você assinar de novo. Seus dados não são apagados.
         </p>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(compraAnual)}
+        onClose={() => setCompraAnual(null)}
+        title={compraAnual === 'renovar' ? 'Renovar o plano anual' : `Plano ${NOME_PLANO[planId]} anual`}
+        icon="event_repeat"
+      >
+        {compraAnual && (
+          <CompraAnual
+            plano={compraAnual === 'renovar' ? planoRenovacao : planId}
+            finalidade="assinar"
+            onConfirmado={anualConfirmado}
+          />
+        )}
       </Modal>
 
       <Modal isOpen={Boolean(pixAberto)} onClose={() => setPixAberto(null)} title="Pagar com Pix" icon="qr_code_2">

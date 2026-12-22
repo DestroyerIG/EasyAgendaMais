@@ -76,6 +76,12 @@ export interface SubscriptionStatusResponse {
   cobrancaComCartaoEm?: string | null;
   /** Salão sob consulta: valor mensal combinado com este negócio (null enquanto não houver). */
   valorSalao?: number | null;
+  /** Salão: total do ano combinado com este negócio (null = sob consulta no anual). */
+  valorAnualSalao?: number | null;
+  /** 'anual' com `anual` nulo é o ano que já acabou e pode ser renovado. */
+  ciclo?: 'mensal' | 'anual';
+  /** Ano vigente: até quando vale e se a renovação já está aberta (30 dias antes do fim). */
+  anual?: { contratoId: string; plano: PlanId; fim: string; podeRenovar: boolean } | null;
   /** Cartão: desconto em reais que entra na próxima mensalidade (da indicação ou de um cupom). */
   descontoProximaCobranca?: { valor: number; indicacao: boolean } | null;
   /** Em cortesia (programa de embaixadores); fim null = sem prazo, ou gratuidade automática. */

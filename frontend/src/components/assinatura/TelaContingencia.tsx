@@ -275,7 +275,31 @@ export function TelaContingencia() {
   // Sem a cobrança lida não dá para saber se é Pix ou cartão: nada de oferecer a forma errada.
   const formaPagamento = cobrancaLida === 'ok' ? (status?.paymentMethod === 'pix' ? 'pix' : 'cartao') : null;
 
-  const situacao = cobranca ? (
+  // Anual que não foi renovado: a saída é renovar o ano, não pagar uma mensalidade.
+  const anualVencido = cobranca && status?.ciclo === 'anual';
+  const fimDoAno = dataLonga(status?.currentPeriodEnd ?? null);
+
+  const situacao = anualVencido ? (
+    <CartaoSituacao
+      selo={
+        estado.tipo === 'carencia' ? <Selo tom="aviso">Modo contingência</Selo> : <Selo tom="perigo">Acesso pausado</Selo>
+      }
+      prazo={estado.tipo === 'carencia' ? diasRestantes(estado.diasRestantes) : null}
+      icone="event_repeat"
+      titulo="Seu plano anual terminou"
+    >
+      <p className="mt-1 text-[15px] text-muted">
+        {fimDoAno ? `O plano anual de ${negocio} foi até ${fimDoAno}.` : `O plano anual de ${negocio} chegou ao fim.`} Ele não
+        renova sozinho: renove para continuar com tudo liberado. Seus dados continuam guardados.
+      </p>
+      {dona && (
+        <Link href="/planos" className={cn(buttonVariants({ variant: 'primary' }), 'mt-4')}>
+          Renovar o plano anual
+          <Icon name="arrow_forward" size={18} />
+        </Link>
+      )}
+    </CartaoSituacao>
+  ) : cobranca ? (
     <CartaoSituacao
       selo={
         estado.tipo === 'carencia' ? <Selo tom="aviso">Modo contingência</Selo> : <Selo tom="perigo">Acesso pausado</Selo>
@@ -326,7 +350,7 @@ export function TelaContingencia() {
             {estado.tipo === 'carencia' && <OQueContinuaLiberado />}
             {cobrancaLida === 'carregando' ? (
               <Skeleton className="h-72 w-full" />
-            ) : (
+            ) : anualVencido ? null : (
               <PagamentoContingencia
                 forma={formaPagamento}
                 valor={preco}

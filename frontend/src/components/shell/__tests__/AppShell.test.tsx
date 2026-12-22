@@ -33,6 +33,9 @@ vi.mock('@/lib/conta', () => ({
   contaApi: { estado: () => Promise.resolve(mockEstado.value), baixarBackup: vi.fn() },
 }));
 
+const mockBilling = vi.hoisted(() => ({ getStatus: vi.fn() }));
+vi.mock('@/lib/billing', () => ({ billingApi: mockBilling }));
+
 const { AppShell } = await import('../AppShell');
 
 const LABELS = ['Hoje', 'Agenda', 'Clientes', 'Caixa', 'Clube e pacotes', 'WhatsApp', 'Relatórios', 'Minha página', 'Configurações'];
@@ -250,6 +253,20 @@ describe('AppShell', () => {
       renderShell();
       await new Promise((r) => setTimeout(r, 0));
       expect(screen.queryByText(/Sua cortesia termina/)).toBeNull();
+    });
+
+    it('anual perto do fim: a dona vê a faixa de renovação; na carência, só a da contingência', async () => {
+      const fim = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+      mockBilling.getStatus.mockResolvedValue({ ciclo: 'anual', anual: { contratoId: 'c1', plano: 'profissional', fim, podeRenovar: true } });
+      const { unmount } = renderShell();
+      expect(await screen.findByText(/Seu plano anual vai até/)).toBeInTheDocument();
+      unmount();
+      mockBilling.getStatus.mockClear();
+      mockEstado.value = { tipo: 'carencia', desde: '2026-10-20', ate: '2026-10-27', diasRestantes: 3 };
+      renderShell();
+      await screen.findByText(/Modo contingência/);
+      expect(screen.queryByText(/Seu plano anual/)).toBeNull();
+      expect(mockBilling.getStatus).not.toHaveBeenCalled();
     });
 
     it('bloqueada: redireciona sempre, menos nas páginas livres', async () => {

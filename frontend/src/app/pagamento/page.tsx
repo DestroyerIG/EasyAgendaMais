@@ -22,6 +22,10 @@ import { formatCpfCnpj, isValidCpfCnpj, normalizeCpfCnpjDigits } from '@/utils/c
 import { AvisoDescontoIndicacao } from '@/components/indicacao/AvisoDescontoIndicacao';
 import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/useDescontoIndicacao';
 import { contaApi, type EstadoConta } from '@/lib/conta';
+import { anualAtivo, cicloEscolhido, esperaAnual, type Ciclo } from '@/lib/anual';
+import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
+import { CompraAnual, EsperaAnual } from '@/components/planos/CompraAnual';
+import { PrecoAnual, totalAnualDe } from '@/components/planos/PrecoAnual';
 
 const ACTIVE_STATUSES = new Set(['active', 'trialing']);
 
@@ -66,6 +70,17 @@ function PagamentoContent() {
   const [cpfCnpjSaving, setCpfCnpjSaving] = useState(false);
   const searchParams = useSearchParams();
   const router = useRouter();
+  const vendeAnual = anualAtivo();
+  const [ciclo, setCiclo] = useState<Ciclo>(() => (vendeAnual && searchParams.get('ciclo') === 'anual' ? 'anual' : 'mensal'));
+  // Volta do checkout do cartão no anual: espera a confirmação em vez de oferecer pagar de novo.
+  const [contratoEmEspera, setContratoEmEspera] = useState<string | null>(null);
+  // Pix do anual aberto: trocar de ciclo desmontaria o QR e a espera.
+  const [pixAnualAberto, setPixAnualAberto] = useState(false);
+  useEffect(() => {
+    setContratoEmEspera(esperaAnual.ler());
+    // Escolheu o Anual na página de preços antes de se cadastrar.
+    if (vendeAnual && cicloEscolhido.ler() === 'anual') setCiclo('anual');
+  }, [vendeAnual]);
   const { user, loading: authLoading, logout } = useAuth();
   const { showToast } = useToast();
 
@@ -94,6 +109,13 @@ function PagamentoContent() {
   const hasDiscount = appliedDiscount > 0;
   const appliedCouponCode = pixCheckout?.coupon?.code || (couponState === 'valid' ? couponCodeNormalized : null);
   const isFreeActivation = couponState === 'valid' && couponData?.finalAmount === 0;
+  const noAnual = ciclo === 'anual';
+  const totalAnual = totalAnualDe(planoDoCatalogo(plan.id), billingStatus?.valorAnualSalao);
+  const anualConfirmado = () => {
+    cicloEscolhido.limpar();
+    showToast('Plano anual confirmado! Aproveite o sistema.', 'success');
+    router.replace('/dashboard');
+  };
 
   const refreshBillingStatus = async () => {
     const status = await billingApi.getStatus();
@@ -390,6 +412,13 @@ function PagamentoContent() {
                 <h2 className="text-xl font-bold text-ink">{plan.name}</h2>
                 <p className="text-[13px] text-muted">{planoDoCatalogo(plan.id).descricao}</p>
               </div>
+              {noAnual ? (
+                totalAnual === null ? (
+                  <p className="text-xl font-bold text-brand-text">Sob consulta</p>
+                ) : (
+                  <PrecoAnual total={totalAnual} className="text-right" />
+                )
+              ) : (
               <div className="text-right">
                 {hasDiscount && (
                   <p className="text-[13px] text-muted line-through">{formatCurrency(originalAmount)}</p>
@@ -406,8 +435,9 @@ function PagamentoContent() {
                   <p className="text-[13px] font-semibold text-success">Desconto de {formatCurrency(appliedDiscount)}</p>
                 )}
               </div>
+              )}
             </div>
-            {indicacaoVale && descontoIndicacao && <AvisoDescontoIndicacao desconto={descontoIndicacao} className="mt-3" />}
+            {!noAnual && indicacaoVale && descontoIndicacao && <AvisoDescontoIndicacao desconto={descontoIndicacao} className="mt-3" />}
           </div>
 
           <ul className="mt-6 space-y-3">
@@ -422,12 +452,19 @@ function PagamentoContent() {
 
         <Card>
           <h2 className="text-xl font-bold text-ink">Escolha a forma de pagamento</h2>
+          {vendeAnual && !contratoEmEspera && !pixAnualAberto && <SeletorCiclo valor={ciclo} onChange={setCiclo} className="mt-4" />}
           <p className="mt-2 text-[13px] text-muted">
             Status atual: <span className="font-semibold text-warning">{billingStatus?.subscriptionStatus || 'incomplete'}</span>
           </p>
 
+          {contratoEmEspera ? (
+            <div className="mt-6">
+              <EsperaAnual contratoId={contratoEmEspera} onConfirmado={anualConfirmado} onDesistiu={() => setContratoEmEspera(null)} />
+            </div>
+          ) : (
+          <>
           {/* O rótulo só existe enquanto o campo existe: com cupom válido não há controle para apontar. */}
-          {couponState !== 'valid' ? (
+          {pixAnualAberto ? null : couponState !== 'valid' ? (
             <Field
               id="coupon-code"
               label="Cupom de desconto"
@@ -483,7 +520,31 @@ function PagamentoContent() {
             </div>
           )}
 
-          {sobConsulta ? (
+          {noAnual ? (
+            totalAnual === null ? (
+              <div className="mt-6 space-y-3">
+                <p className="text-[14px] text-muted">O valor anual do Salão é combinado com você.</p>
+                <a
+                  href={linkFalarSobreSalao()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 w-full items-center justify-center rounded-control bg-brand px-4 text-[15px] font-semibold text-on-brand hover:bg-brand/90"
+                >
+                  Falar com a gente
+                </a>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <CompraAnual
+                  plano={plan.id}
+                  finalidade="assinar"
+                  couponCode={couponState === 'valid' ? couponCodeNormalized : null}
+                  onConfirmado={anualConfirmado}
+                  onPixAberto={setPixAnualAberto}
+                />
+              </div>
+            )
+          ) : sobConsulta ? (
             <div className="mt-6 space-y-3">
               <p className="text-[14px] text-muted">
                 O Salão atende redes e salões com várias unidades, e o valor é combinado com você. Fale com a gente para
@@ -525,7 +586,7 @@ function PagamentoContent() {
           </div>
           )}
 
-          {pixCheckout && (
+          {!noAnual && pixCheckout && (
             <div className="mt-6 rounded-control border border-line bg-surface-2 p-4">
               <p className="text-[15px] font-semibold text-brand-text">Aguardando confirmação do pagamento</p>
 
@@ -563,6 +624,7 @@ function PagamentoContent() {
             </div>
           )}
 
+          {!noAnual && (
           <Button
             type="button"
             variant="secondary"
@@ -574,6 +636,9 @@ function PagamentoContent() {
             {!checkingPayment && <Icon name="refresh" size={16} />}
             Já paguei, verificar pagamento
           </Button>
+          )}
+          </>
+          )}
         </Card>
       </section>
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { planoDoCatalogo } from '@/lib/planCatalog';
 
@@ -13,6 +13,9 @@ vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
+
+const anual = vi.hoisted(() => ({ previa: vi.fn(), comprar: vi.fn(), situacao: vi.fn() }));
+vi.mock('@/lib/anual', async (original) => ({ ...(await original<typeof import('@/lib/anual')>()), anualApi: anual }));
 
 const { PricingPlansSection, recursosDoCartao } = await import('../PricingPlansSection');
 
@@ -78,5 +81,59 @@ describe('cards de preço', () => {
     const card = screen.getByRole('heading', { name: 'Salão' }).closest('article')!;
     expect(within(card).getByText(/R\$\s*450,00/)).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Cart/ })).toBeInTheDocument();
+  });
+});
+
+describe('cards de preço com o plano anual', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.localStorage.clear();
+  });
+  const card = (nome: string) => screen.getByRole('heading', { name: nome }).closest('article')! as HTMLElement;
+
+  it('chave desligada: igual a hoje, sem anual', () => {
+    usuario.atual = null;
+    render(<PricingPlansSection />);
+    expect(screen.queryByText(/anual/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+  });
+
+  it('no Mensal, cita o anual com o total do ano', () => {
+    vi.stubEnv('NEXT_PUBLIC_PLANO_ANUAL_ATIVO', 'true');
+    usuario.atual = null;
+    render(<PricingPlansSection />);
+    expect(screen.getByRole('radio', { name: 'Mensal' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(card('Equipe')).getByText('ou R$ 79,90/mês no anual (R$ 958,80 por ano)')).toBeInTheDocument();
+    expect(within(card('Salão')).queryByText(/no anual/)).not.toBeInTheDocument();
+  });
+
+  it('no Anual, valor por mês e total juntos; o cadastro leva o ciclo escolhido', () => {
+    vi.stubEnv('NEXT_PUBLIC_PLANO_ANUAL_ATIVO', 'true');
+    usuario.atual = null;
+    render(<PricingPlansSection />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Anual · economize 20%' }));
+    const equipe = card('Equipe');
+    expect(within(equipe).getByText(/79,90/)).toBeInTheDocument();
+    expect(within(equipe).getByText(/R\$\s?958,80 por ano/)).toBeInTheDocument();
+    expect(within(equipe).getByText('Pix ou até 12x')).toBeInTheDocument();
+    const cta = within(equipe).getByRole('link', { name: 'Testar grátis' });
+    expect(cta).toHaveAttribute('href', '/cadastro?ciclo=anual');
+    fireEvent.click(cta);
+    expect(window.localStorage.getItem('easyagendamais:ciclo-escolhido')).toBe('anual');
+    expect(within(card('Salão')).getByText('Sob consulta')).toBeInTheDocument();
+  });
+
+  it('logada, no Anual: assina pelo resumo do anual', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PLANO_ANUAL_ATIVO', 'true');
+    usuario.atual = { plan: 'basico', role: 'tenant_admin', email: 'a@b.c' };
+    anual.previa.mockResolvedValue({
+      finalidade: 'compra', valorTabela: 958.8, desconto: 0, origemDesconto: null, valorTotal: 958.8, parcelasMax: 12,
+      inicio: '2027-01-05T15:00:00.000Z', fim: '2028-01-05T15:00:00.000Z', planoValeEm: '2027-01-05T15:00:00.000Z',
+    });
+    render(<PricingPlansSection subscriptionStatus="trialing" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Anual · economize 20%' }));
+    fireEvent.click(within(card('Equipe')).getByRole('button', { name: 'Assinar o anual' }));
+    expect(await screen.findByText('Vai até')).toBeInTheDocument();
+    expect(anual.previa).toHaveBeenCalledWith(expect.objectContaining({ plan: 'profissional', finalidade: 'assinar' }));
   });
 });

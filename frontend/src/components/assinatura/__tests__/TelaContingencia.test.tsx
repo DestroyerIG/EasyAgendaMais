@@ -279,3 +279,14 @@ describe('TelaContingencia', () => {
     });
   });
 });
+
+describe('anual que não foi renovado', () => {
+  it('na carência, leva à renovação do anual em vez de cobrar a mensalidade', async () => {
+    billing.getStatus.mockResolvedValue(status({ ciclo: 'anual', anual: null, paymentMethod: 'card' }));
+    render(<TelaContingencia />);
+    expect(await screen.findByText('Seu plano anual terminou')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Renovar o plano anual/ })).toHaveAttribute('href', '/planos');
+    expect(screen.queryByText(/mensalidade/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /fatura|Pix/i })).not.toBeInTheDocument();
+  });
+});

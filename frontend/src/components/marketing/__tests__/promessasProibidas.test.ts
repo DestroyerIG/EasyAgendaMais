@@ -14,6 +14,8 @@ const PROIBIDAS: RegExp[] = [
   // Salão sob consulta: nenhum preço fixo do Salão nas telas de venda.
   /199[,.]9/,
   // Teste grátis: 7 dias sem cartão ou 14 com cartão; nunca "14 dias" sem cartão.
+  // Plano anual: "sem fidelidade" só vale para o mensal.
+  /Sem contratos de fidelidade/,
   /14 dias grátis no cadastro/, /sem cartão obrigatório/, /14 dias de acesso gratuito/, /Teste grátis de 14 dias/, /Testar 14 dias/,
 ];
 

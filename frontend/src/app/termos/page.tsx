@@ -8,7 +8,7 @@ export const metadata = {
   description: 'Termos e condições de uso da plataforma EasyAgenda+.',
 };
 
-const LAST_UPDATE = '17 de dezembro de 2026';
+const LAST_UPDATE = '22 de dezembro de 2026';
 
 const sections = [
   {
@@ -45,6 +45,7 @@ const sections = [
       'Você pode cancelar a assinatura quando quiser, em "Plano e cobrança", no painel. O cancelamento impede as próximas cobranças, e o acesso continua até o fim do período já pago. Se você cancelar durante o período de teste, nada é cobrado.',
       'Se você desistir em até 7 dias corridos do primeiro pagamento da assinatura, devolvemos o valor integral, sem necessidade de justificativa. Com a devolução, o acesso aos recursos pagos é encerrado.',
       'Depois desse prazo, e nas renovações mensais, não há reembolso total ou proporcional do período já pago, mesmo que a plataforma não tenha sido utilizada, salvo quando a lei exigir.',
+      'No plano anual, o pagamento é único e libera 12 meses de acesso. Ele não renova sozinho. Você pode desistir em até 7 dias corridos do pagamento, na compra e em cada renovação anual, com devolução integral. Depois desse prazo, não há devolução proporcional, salvo quando a lei exigir, e o acesso continua até o fim do período pago.',
       'Pagamentos em duplicidade ou cobrados por engano são devolvidos a qualquer momento, e a conta continua ativa com o pagamento que permanecer válido.',
       'Para pedir o reembolso, escreva para contato@easyconnectcg.com.br a partir do e-mail cadastrado na conta, informando a data e o valor do pagamento. A devolução é feita pelo mesmo meio de pagamento; no cartão, o prazo para o valor aparecer na fatura depende da administradora.',
       'Esta seção trata da assinatura do EasyAgenda+. Pagamentos feitos por clientes finais aos estabelecimentos, como sinal, serviços, pacotes e clube, seguem as regras de cada estabelecimento, a quem o reembolso deve ser solicitado.',

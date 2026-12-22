@@ -229,6 +229,8 @@ Endpoints em [`API_DOCS.md`](./API_DOCS.md).
 | Equipe | `profissional` | R$ 99,90/mês | Até 5 |
 | Salão | `premium` | Sob consulta (valor combinado por negócio no SuperAdmin) | Ilimitadas |
 
+No plano anual: Solo R$ 478,80 e Equipe R$ 958,80 por ano, no Pix ou no cartão em até 12x, sem renovação automática. O Salão anual também é combinado.
+
 - O Solo já tem WhatsApp, página, Hora de voltar, ficha e caixa.
 - O Equipe soma comissões, clube e pacotes, relatórios e o app da profissional.
 - O Salão soma salão-parceiro e profissionais sem limite.

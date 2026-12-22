@@ -40,6 +40,7 @@ UPLOAD_DIR=/data/uploads                           # a imagem já define; deixe 
 - Saem: `SUPABASE_ANON_KEY`, `AUTH_SUPABASE_REDIRECT_TO`, `SUPABASE_AUTH_TIMEOUT_MS`. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` só servem para o `migrar-fotos.js` no dia da virada; depois, saem também.
 - Login com Google: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (os mesmos). O retorno do Google passa a ser `https://www.easyagendamais.com.br/api/auth/google/callback`: **cadastre essa URI** no Google Cloud Console (Credenciais → cliente OAuth → URIs de redirecionamento autorizados), sem tirar as antigas até a virada.
 - E-mail (confirmação, esqueci a senha): `RESEND_API_KEY` e `RESEND_FROM`, os mesmos de hoje. Agora quem manda esses e-mails é o backend, não o Supabase.
+- Plano anual: `PLANO_ANUAL_ATIVO=true` libera a primeira compra. Vazia ou `false` só bloqueia a compra nova: quem já tem o anual continua renovando.
 
 ### frontend
 
@@ -53,6 +54,7 @@ BACKEND_API_URL=http://<host-interno-do-backend>:5000/api/v1
 FRONTEND_URL=https://www.easyagendamais.com.br
 BFF_SHARED_SECRET=<o mesmo do backend>
 NEXT_PUBLIC_GOOGLE_LOGIN_ATIVO=1
+NEXT_PUBLIC_PLANO_ANUAL_ATIVO=                       # "true" mostra o Anual nas telas de compra; ligue depois da do backend
 NEXT_PUBLIC_SUPPORT_WHATSAPP=...
 NEXT_PUBLIC_WHATSAPP_CONTACT_URL=...
 NEXT_PUBLIC_META_PIXEL_ID=2166081767603206          # vazia também usa este ID; "off" desliga

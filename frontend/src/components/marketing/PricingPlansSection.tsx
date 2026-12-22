@@ -19,6 +19,10 @@ import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/u
 import { PLAN_MAP, SAAS_PLANS, type PlanId, isPlanId } from '@/lib/plans';
 import { linkFalarSobreSalao, planoDoCatalogo, precoParaNegocio, rotuloEquipe } from '@/lib/planCatalog';
 import { formatCurrency } from '@/lib/formatters';
+import { anualAtivo, cicloEscolhido, mensalDoAnual, type Ciclo } from '@/lib/anual';
+import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
+import { PrecoAnual } from '@/components/planos/PrecoAnual';
+import { CompraAnual } from '@/components/planos/CompraAnual';
 import { getApiErrorCode, getApiErrorMessage } from '@/utils/handleApiError';
 import {
   formatCpfCnpj,
@@ -165,6 +169,11 @@ export function PricingPlansSection({
   const { showToast } = useToast();
   const indicacao = useDescontoIndicacao(user?.role === 'tenant_admin');
   const router = useRouter();
+  // Plano anual, com a chave ligada: abre no Mensal; o Anual é escolhido no seletor.
+  const vendeAnual = anualAtivo();
+  const [ciclo, setCiclo] = useState<Ciclo>('mensal');
+  const [anualPara, setAnualPara] = useState<PlanId | null>(null);
+  const noAnual = vendeAnual && ciclo === 'anual';
   const pixQrCodeSource = useMemo(() => normalizeQrCodeSource(pixCheckout?.qrCode || null), [pixCheckout?.qrCode]);
   const pixStatusLabel = pixCheckout ? STATUS_LABEL[pixCheckout.status] || pixCheckout.status : null;
   const pixBadgeClass = pixCheckout
@@ -653,12 +662,19 @@ export function PricingPlansSection({
 
       {indicacao && <AvisoDescontoIndicacao desconto={indicacao} className="mb-6" />}
 
+      {vendeAnual && (
+        <div className="mb-8 flex justify-center">
+          <SeletorCiclo valor={ciclo} onChange={setCiclo} />
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         {SAAS_PLANS.map((plan) => {
           const catalogo = planoDoCatalogo(plan.id);
           // Salão sob consulta: sem valor combinado não há preço nem checkout, só o contato.
           const preco = precoParaNegocio(plan.id, valorSalao);
-          const sobConsulta = preco === null;
+          const totalAnual = vendeAnual ? catalogo.precoAnual : null;
+          const sobConsulta = noAnual ? totalAnual === null : preco === null;
           const recommended = plan.recommended;
           const current = isCurrentPlan(plan.id);
           const planBusy = processingAction?.planId === plan.id;
@@ -686,11 +702,20 @@ export function PricingPlansSection({
                 <p className="mt-2 text-sm text-muted">{rotuloEquipe(catalogo.limiteProfissionais)}</p>
                 {sobConsulta ? (
                   <p className="mt-4 text-3xl font-extrabold text-ink">Sob consulta</p>
+                ) : noAnual && totalAnual !== null ? (
+                  <PrecoAnual total={totalAnual} precoMensal={preco} className="mt-4" />
                 ) : (
-                  <p className="mt-4 text-4xl font-extrabold tabular-nums text-ink">
-                    {formatCurrency(preco)}
-                    <span className="text-sm font-medium text-muted">/mês</span>
-                  </p>
+                  <>
+                    <p className="mt-4 text-4xl font-extrabold tabular-nums text-ink">
+                      {formatCurrency(preco ?? 0)}
+                      <span className="text-sm font-medium text-muted">/mês</span>
+                    </p>
+                    {totalAnual !== null && (
+                      <p className="mt-1 text-sm text-muted">
+                        {`ou ${formatCurrency(mensalDoAnual(totalAnual))}/mês no anual (${formatCurrency(totalAnual)} por ano)`}
+                      </p>
+                    )}
+                  </>
                 )}
                 {/* Sob consulta não tem teste grátis: o valor é combinado antes. */}
                 {!sobConsulta && (
@@ -727,7 +752,8 @@ export function PricingPlansSection({
                 ) : !user ? (
                   <>
                     <a
-                      href="/cadastro"
+                      href={noAnual ? '/cadastro?ciclo=anual' : '/cadastro'}
+                      onClick={vendeAnual ? () => cicloEscolhido.guardar(ciclo) : undefined}
                       className={[
                         'block w-full rounded-xl px-4 py-3 text-center text-sm font-bold transition-colors',
                         recommended
@@ -739,6 +765,22 @@ export function PricingPlansSection({
                     </a>
                     <p className="text-center text-[11px] text-muted">
                       7 dias grátis sem cartão, ou 14 com cartão cadastrado
+                    </p>
+                  </>
+                ) : noAnual ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAnualPara(plan.id)}
+                      className={[
+                        'w-full rounded-xl px-4 py-3 text-sm font-bold transition-colors',
+                        recommended ? 'bg-brand text-on-brand hover:opacity-90' : 'border border-line bg-bg text-ink hover:bg-surface-2',
+                      ].join(' ')}
+                    >
+                      Assinar o anual
+                    </button>
+                    <p className="text-center text-[11px] text-muted">
+                      Você vê o total e as datas antes de pagar, no Pix ou no cartão em até 12x.
                     </p>
                   </>
                 ) : (
@@ -1050,6 +1092,26 @@ export function PricingPlansSection({
               </div>
             )}
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(anualPara)}
+        onClose={() => setAnualPara(null)}
+        title={anualPara ? `Plano ${planoDoCatalogo(anualPara).nome} anual` : ''}
+        icon="event_repeat"
+      >
+        {anualPara && (
+          <CompraAnual
+            plano={anualPara}
+            finalidade="assinar"
+            onConfirmado={() => {
+              setAnualPara(null);
+              cicloEscolhido.limpar();
+              showToast('Plano anual confirmado! Aproveite o sistema.', 'success');
+              router.push('/dashboard');
+            }}
+          />
         )}
       </Modal>
 
