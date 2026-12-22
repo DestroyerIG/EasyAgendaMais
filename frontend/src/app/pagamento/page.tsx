@@ -25,6 +25,7 @@ import { contaApi, type EstadoConta } from '@/lib/conta';
 import { anualAtivo, cicloEscolhido, esperaAnual, type Ciclo } from '@/lib/anual';
 import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
 import { CompraAnual, EsperaAnual } from '@/components/planos/CompraAnual';
+import { CompletarDados } from '@/components/conta/CompletarDados';
 import { PrecoAnual, totalAnualDe } from '@/components/planos/PrecoAnual';
 
 const ACTIVE_STATUSES = new Set(['active', 'trialing']);
@@ -384,6 +385,7 @@ function PagamentoContent() {
 
   return (
     <main id="main-content" className="app-theme min-h-screen px-4 py-8">
+      <CompletarDados />
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandLogo size={40} decorativa />

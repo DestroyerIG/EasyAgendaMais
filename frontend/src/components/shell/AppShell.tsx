@@ -18,6 +18,7 @@ import { AvaliarSistemaModal } from '@/components/depoimentos/AvaliarSistemaModa
 import { FaixaContingencia } from '@/components/assinatura/FaixaContingencia';
 import { FaixaCortesia } from '@/components/assinatura/FaixaCortesia';
 import { FaixaRenovacaoAnual } from '@/components/assinatura/FaixaRenovacaoAnual';
+import { CompletarDados } from '@/components/conta/CompletarDados';
 import { TourProvider } from '@/components/tour/TourProvider';
 
 const MARCA_CONTINGENCIA = 'easyagenda:contingenciaVista';
@@ -113,6 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </TopBarSearchProvider>
+      <CompletarDados />
       {avaliarOpen && <AvaliarSistemaModal isOpen origem="menu" onClose={() => setAvaliarOpen(false)} />}
       <BottomNav activeId={activeId} onOpenMore={() => setMoreOpen(true)} />
       <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} activeId={activeId} onLogout={handleLogout} embaixador={embaixador} />

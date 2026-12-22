@@ -259,6 +259,28 @@ export const businessSettingsRepository = {
   ) {
     const shouldUpdateEmail = payload.emailChanged === true;
 
+    // Contas do login antigo pelo Google: a profissional da dona nasceu com o e-mail como nome.
+    // Antes de trocar o e-mail do negócio, renomeia só a que tem exatamente esse e-mail.
+    const nomeDona = String(payload.ownerName ?? '').trim();
+    if (nomeDona && !nomeDona.includes('@')) {
+      await prisma.$queryRaw(Prisma.sql`
+        UPDATE professionals p
+           SET name = ${nomeDona}
+          FROM businesses b
+         WHERE p.business_id = b.id
+           AND b.id = ${businessId}::uuid
+           AND b.active = true
+           AND lower(trim(p.name)) = lower(trim(b.email))
+           AND EXISTS (
+             SELECT 1
+             FROM users u
+             WHERE u.id = ${userId}::uuid
+               AND u.business_id = ${businessId}::uuid
+               AND u.blocked = false
+           )
+      `);
+    }
+
     let businessResult: Array<Record<string, unknown>>;
 
     if (shouldUpdateEmail) {

@@ -122,6 +122,22 @@ describe('POST /auth/confirmar-email', () => {
     expect(repo.markEmailAsVerifiedWithSupabaseIdentity).toHaveBeenCalledWith(null, expect.objectContaining({ authProvider: null }));
   });
 
+  it('e-mail sem cadastro pendente e sem conta: não cria negócio com o e-mail como nome', async () => {
+    codigos.consumir.mockResolvedValue({ userId: null, email: 'sem.cadastro@x.com' });
+    repo.findUserByEmailForSync.mockResolvedValue(null);
+    repo.findPendingRegistrationForReconciliation.mockResolvedValue(null);
+    repo.findAnyUserByEmail.mockResolvedValue(null);
+    repo.findBusinessByEmailForUpdate.mockResolvedValue(null);
+
+    const res = await request.post('/api/v1/auth/confirmar-email').send({ codigo: CODIGO });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CADASTRO_INCOMPLETO');
+    expect(res.body.error.message).toBe('Termine seu cadastro para entrar: faltam os dados do negócio.');
+    expect(repo.createBusiness).not.toHaveBeenCalled();
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
   it('código vencido, usado ou de outro tipo: 400 sem abrir sessão', async () => {
     codigos.consumir.mockResolvedValue(null);
     const res = await request.post('/api/v1/auth/confirmar-email').send({ codigo: CODIGO });
