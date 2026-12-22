@@ -24,6 +24,7 @@ import { useDescontoIndicacao, valorDaIndicacao } from '@/components/indicacao/u
 import { contaApi, type EstadoConta } from '@/lib/conta';
 import { anualAtivo, cicloEscolhido, esperaAnual, type Ciclo } from '@/lib/anual';
 import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
+import { SeletorPlano } from '@/components/planos/SeletorPlano';
 import { CompraAnual, EsperaAnual } from '@/components/planos/CompraAnual';
 import { CompletarDados } from '@/components/conta/CompletarDados';
 import { PrecoAnual, totalAnualDe } from '@/components/planos/PrecoAnual';
@@ -87,10 +88,23 @@ function PagamentoContent() {
 
   const redirectedToDashboardRef = useRef(false);
 
+  // A escolha na tela vale mais que o plano guardado e o da URL.
+  const [planoEscolhido, setPlanoEscolhido] = useState<PlanId | null>(null);
   const selectedPlan = useMemo(
-    () => resolvePlan(searchParams.get('plan'), billingStatus),
-    [billingStatus, searchParams]
+    () => planoEscolhido ?? resolvePlan(searchParams.get('plan'), billingStatus),
+    [planoEscolhido, billingStatus, searchParams]
   );
+  const ativas = billingStatus?.profissionaisAtivas ?? 0;
+  const bloqueioPlano = useMemo(() => {
+    const motivos: Partial<Record<PlanId, string>> = {};
+    for (const id of ['basico', 'profissional'] as const) {
+      const { nome, limiteProfissionais: limite } = planoDoCatalogo(id);
+      if (limite !== null && ativas > limite) {
+        motivos[id] = `O ${nome} permite ${limite} ${limite === 1 ? 'profissional' : 'profissionais'}. Você tem ${ativas} ativas.`;
+      }
+    }
+    return motivos;
+  }, [ativas]);
   const plan = PLAN_MAP[selectedPlan];
   const pixQrCodeSource = normalizeQrCodeSource(pixCheckout?.qrCode || null);
   const couponCodeNormalized = couponCode.trim().toUpperCase();
@@ -409,6 +423,16 @@ function PagamentoContent() {
 
           <div className="mt-6 rounded-control border border-brand/30 bg-brand/10 p-4">
             <p className="text-[13px] text-muted">Plano selecionado</p>
+            {/* Como o ciclo: some com o Pix do anual aberto; com o Pix mensal gerado, trava. */}
+            {!contratoEmEspera && !pixAnualAberto && (
+              <SeletorPlano
+                valor={selectedPlan}
+                onChange={setPlanoEscolhido}
+                bloqueio={bloqueioPlano}
+                travado={Boolean(pixCheckout || processingMethod)}
+                className="mt-2"
+              />
+            )}
             <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-ink">{plan.name}</h2>
