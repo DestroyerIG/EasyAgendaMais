@@ -115,4 +115,33 @@ describe('Plano e cobrança no anual', () => {
     await screen.findByText('Plano Equipe (Mensal)');
     expect(screen.queryByText(/anual/i)).not.toBeInTheDocument();
   });
+
+  it('esperando o cartão: não oferece outra compra (sem planos, sem convite, sem "Mudar para o anual")', async () => {
+    window.history.replaceState(null, '', '/planos?anual=c9');
+    api.getStatus.mockResolvedValue(status({ subscriptionStatus: 'trialing', provider: null, paymentMethod: null }));
+    render(<PlanosPage />);
+    await screen.findByText(/Não pague de novo/);
+    expect(screen.queryByTestId('checkout')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mudar para o anual' })).not.toBeInTheDocument();
+  });
+
+  it('anual no Pix: nada de cobrança mensal; plano menor na fila sem "Cancelar mudança"', async () => {
+    const s = noAnual(200);
+    api.getStatus.mockResolvedValue({ ...s, paymentMethod: 'pix', planoAgendado: 'basico', planoAgendadoEm: s.anual!.fim });
+    api.getPaymentMethod.mockResolvedValue({ tipo: 'pix', cobrancaAberta: null });
+    render(<PlanosPage />);
+    await screen.findByText('Plano Equipe (Anual)');
+    expect(screen.queryByText(/cobrança mensal/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A cobrança de cada mês/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Na renovação, seu plano passa a ser Solo/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar mudança' })).not.toBeInTheDocument();
+  });
+
+  it('anual no cartão: não oferece pagar a fatura com outro cartão', async () => {
+    api.getStatus.mockResolvedValue(noAnual(200));
+    api.getPaymentMethod.mockResolvedValue({ tipo: 'card', bandeira: 'VISA', final: '1234', urlFatura: 'https://asaas/i/anual' });
+    render(<PlanosPage />);
+    await screen.findByText('Plano Equipe (Anual)');
+    expect(screen.queryByRole('button', { name: /outro cartão/ })).not.toBeInTheDocument();
+  });
 });

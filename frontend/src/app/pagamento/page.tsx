@@ -74,6 +74,8 @@ function PagamentoContent() {
   const [ciclo, setCiclo] = useState<Ciclo>(() => (vendeAnual && searchParams.get('ciclo') === 'anual' ? 'anual' : 'mensal'));
   // Volta do checkout do cartão no anual: espera a confirmação em vez de oferecer pagar de novo.
   const [contratoEmEspera, setContratoEmEspera] = useState<string | null>(null);
+  // Pix do anual aberto: trocar de ciclo desmontaria o QR e a espera.
+  const [pixAnualAberto, setPixAnualAberto] = useState(false);
   useEffect(() => {
     setContratoEmEspera(esperaAnual.ler());
     // Escolheu o Anual na página de preços antes de se cadastrar.
@@ -450,7 +452,7 @@ function PagamentoContent() {
 
         <Card>
           <h2 className="text-xl font-bold text-ink">Escolha a forma de pagamento</h2>
-          {vendeAnual && !contratoEmEspera && <SeletorCiclo valor={ciclo} onChange={setCiclo} className="mt-4" />}
+          {vendeAnual && !contratoEmEspera && !pixAnualAberto && <SeletorCiclo valor={ciclo} onChange={setCiclo} className="mt-4" />}
           <p className="mt-2 text-[13px] text-muted">
             Status atual: <span className="font-semibold text-warning">{billingStatus?.subscriptionStatus || 'incomplete'}</span>
           </p>
@@ -462,7 +464,7 @@ function PagamentoContent() {
           ) : (
           <>
           {/* O rótulo só existe enquanto o campo existe: com cupom válido não há controle para apontar. */}
-          {couponState !== 'valid' ? (
+          {pixAnualAberto ? null : couponState !== 'valid' ? (
             <Field
               id="coupon-code"
               label="Cupom de desconto"
@@ -538,6 +540,7 @@ function PagamentoContent() {
                   finalidade="assinar"
                   couponCode={couponState === 'valid' ? couponCodeNormalized : null}
                   onConfirmado={anualConfirmado}
+                  onPixAberto={setPixAnualAberto}
                 />
               </div>
             )

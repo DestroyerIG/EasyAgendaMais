@@ -74,3 +74,13 @@ describe('FaixaRenovacaoAnual', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('FaixaRenovacaoAnual no endereço curto', () => {
+  it('em /planos (o endereço que o navegador mostra) também não repete a faixa', async () => {
+    caminho.atual = '/planos';
+    api.getStatus.mockResolvedValue(comFimEm(10).status);
+    const { container } = render(<FaixaRenovacaoAnual />);
+    await waitFor(() => expect(api.getStatus).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+});

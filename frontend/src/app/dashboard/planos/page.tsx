@@ -301,7 +301,7 @@ export default function PlanosPage() {
               <p className="text-muted">Você não paga nada durante a cortesia.</p>
             </div>
           </div>
-        ) : (
+        ) : contratoEmEspera || ehAnual ? null : (
           <ConviteCartao />
         )}
         {contratoEmEspera && (
@@ -356,7 +356,14 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {!cortesia && status?.planoAgendado && isPlanId(status.planoAgendado) && (
+        {ehAnual && status?.planoAgendado && isPlanId(status.planoAgendado) && (
+          <div className="flex items-center gap-2 rounded-card border border-line bg-surface p-4 text-[14px] text-ink">
+            <Icon name="event_repeat" size={20} className="text-brand-text" />
+            Na renovação, seu plano passa a ser {NOME_PLANO[status.planoAgendado]}
+            {diaMes(status.planoAgendadoEm) ? `, em ${diaMes(status.planoAgendadoEm)}` : ''}.
+          </div>
+        )}
+        {!cortesia && !ehAnual && status?.planoAgendado && isPlanId(status.planoAgendado) && (
           <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="flex items-center gap-2 text-[14px] text-ink">
               <Icon name="event_repeat" size={20} className="text-brand-text" />
@@ -483,7 +490,7 @@ export default function PlanosPage() {
                 : 'Sem multas de fidelidade ou taxa de cancelamento.'}
             </div>
             <div className="flex flex-wrap gap-2">
-            {ofereceAnual && (
+            {ofereceAnual && !contratoEmEspera && (
               <Button variant="secondary" onClick={() => setCompraAnual('migrar')}>
                 Mudar para o anual
               </Button>
@@ -541,9 +548,11 @@ export default function PlanosPage() {
                     <Icon name="qr_code_2" size={20} />
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[14px] font-semibold text-ink">Pix · cobrança mensal</span>
+                    <span className="text-[14px] font-semibold text-ink">{ehAnual ? 'Pix · plano anual' : 'Pix · cobrança mensal'}</span>
                     <span className="text-[13px] text-muted">
-                      {forma.cobrancaAberta
+                      {ehAnual
+                        ? 'Pago de uma vez. A renovação abre aqui 30 dias antes do fim.'
+                        : forma.cobrancaAberta
                         ? `Cobrança de ${formatCurrency(forma.cobrancaAberta.valor)} em aberto${
                             forma.cobrancaAberta.vencimento ? `, vence em ${diaMes(forma.cobrancaAberta.vencimento)}` : ''
                           }.`
@@ -561,7 +570,7 @@ export default function PlanosPage() {
             )}
           </div>
 
-          {!cortesia && forma?.tipo === 'card' && forma.urlFatura && (
+          {!cortesia && !ehAnual && forma?.tipo === 'card' && forma.urlFatura && (
             <Button
               variant="secondary"
               fullWidth
@@ -571,7 +580,7 @@ export default function PlanosPage() {
               Pagar a fatura com outro cartão
             </Button>
           )}
-          {!cortesia && forma?.tipo === 'pix' && forma.cobrancaAberta && (
+          {!cortesia && !ehAnual && forma?.tipo === 'pix' && forma.cobrancaAberta && (
             <Button
               fullWidth
               onClick={() =>
@@ -795,7 +804,7 @@ export default function PlanosPage() {
         </Card>
       )}
 
-      {precisaEscolher && !carregando && (
+      {precisaEscolher && !carregando && !contratoEmEspera && (
         <div id="assinar" className="mt-10 space-y-4">
           <h3 className="text-xl font-bold text-ink">Escolha seu plano</h3>
           <ForcedDark className="rounded-card p-4 sm:p-6">

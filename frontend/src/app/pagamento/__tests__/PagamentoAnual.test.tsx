@@ -14,6 +14,8 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'tena
 vi.mock('@/components/Toast', () => ({ useToast: () => toast }));
 vi.mock('@/lib/conta', () => ({ contaApi: { estado: vi.fn().mockResolvedValue(null) } }));
 vi.mock('@/lib/billing', () => ({ billingApi: billing }));
+const perfil = vi.hoisted(() => ({ updateProfile: vi.fn() }));
+vi.mock('@/lib/businessProfile', () => ({ businessProfileApi: perfil }));
 vi.mock('@/lib/anual', async (original) => ({ ...(await original<typeof import('@/lib/anual')>()), anualApi: anual }));
 
 import PagamentoPage from '../page';
@@ -135,5 +137,57 @@ describe('/pagamento depois do cadastro pelo anual', () => {
     await abrir();
     expect(screen.getByRole('radio', { name: 'Anual · economize 20%' })).toHaveAttribute('aria-checked', 'true');
     window.localStorage.clear();
+  });
+});
+
+describe('/pagamento: saídas e travas do anual', () => {
+  it('com o Pix do anual aberto, o seletor some (trocar de ciclo perderia o QR)', async () => {
+    anual.comprar.mockResolvedValue({ contratoId: 'c1', valorTotal: 958.8, paymentId: 'pay_1', qrCode: null, pixCopyPaste: '000201', expiresAt: null });
+    await abrir();
+    escolherAnual();
+    fireEvent.click(await screen.findByRole('button', { name: /Pagar com Pix/ }));
+    await screen.findByText(/Aguardando o Pix/);
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+  });
+
+  it('contrato guardado que não é deste negócio (404): volta às formas de pagamento', async () => {
+    window.sessionStorage.setItem('easyagendamais:anual-em-espera', 'c-outro');
+    anual.situacao.mockRejectedValue({ response: { status: 404 } });
+    await abrir();
+    expect(await screen.findByRole('button', { name: 'Assinar com Cartão' })).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('easyagendamais:anual-em-espera')).toBeNull();
+  });
+
+  it('esperando há mais de 2 minutos: oferece escolher outra forma, para quem cancelou no Asaas', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      window.sessionStorage.setItem('easyagendamais:anual-em-espera', 'c2');
+      await abrir();
+      await screen.findByText(/Não pague de novo/);
+      expect(screen.queryByRole('button', { name: 'Escolher outra forma de pagamento' })).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000 + 5000);
+      fireEvent.click(await screen.findByRole('button', { name: 'Escolher outra forma de pagamento' }));
+      expect(await screen.findByRole('button', { name: 'Assinar com Cartão' })).toBeInTheDocument();
+      expect(window.sessionStorage.getItem('easyagendamais:anual-em-espera')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Pix sem CPF/CNPJ: pede o documento e tenta de novo', async () => {
+    const erro = { isAxiosError: true, response: { status: 400, data: { error: { code: 'CPF_CNPJ_REQUIRED', message: 'CPF/CNPJ obrigatório para pagamento via Pix.' } } } };
+    anual.comprar
+      .mockRejectedValueOnce(erro)
+      .mockResolvedValueOnce({ contratoId: 'c1', valorTotal: 958.8, paymentId: 'pay_1', qrCode: null, pixCopyPaste: '000201', expiresAt: null });
+    perfil.updateProfile.mockResolvedValue({ cpfCnpj: '52998224725' });
+    await abrir();
+    escolherAnual();
+    fireEvent.click(await screen.findByRole('button', { name: /Pagar com Pix/ }));
+    const campo = await screen.findByRole('textbox', { name: 'CPF/CNPJ' });
+    fireEvent.change(campo, { target: { value: '529.982.247-25' } });
+    fireEvent.click(screen.getByRole('button', { name: /Salvar e continuar|Salvar/ }));
+    await waitFor(() => expect(perfil.updateProfile).toHaveBeenCalledWith('52998224725'));
+    expect(await screen.findByText(/Aguardando o Pix/)).toBeInTheDocument();
+    expect(anual.comprar).toHaveBeenCalledTimes(2);
   });
 });

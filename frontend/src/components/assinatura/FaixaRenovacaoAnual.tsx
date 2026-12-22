@@ -35,7 +35,9 @@ export function FaixaRenovacaoAnual() {
     };
   }, [dona]);
 
-  if (!dona || !aviso || pathname === '/dashboard/planos' || pathname?.startsWith('/dashboard/planos/')) return null;
+  // O navegador mostra /planos (o middleware reescreve para /dashboard/planos): vale qualquer um dos dois.
+  const naTelaDePlanos = ['/planos', '/dashboard/planos'].some((b) => pathname === b || pathname?.startsWith(`${b}/`));
+  if (!dona || !aviso || naTelaDePlanos) return null;
   const fim = dataCurta(aviso.fim);
   return (
     <Banner tone="warning">
