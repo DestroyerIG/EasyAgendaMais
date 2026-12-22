@@ -38,6 +38,9 @@ const descricaoDoEstorno = (e: NonNullable<ContratoAnualAdmin['estorno']>): stri
     `O Asaas devolve ${formatCurrency(e.valor)} à cliente, e o valor sai do saldo da conta.`,
     e.contratos > 1 ? 'Isso inclui a mudança de plano paga neste ano.' : '',
     e.dentroDoPrazo ? '' : 'O pagamento tem mais de 7 dias: pelas regras, não há devolução.',
+    // As taxas do Asaas não voltam: o saldo precisa ter o valor cheio, senão ele recusa.
+    `O saldo do Asaas precisa cobrir os ${formatCurrency(e.valor)}, porque as taxas não voltam.`,
+    'Depois de pedir, autorize no Asaas, em eventos críticos: sem isso o estorno não sai.',
     'Quando o Asaas confirmar, a conta volta ao plano de antes. Não dá para desfazer.',
   ].filter(Boolean).join(' ');
 
@@ -59,7 +62,7 @@ export function ContratosAnuais({ tenantId, contratos, onConcluido }: Props) {
     setEnviando(true);
     try {
       await adminApi.estornarAnual(tenantId, aberto.id, motivo, !aberto.estorno.dentroDoPrazo);
-      showToast('Estorno pedido ao Asaas. A conta muda quando ele confirmar.', 'success');
+      showToast('Estorno pedido. Autorize no Asaas, em eventos críticos; a conta muda quando ele confirmar.', 'success');
       setAberto(null);
       onConcluido();
     } catch (e) {
