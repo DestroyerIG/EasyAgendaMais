@@ -5,7 +5,8 @@
  * (Stitch `studio-aurora-comparacao-e-upgrade-de-planos-corrigida--9b0ac9`).
  *
  * Planos, preços e matriz vêm do catálogo único (`billing/plans`). Recursos que ainda não
- * existem aparecem com o selo "Em breve" (decisão do dono, spec 2D). Sem o ciclo anual.
+ * existem aparecem com o selo "Em breve" (decisão do dono, spec 2D). O anual aparece com a chave
+ * NEXT_PUBLIC_PLANO_ANUAL_ATIVO, e sempre para quem já está no anual.
  * A faixa "Recurso exclusivo" só aparece quando a tela é aberta com `?recurso=`.
  */
 
@@ -22,7 +23,11 @@ import { linkFalarSobreSalao, rotuloEquipe } from '@/lib/planCatalog';
 import { formatCurrency } from '@/lib/formatters';
 import { NOME_PLANO, ORDEM_PLANOS, SEM_PAGAMENTO, nivelPlano } from '@/lib/planoCobranca';
 import { cn } from '@/lib/cn';
-import { Button, Icon } from '@/components/ui';
+import { Button, Icon, Modal } from '@/components/ui';
+import { SeletorCiclo } from '@/components/planos/SeletorCiclo';
+import { CompraAnual } from '@/components/planos/CompraAnual';
+import { PrecoAnual, totalAnualDe } from '@/components/planos/PrecoAnual';
+import { anualAtivo, type Ciclo, type FinalidadeAnual } from '@/lib/anual';
 
 const ICONE_PLANO: Record<PlanId, string> = { basico: 'person', profissional: 'diversity_3', premium: 'workspace_premium' };
 
@@ -136,6 +141,8 @@ function CompararPlanos() {
   const [status, setStatus] = useState<SubscriptionStatusResponse | null>(null);
   const [erro, setErro] = useState(false);
   const [trocarPara, setTrocarPara] = useState<PlanId | null>(null);
+  const [ciclo, setCiclo] = useState<Ciclo>('mensal');
+  const [anualPara, setAnualPara] = useState<{ plano: PlanId; finalidade: FinalidadeAnual } | null>(null);
 
   useEffect(() => {
     billingApi.getPlans().then(setCatalogo).catch(() => setErro(true));
@@ -150,6 +157,13 @@ function CompararPlanos() {
   const podeTrocar = user?.role !== 'employee';
   const recomendado = proximoPlano(atual);
   const negocio = user?.businessName || 'seu negócio';
+
+  // No anual não se volta ao mensal no meio do ano: a tela fica no Anual, sem o seletor.
+  const ehAnual = status?.ciclo === 'anual' && !status?.cortesia;
+  const anualVigente = ehAnual ? status?.anual ?? null : null;
+  const noMeioDoAno = Boolean(anualVigente && !anualVigente.podeRenovar);
+  const mostrarSeletor = anualAtivo() && !ehAnual;
+  const cicloTela: Ciclo = ehAnual ? 'anual' : mostrarSeletor ? ciclo : 'mensal';
 
   const recurso = RECURSOS_EXCLUSIVOS[params.get('recurso') ?? ''] ?? null;
   const planoDoRecurso = recurso ? recurso.plano(atual) : null;
@@ -180,7 +194,9 @@ function CompararPlanos() {
     if (!p) return null;
     return p.preco ?? (p.sobConsulta ? status?.valorSalao ?? null : null);
   };
-  const sobConsulta = (id: PlanId) => precoDe(id) === null;
+  const totalAnual = (id: PlanId): number | null =>
+    totalAnualDe(catalogo?.planos.find((x) => x.id === id), status?.valorAnualSalao);
+  const sobConsulta = (id: PlanId) => (cicloTela === 'anual' ? totalAnual(id) : precoDe(id)) === null;
   const falarComAGente = (
     <a
       href={linkFalarSobreSalao()}
@@ -192,7 +208,38 @@ function CompararPlanos() {
     </a>
   );
 
+  const acaoAnual = (id: PlanId) => {
+    const nome = NOME_PLANO[id];
+    if (noMeioDoAno && id === atual) {
+      return (
+        <Button variant="secondary" fullWidth disabled>
+          Plano atual (Anual)
+        </Button>
+      );
+    }
+    if (sobConsulta(id)) return falarComAGente;
+    if (!podeTrocar) {
+      return <p className="text-center text-[13px] text-muted">Só a administradora da conta pode trocar de plano.</p>;
+    }
+    if (noMeioDoAno) {
+      if (nivelPlano(id) < nivelPlano(atual)) {
+        return <p className="text-center text-[13px] text-muted">Plano menor só na renovação do ano.</p>;
+      }
+      return (
+        <Button fullWidth onClick={() => setAnualPara({ plano: id, finalidade: 'upgrade' })}>
+          Fazer upgrade para {nome}
+        </Button>
+      );
+    }
+    return (
+      <Button fullWidth variant={ehAnual && id !== atual ? 'secondary' : 'primary'} onClick={() => setAnualPara({ plano: id, finalidade: 'assinar' })}>
+        {ehAnual ? `Renovar no ${nome}` : `Assinar o anual ${nome}`}
+      </Button>
+    );
+  };
+
   const acaoDoPlano = (id: PlanId) => {
+    if (cicloTela === 'anual') return acaoAnual(id);
     const nome = NOME_PLANO[id];
     if (id === atual && assinaturaPaga) {
       return (
@@ -276,7 +323,16 @@ function CompararPlanos() {
       <section ref={cartoesRef} className="scroll-mt-6 space-y-8">
         <div className="text-center">
           <h2 className="text-3xl font-bold text-ink">Planos flexíveis para a escala do {negocio}</h2>
-          <p className="mt-2 text-muted">Troque ou evolua seu plano a qualquer momento, sem travas contratuais.</p>
+          <p className="mt-2 text-muted">
+            {ehAnual
+              ? 'No meio do ano, você sobe de plano pagando só a diferença até o fim do seu ano.'
+              : 'Troque ou evolua seu plano a qualquer momento, sem travas contratuais.'}
+          </p>
+          {mostrarSeletor && (
+            <div className="mt-5 flex justify-center">
+              <SeletorCiclo valor={ciclo} onChange={setCiclo} />
+            </div>
+          )}
         </div>
 
         {!catalogo ? (
@@ -316,6 +372,8 @@ function CompararPlanos() {
                     <p className="flex-1 text-[14px] text-muted">{plano.descricao}</p>
                     {sobConsulta(plano.id) ? (
                       <div className="text-3xl font-bold tracking-tight text-ink">Sob consulta</div>
+                    ) : cicloTela === 'anual' ? (
+                      <PrecoAnual total={totalAnual(plano.id) ?? 0} precoMensal={precoDe(plano.id)} />
                     ) : (
                       <div className="text-3xl font-bold tracking-tight text-ink">
                         {formatCurrency(precoDe(plano.id) ?? 0)}
@@ -427,14 +485,17 @@ function CompararPlanos() {
         </div>
       </section>
 
-      {recomendado && assinaturaPaga && podeTrocar && status?.planoAgendado !== recomendado && (
+      {recomendado && assinaturaPaga && podeTrocar && status?.planoAgendado !== recomendado && (ehAnual || cicloTela === 'mensal') && (
         <section className="flex flex-col items-center gap-4 rounded-card bg-brand/12 p-8 text-center">
           <Icon name="price_check" size={32} className="text-brand-text" />
           <h3 className="text-2xl font-bold text-ink">Pronta para crescer com o {NOME_PLANO[recomendado]}?</h3>
           {sobConsulta(recomendado) ? (
             <div className="w-full max-w-xs">{falarComAGente}</div>
           ) : (
-            <Button size="lg" onClick={() => setTrocarPara(recomendado)}>
+            <Button
+              size="lg"
+              onClick={() => (ehAnual ? setAnualPara({ plano: recomendado, finalidade: noMeioDoAno ? 'upgrade' : 'assinar' }) : setTrocarPara(recomendado))}
+            >
               Fazer upgrade para {NOME_PLANO[recomendado]}
               <Icon name="chevron_right" size={18} />
             </Button>
@@ -443,6 +504,24 @@ function CompararPlanos() {
       )}
 
       <TrocaPlanoModal plano={trocarPara} onClose={() => setTrocarPara(null)} onConcluido={concluido} />
+
+      <Modal
+        isOpen={Boolean(anualPara)}
+        onClose={() => setAnualPara(null)}
+        title={anualPara ? `${anualPara.finalidade === 'upgrade' ? 'Upgrade para o' : 'Plano'} ${NOME_PLANO[anualPara.plano]} anual` : ''}
+        icon="event_repeat"
+      >
+        {anualPara && (
+          <CompraAnual
+            plano={anualPara.plano}
+            finalidade={anualPara.finalidade}
+            onConfirmado={() => {
+              setAnualPara(null);
+              void concluido('Plano anual confirmado!');
+            }}
+          />
+        )}
+      </Modal>
     </div>
   );
 }
