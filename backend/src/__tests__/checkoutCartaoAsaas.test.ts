@@ -9,6 +9,8 @@ const repo = vi.hoisted(() => ({
 const asaas = vi.hoisted(() => ({ criarCheckoutCartao: vi.fn() }));
 const cupons = vi.hoisted(() => ({ validate: vi.fn(), validateAndApply: vi.fn(), reserve: vi.fn(), release: vi.fn() }));
 
+// O checkout confere as vagas do plano; aqui a dona tem 1 profissional ativa.
+vi.mock('../modules/billing/planChange.repository.js', () => ({ planChangeRepository: { contarProfissionaisAtivas: async () => 1 } }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({ subscriptionRepository: repo }));
 vi.mock('../integrations/asaas/service.js', () => ({ asaasService: asaas }));
 vi.mock('../services/couponService.js', () => ({ couponService: cupons }));

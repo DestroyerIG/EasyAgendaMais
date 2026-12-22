@@ -30,6 +30,8 @@ const mockLogger = vi.hoisted(() => ({
 }));
 
 // Nenhuma cobrança destes testes é de contrato anual (anualConvivencia.test.ts cobre esse caso).
+// O checkout confere as vagas do plano; aqui a dona tem 1 profissional ativa.
+vi.mock('../modules/billing/planChange.repository.js', () => ({ planChangeRepository: { contarProfissionaisAtivas: async () => 1 } }));
 vi.mock('../modules/anual/anual.webhook.js', () => ({ contratoDoAviso: async () => null, tratarAvisoAnual: vi.fn() }));
 vi.mock('../repositories/subscriptionRepository.js', () => ({
   subscriptionRepository: mockSubscriptionRepository,

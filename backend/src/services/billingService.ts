@@ -13,7 +13,8 @@ import { recusarSeAnual } from '../modules/anual/anual.guarda.js';
 import { anualRepository } from '../modules/anual/anual.repository.js';
 import { JANELA_RENOVACAO_DIAS, anualVigente } from '../modules/anual/anual.rules.js';
 import { contratoDoAviso, removerAssinaturaNoAnual, tratarAvisoAnual } from '../modules/anual/anual.webhook.js';
-import { ehReferenciaUpgrade } from '../modules/billing/planChange.rules.js';
+import { bloqueioDowngrade, ehReferenciaUpgrade } from '../modules/billing/planChange.rules.js';
+import { planChangeRepository } from '../modules/billing/planChange.repository.js';
 import { estadoContaService } from '../modules/conta/estadoConta.service.js';
 import { asaasService, type AsaasPayment, type AsaasBusinessInput } from '../integrations/asaas/service.js';
 import { asaasMapper, type AsaasWebhookPayment } from '../integrations/asaas/mapper.js';
@@ -1065,6 +1066,13 @@ export const billingService = {
       // desired_plan/plan salvo quando nenhum plano válido é enviado na requisição.
       const checkoutPlan =
         requestedPlan && VALID_PLANS.has(requestedPlan) ? requestedPlan : fallbackPlan;
+
+      // Plano escolhido na tela de pagamento: não pode caber menos profissionais do que a conta tem ativas.
+      const limiteExcedido = bloqueioDowngrade(
+        checkoutPlan as PlanId,
+        await planChangeRepository.contarProfissionaisAtivas(businessId)
+      );
+      if (limiteExcedido) throw new AppError(limiteExcedido, 409, 'LIMITE_PROFISSIONAIS');
 
       // Mantém o desired_plan sincronizado com a escolha do checkout para que o
       // status de billing e a tela de pagamento reflitam o plano correto.
