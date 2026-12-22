@@ -17,6 +17,7 @@ import { useEstadoConta } from '@/hooks/useEstadoConta';
 import { AvaliarSistemaModal } from '@/components/depoimentos/AvaliarSistemaModal';
 import { FaixaContingencia } from '@/components/assinatura/FaixaContingencia';
 import { FaixaCortesia } from '@/components/assinatura/FaixaCortesia';
+import { FaixaRenovacaoAnual } from '@/components/assinatura/FaixaRenovacaoAnual';
 import { TourProvider } from '@/components/tour/TourProvider';
 
 const MARCA_CONTINGENCIA = 'easyagenda:contingenciaVista';
@@ -106,6 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               reporAte={estado.cortesia.gratuidade === 'repor' ? estado.cortesia.fim : null}
             />
           )}
+          {estado?.tipo === 'ativa' && !estado.cortesia && user?.role === 'tenant_admin' && <FaixaRenovacaoAnual />}
           <main id="main-content" className="mx-auto max-w-7xl px-4 pb-28 pt-4 lg:px-8 lg:pb-10 lg:pt-8">
             {children}
           </main>
