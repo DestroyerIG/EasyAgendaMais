@@ -52,6 +52,17 @@ describe('ContratosAnuais', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Asaas'), 'success');
   });
 
+  it('avisa do saldo e da autorização no Asaas antes e depois de pedir', async () => {
+    render(<ContratosAnuais tenantId="t1" contratos={[contrato()]} onConcluido={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Estornar anual' }));
+    const modal = within(screen.getByRole('dialog'));
+    expect(modal.getByText(/saldo do Asaas precisa cobrir os R\$\s478,80/)).toBeInTheDocument();
+    expect(modal.getByText(/autorize no Asaas, em eventos críticos/)).toBeInTheDocument();
+    motivo('Desistiu');
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir estorno' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/Autorize no Asaas/), 'success'));
+  });
+
   it('fora do prazo e com upgrade: avisa os dois antes de confirmar', async () => {
     render(<ContratosAnuais tenantId="t1" contratos={[contrato({ estorno: { valor: 878.8, contratos: 2, dentroDoPrazo: false } })]} onConcluido={vi.fn()} />);
     expect(screen.getByText('Fora dos 7 dias')).toBeInTheDocument();
