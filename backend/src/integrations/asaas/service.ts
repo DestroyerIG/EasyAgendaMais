@@ -807,9 +807,10 @@ const buildCustomerPayload = (business: AsaasBusinessInput): AsaasCustomerPayloa
     business?.metadata?.asaas?.notificationDisabled,
     business?.metadata?.billing?.asaas?.notificationDisabled,
   ];
-  const notificationDisabled = notificationDisabledCandidates.find(
-    (value) => typeof value === 'boolean'
-  );
+  // Sem pedido explícito, o cliente nasce sem notificações do Asaas: cada aviso custa uma taxa de
+  // mensageria (R$ 0,99), e o EasyAgenda+ já avisa a dona pelo próprio sistema.
+  const notificationDisabled =
+    notificationDisabledCandidates.find((value) => typeof value === 'boolean') ?? true;
 
   if (!name) {
     throw new AppError(
@@ -937,7 +938,31 @@ const rethrowAsaasError = (
 export const referenciaAnual = (businessId: string, _plano: string, contratoId: string): string =>
   `business:${businessId}:anual:${contratoId}`;
 
+// Clientes criados antes ficaram com as notificações ligadas: desliga uma vez por processo.
+const notificacoesDesligadas = new Set<string>();
+
+const desligarNotificacoesDoCliente = async (customerId: string | null | undefined): Promise<void> => {
+  if (!customerId || notificacoesDesligadas.has(customerId)) return;
+  try {
+    await asaasClient.post(`/customers/${customerId}`, { notificationDisabled: true });
+    notificacoesDesligadas.add(customerId);
+  } catch (error) {
+    // Nunca barra a cobrança: tenta de novo na próxima.
+    logger.warn(
+      { event: 'asaas_notificacoes_nao_desligadas', customerId, message: (error as { message?: string } | null)?.message },
+      'Não foi possível desligar as notificações do cliente no Asaas'
+    );
+  }
+};
+
 export const asaasService = {
+  desligarNotificacoes: desligarNotificacoesDoCliente,
+
+  /** Só para testes: esquece quem já teve as notificações desligadas. */
+  esquecerNotificacoesDesligadas(): void {
+    notificacoesDesligadas.clear();
+  },
+
   onlyNumbers,
   normalizeBrazilPhone,
   isValidCpf,
@@ -1009,6 +1034,7 @@ export const asaasService = {
       );
 
       await persistResolvedCustomer(savedCustomerId, 'db');
+      await desligarNotificacoesDoCliente(savedCustomerId);
 
       return {
         id: savedCustomerId,
@@ -1040,6 +1066,7 @@ export const asaasService = {
         const existingByDocument = await findCustomerByCpfCnpj(payload.cpfCnpj);
         if (existingByDocument?.id) {
           await persistResolvedCustomer(existingByDocument.id, 'asaas_lookup_before_create');
+          await desligarNotificacoesDoCliente(existingByDocument.id);
 
           logger.info(
             {
@@ -1092,6 +1119,7 @@ export const asaasService = {
       );
 
       await persistResolvedCustomer(createdCustomer?.id || null, 'asaas_create_success');
+      if (createdCustomer?.id && payload.notificationDisabled === true) notificacoesDesligadas.add(createdCustomer.id);
 
       return createdCustomer;
     } catch (error) {
@@ -1272,6 +1300,7 @@ export const asaasService = {
     externalReference?: string | null;
   }): Promise<AsaasPayment> {
     const resolvedAmount = typeof amount === 'number' ? amount : resolvePlanValue(plan);
+    await desligarNotificacoesDoCliente(customerId);
     const payload = buildMinimalPixPaymentPayload({
       customerId,
       amount: resolvedAmount,
