@@ -162,13 +162,14 @@ Os arquivos ficam em `frontend/src/app/dashboard/`, mas o endereço no navegador
   - a dona liga a chave "Cobrar no cartão com renovação automática" em Planos; desligar não mexe em quem já assina no cartão;
   - a cliente assina no cartão pela página do Mercado Pago, e o Mercado Pago do salão cobra todo mês; o clube ativa e renova sozinho, sem a dona confirmar;
   - cartão recusado aparece em Assinantes com o motivo ("Cartão recusado: saldo insuficiente");
-  - se o mês não for pago até o vencimento, a cliente recebe um Pix de plano B pelo WhatsApp, uma vez só (pelo Mercado Pago, que confirma sozinho; sem ele, pela chave Pix do salão);
-  - vale o primeiro pagamento do mês: um segundo pagamento pelo Mercado Pago é estornado sozinho, e a dona recebe o aviso "Pagamento em dobro estornado";
-  - "Enviar link do cartão" (ou "Trocar cartão") manda à assinante o link para cadastrar o cartão; com o mês já pago, o cartão só começa no próximo ciclo;
+  - o Mercado Pago cobra no dia do vencimento; se o mês não for pago até o dia seguinte, o contrato passa a atraso e a cliente recebe um Pix de plano B pelo WhatsApp, uma vez só (pelo Mercado Pago, que confirma sozinho; sem ele, pela chave Pix do salão);
+  - vale o primeiro pagamento do mês: um segundo pagamento pelo Mercado Pago é estornado sozinho, e a dona recebe o aviso "Pagamento em dobro estornado"; um estorno que o Mercado Pago não confirmou é tentado de novo pela rotina;
+  - "Enviar link do cartão" (ou "Trocar cartão") manda à assinante o link para cadastrar o cartão; o cartão cobra no dia do vencimento (com o mês já pago ou em atraso, a partir do próximo vencimento); um link novo anula o anterior;
+  - na troca de cartão, a assinatura antiga é cancelada no Mercado Pago antes de a nova valer;
   - cancelar o contrato cancela a assinatura no Mercado Pago na hora; a cliente usa até o fim do período pago. A assinatura cancelada no Mercado Pago encerra o contrato no fim do período, com aviso à dona.
 - Rotina de hora em hora:
   - gera o Pix do ciclo seguinte 3 dias antes (no cartão, só a cobrança, sem Pix);
-  - confere no Mercado Pago os pagamentos do cartão e do Pix de plano B que chegaram sem aviso, e manda o Pix de plano B do que venceu;
+  - confere no Mercado Pago os pagamentos do cartão e do Pix de plano B que chegaram sem aviso (também nos contratos encerrados há até 40 dias), o link do cartão autorizado sem aviso e os estornos pendentes, e manda o Pix de plano B do que venceu;
   - marca o atraso, bloqueia o uso e avisa no sino;
   - encerra pacotes vencidos;
   - cancela adesões pendentes depois de 7 dias.

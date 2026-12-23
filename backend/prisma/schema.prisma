@@ -1123,6 +1123,7 @@ model ClubeContrato {
   formaCobranca       String    @default("pix") @map("forma_cobranca") @db.VarChar(10)
   assinaturaGatewayId String?   @unique @map("assinatura_gateway_id") @db.VarChar(64)
   assinaturaStatus    String?   @map("assinatura_status") @db.VarChar(16)
+  assinaturaPendenteId String? @map("assinatura_pendente_id") @db.VarChar(64)
 
   business     Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
   oferta       ClubeOferta     @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
@@ -1172,9 +1173,10 @@ model ClubeEstorno {
   contratoId         String   @map("contrato_id") @db.Uuid
   pagamentoGatewayId String   @unique @map("pagamento_gateway_id") @db.VarChar(64)
   valor              Decimal  @db.Decimal(10, 2)
+  status             String   @default("pedido") @db.VarChar(10)
   criadoEm           DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
 
-  @@index([businessId])
+  @@index([businessId, status])
   @@map("clube_estornos")
 }
 

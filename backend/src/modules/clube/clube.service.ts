@@ -10,10 +10,12 @@ import { notificationsService } from '../notifications/notifications.service.js'
 import { linhaCsv } from '../crm/csv.js';
 import { somarDias } from '../reports/periodo.js';
 import { clubeRepository as repo, POR_PAGINA, type ContratoRow, type OfertaRow } from './clube.repository.js';
-import { MSG_CONECTE_MERCADO_PAGO, clubeCartaoService, tokenMercadoPago, voltaDoCartao } from './clubeCartao.service.js';
+import {
+  MSG_CONECTE_MERCADO_PAGO, clubeCartaoService, tokenMercadoPago, vencidasNoCartaoAte, voltaDoCartao,
+} from './clubeCartao.service.js';
 import {
   DIAS_ADESAO_PENDENTE, DIAS_ANTECEDENCIA_COBRANCA, type Cobertura, avaliarCobertura, cicloQueComecaEm, contratoVigente,
-  descontoSocia, escolherCobertura, saldo, sessoesDoPreco, validadeDaPrimeiraSessao, validadeSemUso, valorSessao,
+  descontoSocia, escolherCobertura, saldo, sessoesDoPreco, somarMeses, validadeDaPrimeiraSessao, validadeSemUso, valorSessao,
 } from './clube.rules.js';
 import type {
   CobrancaDto, ConfiguracaoClubeDto, ConfiguracaoClubeInput, ContratoDto, EditarOfertaInput, FormaPagaClube, FormaPagamentoClube,
@@ -311,10 +313,14 @@ export const clubeService = {
         where: { id }, data: { status: 'cancelado', canceladoEm: new Date(), cancelaEm: repo.data(fim) },
       });
       await tx.clubeCobranca.updateMany({ where: { contratoId: id, status: 'pendente' }, data: { status: 'cancelada' } });
-      return c.assinaturaGatewayId && c.assinaturaStatus !== 'cancelled' ? c.assinaturaGatewayId : null;
+      return {
+        principal: c.assinaturaGatewayId && c.assinaturaStatus !== 'cancelled' ? c.assinaturaGatewayId : null,
+        pendente: c.assinaturaPendenteId,
+      };
     });
-    // Cartão: o Mercado Pago para de cobrar já. Se falhar, a rotina tenta de novo.
-    if (assinatura) await clubeCartaoService.cancelarAssinatura(businessId, assinatura);
+    // Cartão: o Mercado Pago para de cobrar já, e o link do cartão ainda aberto deixa de valer. Se falhar, a rotina tenta de novo.
+    if (assinatura.principal) await clubeCartaoService.cancelarAssinatura(businessId, assinatura.principal);
+    if (assinatura.pendente) await clubeCartaoService.cancelarAssinatura(businessId, assinatura.pendente);
     return (await dtosDeContratos([await contratoOuErro(prisma, businessId, id)]))[0]!;
   },
 
@@ -329,14 +335,17 @@ export const clubeService = {
     }
     if (!(await tokenMercadoPago(businessId))) throw new ConflictError(MSG_CONECTE_MERCADO_PAGO);
     await prisma.client.updateMany({ where: { id: c.clientId, businessId }, data: { email } });
-    const pendente = await repo.pendenteDoContrato(prisma, c.id);
-    const proximo = !pendente && c.cicloFim ? somarDias(ymd(c.cicloFim)!, 1) : null;
+    // Um link anterior que a cliente não usou deixa de valer.
+    if (c.assinaturaPendenteId) await clubeCartaoService.cancelarAssinatura(businessId, c.assinaturaPendenteId);
+    const inicio = inicioDoCartao(c, await repo.pendenteDoContrato(prisma, c.id), await hojeDo(businessId));
     const b = await prisma.business.findUnique({ where: { id: businessId }, select: { slug: true } });
     const a = await clubeCartaoService.criarAssinatura(businessId, c.id, {
       valor: n(c.preco), descricao: c.oferta.nome, email, voltaUrl: voltaDoCartao(b?.slug ?? '', c.ofertaId),
-      // Meio-dia de Brasília do primeiro dia do próximo ciclo.
-      ...(proximo ? { inicio: new Date(`${proximo}T15:00:00Z`) } : {}),
+      // Meio-dia de Brasília do dia do vencimento: o Mercado Pago passa a cobrar nesse dia do mês.
+      ...(inicio ? { inicio: new Date(`${inicio}T15:00:00Z`) } : {}),
     });
+    // Fica guardada até a cliente autorizar: se o aviso se perder, a rotina confere.
+    await prisma.clubeContrato.update({ where: { id: c.id }, data: { assinaturaPendenteId: a.assinaturaId } });
     let enviada = true;
     try {
       await filaEnvios.enfileirar([{
@@ -526,9 +535,26 @@ async function gerarCobrancasDoCiclo(businessId: string, hoje: string) {
   return criadas;
 }
 
+/**
+ * Primeiro dia de cobrança do cartão pelo link: o vencimento da cobrança pendente, ou o do próximo ciclo.
+ * Vencendo hoje, cobra já (null). Já vencido, esse mês fica no Pix e o cartão começa no próximo vencimento,
+ * no mesmo dia do mês do contrato.
+ */
+function inicioDoCartao(
+  c: { ativadoEm: Date | null; cicloFim: Date | null }, pendente: { vencimento: Date } | null, hoje: string,
+): string | null {
+  let alvo = pendente ? ymd(pendente.vencimento) : c.cicloFim ? somarDias(ymd(c.cicloFim)!, 1) : null;
+  if (!alvo || alvo === hoje) return null;
+  const dia = Number((ymd(c.ativadoEm) ?? alvo).slice(8, 10));
+  while (alvo <= hoje) alvo = somarMeses(alvo, 1, dia);
+  return alvo;
+}
+
 async function marcarAtrasos(businessId: string, hoje: string) {
   // Vencimento = dia seguinte ao fim do ciclo; passa a atraso depois que o dia do vencimento acaba.
-  const lista = await repo.marcarAtraso(businessId, somarDias(hoje, -1));
+  // No cartão, um dia a mais: o Mercado Pago ainda pode cobrar no dia seguinte.
+  const lista = (await repo.marcarAtraso(businessId, somarDias(hoje, -1)))
+    .filter((c) => c.formaCobranca !== 'cartao' || somarDias(ymd(c.cicloFim)!, 1) <= vencidasNoCartaoAte(hoje));
   let marcados = 0;
   for (const c of lista) {
     const r = await prisma.clubeContrato.updateMany({ where: { id: c.id, status: 'ativo' }, data: { status: 'em_atraso' } });

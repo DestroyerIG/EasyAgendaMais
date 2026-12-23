@@ -2,6 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import logger from '../../utils/logger.js';
 import { ConflictError } from '../../utils/errors.js';
 import { todayInTimezone } from '../../utils/businessDate.js';
+import { somarDias } from '../reports/periodo.js';
 import { getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 import { filaEnvios } from '../whatsappFila/fila.service.js';
@@ -19,10 +20,18 @@ import { aplicarPagamento, clubeService, gerarPix } from './clube.service.js';
 // é estornado, uma vez só, mesmo que o aviso se repita.
 
 type Token = { gateway: GatewayId; accessToken: string };
-export type ResultadoPagamento = 'pago' | 'repetido' | 'estornado' | 'ignorado';
+export type ResultadoPagamento = 'pago' | 'repetido' | 'estornado' | 'estorno_pendente' | 'ignorado';
 
 // Prazo do Pix de plano B.
 const PRAZO_PIX_PLANO_B_MS = 7 * 24 * 60 * 60 * 1000;
+// Contrato no cartão encerrado: a rotina ainda confere a assinatura por estes dias (pagamento tardio é estornado).
+const DIAS_CONFERE_ENCERRADO = 40;
+
+/**
+ * Último vencimento que já conta como não pago no cartão: o Mercado Pago cobra no dia do vencimento e pode
+ * tentar de novo no dia seguinte. O Pix de plano B e o atraso só vêm depois desses dois dias.
+ */
+export const vencidasNoCartaoAte = (hoje: string) => somarDias(hoje, -2);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREFIXO_ASSINATURA = 'clube:';
@@ -80,22 +89,29 @@ async function avisarDona(businessId: string, title: string, description: string
     .catch((err) => logger.warn({ err, businessId }, 'Clube: aviso à dona não criado'));
 }
 
-async function estornar(businessId: string, contrato: { id: string; client: { name: string }; oferta: { nome: string } }, pagamentoId: string, valor: number) {
+/**
+ * Estorna um pagamento cujo pedido já está gravado em clube_estornos. Sem confirmação do Mercado Pago, o pedido
+ * fica como está e a rotina tenta de novo (o Mercado Pago não estorna duas vezes: a chave de idempotência é a mesma).
+ */
+async function estornar(
+  businessId: string, contrato: { id: string; client: { name: string }; oferta: { nome: string } }, pagamentoId: string, valor: number,
+): Promise<boolean> {
   try {
     const token = await tokenMercadoPago(businessId);
     if (!token) throw new GatewayTokenInvalido();
     await noMercadoPago(businessId, token, () => mp(token).estornar(token.accessToken, pagamentoId));
-  } catch (e) {
-    // Sem o estorno feito, o registro sai: a próxima conferência tenta de novo.
-    await prisma.clubeEstorno.deleteMany({ where: { pagamentoGatewayId: pagamentoId } });
-    throw e;
+  } catch (err) {
+    logger.warn({ err, businessId, contratoId: contrato.id }, 'Clube: estorno não confirmado; a rotina tenta de novo');
+    return false;
   }
+  await prisma.clubeEstorno.updateMany({ where: { pagamentoGatewayId: pagamentoId, status: 'pedido' }, data: { status: 'feito' } });
   logger.info({ businessId, contratoId: contrato.id }, 'Clube: pagamento em dobro estornado');
   await avisarDona(
     businessId, 'Pagamento em dobro estornado',
     `${contrato.client.name} · ${contrato.oferta.nome} — o mês já estava pago; ${brl(valor)} devolvidos no Mercado Pago`,
     'clube_estorno',
   );
+  return true;
 }
 
 async function cancelarPixAberto(businessId: string, ordemId: string) {
@@ -196,17 +212,30 @@ export const clubeCartaoService = {
   async rotinaCartao(businessId: string, hoje: string): Promise<{ planoB: number }> {
     for (const c of await repo.assinaturasACancelar(businessId)) {
       if (c.assinaturaGatewayId) await clubeCartaoService.cancelarAssinatura(businessId, c.assinaturaGatewayId);
+      if (c.assinaturaPendenteId) await clubeCartaoService.cancelarAssinatura(businessId, c.assinaturaPendenteId);
+    }
+    for (const e of await repo.estornosPedidos(businessId)) {
+      const contrato = await prisma.clubeContrato.findFirst({ where: { id: e.contratoId, businessId }, include: COM_NOMES })
+        ?? { id: e.contratoId, client: { name: 'Cliente' }, oferta: { nome: 'Clube' } };
+      await estornar(businessId, contrato, e.pagamentoGatewayId, Number(e.valor));
     }
     const token = await tokenMercadoPago(businessId);
     if (token) {
-      for (const c of await repo.contratosCartaoAConferir(businessId)) {
+      // Link do cartão que a cliente autorizou sem o aviso chegar, ou troca cuja assinatura antiga não cancelou.
+      for (const c of await repo.assinaturasPendentes(businessId)) {
+        if (!c.assinaturaPendenteId) continue;
+        await clubeCartaoService.aoAvisoAssinatura(businessId, c.assinaturaPendenteId)
+          .catch((err) => logger.warn({ err, businessId }, 'Clube: conferência da assinatura pendente falhou'));
+      }
+      const encerradosDesde = new Date(Date.now() - DIAS_CONFERE_ENCERRADO * 24 * 60 * 60 * 1000);
+      for (const c of await repo.contratosCartaoAConferir(businessId, encerradosDesde)) {
         await conferirContrato(businessId, token, c)
           .catch((err) => logger.warn({ err, businessId, contratoId: c.id }, 'Clube: conferência do cartão falhou'));
       }
     }
     // Depois da conferência: o cartão que pagou agora não recebe Pix.
     let planoB = 0;
-    for (const b of await repo.cobrancasCartaoVencidas(businessId, hoje)) {
+    for (const b of await repo.cobrancasCartaoVencidas(businessId, vencidasNoCartaoAte(hoje))) {
       try {
         if (await enviarPixPlanoB(businessId, b)) planoB++;
       } catch (err) {
@@ -249,6 +278,7 @@ export const clubeCartaoService = {
       if (!token) return false;
       await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, assinaturaId));
       await prisma.clubeContrato.updateMany({ where: { assinaturaGatewayId: assinaturaId, businessId }, data: { assinaturaStatus: 'cancelled' } });
+      await prisma.clubeContrato.updateMany({ where: { assinaturaPendenteId: assinaturaId, businessId }, data: { assinaturaPendenteId: null } });
       return true;
     } catch (err) {
       logger.warn({ err, businessId }, 'Clube: assinatura no cartão não cancelada');
@@ -285,13 +315,12 @@ export const clubeCartaoService = {
           return { resultado: 'pago' as const, contrato, pixAberto };
         }
       }
-      await tx.clubeEstorno.create({ data: { businessId, contratoId, pagamentoGatewayId: p.pagamentoId, valor: p.valor } });
+      await tx.clubeEstorno.create({ data: { businessId, contratoId, pagamentoGatewayId: p.pagamentoId, valor: p.valor, status: 'pedido' } });
       return { resultado: 'estornar' as const, contrato };
     });
 
     if (r.resultado === 'estornar') {
-      await estornar(businessId, r.contrato, p.pagamentoId, p.valor);
-      return 'estornado';
+      return (await estornar(businessId, r.contrato, p.pagamentoId, p.valor)) ? 'estornado' : 'estorno_pendente';
     }
     if (r.resultado === 'pago' && r.pixAberto) await cancelarPixAberto(businessId, r.pixAberto);
     return r.resultado;
@@ -323,18 +352,49 @@ export const clubeCartaoService = {
         await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, a.id));
         return;
       }
+      // Troca de cartão: a antiga é cancelada antes. Se não der, o contrato fica nela e a nova fica pendente:
+      // a rotina tenta de novo, e nada cobra em dobro sem estorno.
       const antiga = c.assinaturaGatewayId && c.assinaturaGatewayId !== a.id ? c.assinaturaGatewayId : null;
+      if (antiga) {
+        try {
+          await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, antiga));
+        } catch (err) {
+          logger.warn({ err, businessId, contratoId: c.id }, 'Clube: troca de cartão espera o cancelamento da assinatura antiga');
+          if (c.assinaturaPendenteId !== a.id) {
+            await prisma.clubeContrato.update({ where: { id: c.id }, data: { assinaturaPendenteId: a.id } });
+          }
+          return;
+        }
+      }
       await prisma.clubeContrato.update({
-        where: { id: c.id }, data: { assinaturaGatewayId: a.id, assinaturaStatus: 'authorized', formaCobranca: 'cartao' },
+        where: { id: c.id },
+        data: {
+          assinaturaGatewayId: a.id, assinaturaStatus: 'authorized', formaCobranca: 'cartao',
+          assinaturaPendenteId: c.assinaturaPendenteId && c.assinaturaPendenteId !== a.id ? c.assinaturaPendenteId : null,
+        },
       });
-      if (antiga) await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, antiga));
       return;
     }
 
-    // Avisos de uma assinatura antiga, já trocada, não mexem no contrato.
-    if (c.assinaturaGatewayId !== a.id) return;
+    if (c.assinaturaGatewayId !== a.id) {
+      // Link do cartão que a cliente não autorizou e foi cancelado: só esquece.
+      if (a.id === c.assinaturaPendenteId && a.status === 'cancelled') {
+        await prisma.clubeContrato.update({ where: { id: c.id }, data: { assinaturaPendenteId: null } });
+      }
+      // Avisos de uma assinatura antiga, já trocada, não mexem no contrato.
+      return;
+    }
     await prisma.clubeContrato.update({ where: { id: c.id }, data: { assinaturaStatus: a.status.slice(0, 16) } });
     if (a.status !== 'cancelled' || !VIGENTES.includes(c.status)) return;
+    if (c.assinaturaPendenteId) {
+      // A antiga foi cancelada numa troca de cartão que ficou pela metade: termina a troca em vez de encerrar.
+      const pendenteId = c.assinaturaPendenteId;
+      const p = await noMercadoPago(businessId, token, () => mp(token).consultarAssinatura(token.accessToken, pendenteId));
+      if (p?.status === 'authorized') {
+        await clubeCartaoService.aoAvisoAssinatura(businessId, pendenteId);
+        return;
+      }
+    }
     try {
       await clubeService.cancelar(businessId, c.id);
     } catch (e) {

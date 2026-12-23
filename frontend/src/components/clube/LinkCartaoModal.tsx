@@ -6,7 +6,7 @@ import { type Contrato, clubeApi } from '@/lib/clube';
 import { Button, Field, Input, Modal } from '@/components/ui';
 
 // A dona manda à assinante o link para cadastrar o cartão no Mercado Pago. A cobrança passa ao cartão
-// quando a cliente autoriza; com o mês já pago, o cartão só começa no próximo ciclo.
+// quando a cliente autoriza; o cartão cobra sempre no dia do vencimento (mês pago ou em atraso: no próximo).
 
 interface Props { contrato: Contrato; onClose: () => void; onEnviado: (r: { checkoutUrl: string; enviada: boolean }) => void }
 
@@ -48,7 +48,11 @@ export function LinkCartaoModal({ contrato, onClose, onEnviado }: Props) {
       <div className="space-y-4 text-[14px]">
         <p className="text-muted">
           A cliente cadastra o cartão na página do Mercado Pago e passa a pagar o clube sozinha, todo mês.
-          {contrato.cobrancaPendente ? ' A primeira cobrança no cartão é a deste mês.' : ' Como o mês já está pago, o cartão começa no próximo.'}
+          {contrato.status === 'em_atraso'
+            ? ' O mês em atraso continua no Pix; o cartão começa no próximo vencimento.'
+            : contrato.cobrancaPendente
+              ? ' A primeira cobrança no cartão é a deste mês, no dia do vencimento.'
+              : ' Como o mês já está pago, o cartão começa no próximo.'}
         </p>
         <Field id="email-link-cartao" label="E-mail da cliente" hint="Ela precisa usar o mesmo e-mail na página do Mercado Pago.">
           <Input id="email-link-cartao" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />

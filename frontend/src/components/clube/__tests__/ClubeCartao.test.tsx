@@ -168,6 +168,18 @@ describe('assinantes no cartão', () => {
     expect(showToast).toHaveBeenCalledWith('Link do cartão enviado pelo WhatsApp.', 'success');
   });
 
+  it('em atraso: o modal avisa que o mês vencido fica no Pix', async () => {
+    const user = userEvent.setup();
+    vi.mocked(clube.clubeApi.contratos).mockResolvedValue(lista([contrato({
+      formaCobranca: 'pix', ultimaForma: 'pix', status: 'em_atraso',
+      cobrancaPendente: { id: 'cb1', competencia: '2027-01-10', valor: 89.9, vencimento: '2027-01-10', status: 'pendente',
+        pixCopiaCola: 'x', forma: null, pagoEm: null, enviadoEm: null },
+    })]));
+    render(<AssinantesModule />);
+    await user.click(await screen.findByRole('button', { name: 'Enviar link do cartão' }));
+    expect(screen.getByText(/O mês em atraso continua no Pix; o cartão começa no próximo vencimento\./)).toBeInTheDocument();
+  });
+
   it('a funcionária não vê "Enviar link do cartão"', async () => {
     usuario.role = 'employee';
     vi.mocked(clube.clubeApi.contratos).mockResolvedValue(lista([contrato()]));

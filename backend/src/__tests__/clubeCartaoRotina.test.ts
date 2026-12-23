@@ -113,11 +113,33 @@ describe('cancelamento', () => {
     expect(cartao.cancelarAssinatura).not.toHaveBeenCalled();
   });
 
+  it('cancelar cancela também o link do cartão ainda pendente', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ formaCobranca: 'pix', assinaturaGatewayId: null, assinaturaStatus: null, assinaturaPendenteId: 'pre_link' }));
+    await clubeService.cancelar('b1', 'ct1');
+    expect(cartao.cancelarAssinatura).toHaveBeenCalledWith('b1', 'pre_link');
+  });
+
   it('adesão no cartão vencida: cancela também a assinatura pendente', async () => {
     repo.adesoesVencidas.mockResolvedValue([{ id: 'ct9', assinaturaGatewayId: 'pre_9' }, { id: 'ct8', assinaturaGatewayId: null }]);
     await clubeService.rotina();
     expect(cartao.cancelarAssinatura).toHaveBeenCalledTimes(1);
     expect(cartao.cancelarAssinatura).toHaveBeenCalledWith('b1', 'pre_9');
+  });
+});
+
+describe('atraso no cartão', () => {
+  it('no cartão, o atraso só conta um dia depois do vencimento; no Pix, segue igual', async () => {
+    // Hoje é 6/1. Ciclo até 4/1: venceu dia 5, o Mercado Pago ainda pode cobrar. Ciclo até 3/1: venceu dia 4.
+    repo.marcarAtraso.mockResolvedValue([
+      { id: 'ctA', cicloFim: d('2027-01-04'), formaCobranca: 'cartao', client: { name: 'A' }, oferta: { nome: 'Clube' } },
+      { id: 'ctB', cicloFim: d('2027-01-03'), formaCobranca: 'cartao', client: { name: 'B' }, oferta: { nome: 'Clube' } },
+      { id: 'ctC', cicloFim: d('2027-01-04'), formaCobranca: 'pix', client: { name: 'C' }, oferta: { nome: 'Clube' } },
+    ]);
+    await clubeService.rotina();
+    const marcados = db.clubeContrato.updateMany.mock.calls
+      .filter(([a]) => (a as { data: { status?: string } }).data.status === 'em_atraso')
+      .map(([a]) => (a as { where: { id: string } }).where.id);
+    expect(marcados).toEqual(['ctB', 'ctC']);
   });
 });
 
@@ -137,15 +159,36 @@ describe('link do cartão', () => {
     expect(fila.enfileirar.mock.calls[0]![0][0].body).toContain(
       'Para pagar o clube Clube Barba no cartão, com renovação automática, cadastre seu cartão aqui: https://mp/checkout/pre_2',
     );
-    expect(db.clubeContrato.update).not.toHaveBeenCalled();
+    // A assinatura nova fica guardada até a cliente autorizar: a rotina confere se o aviso se perder.
+    expect(db.clubeContrato.update).toHaveBeenCalledWith({ where: { id: 'ct1' }, data: { assinaturaPendenteId: 'pre_2' } });
     expect(r).toEqual({ checkoutUrl: 'https://mp/checkout/pre_2', enviada: true });
   });
 
-  it('em atraso, com cobrança pendente: começa já', async () => {
-    repo.buscarContrato.mockResolvedValue(contratoRow({ status: 'em_atraso' }));
-    repo.pendenteDoContrato.mockResolvedValue({ id: 'cb1', status: 'pendente' });
+  it('cobrança pendente que vence daqui a dias: o cartão começa no vencimento', async () => {
+    repo.pendenteDoContrato.mockResolvedValue({ id: 'cb1', status: 'pendente', vencimento: d('2027-01-10') });
+    await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
+    expect((cartao.criarAssinatura.mock.calls[0]![2].inicio as Date).toISOString()).toBe('2027-01-10T15:00:00.000Z');
+  });
+
+  it('cobrança pendente que vence hoje: cobra já', async () => {
+    repo.pendenteDoContrato.mockResolvedValue({ id: 'cb1', status: 'pendente', vencimento: d('2027-01-06') });
     await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
     expect(cartao.criarAssinatura.mock.calls[0]![2]).not.toHaveProperty('inicio');
+  });
+
+  it('em atraso: o mês vencido fica no Pix e o cartão começa no próximo vencimento, no mesmo dia do mês', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({
+      status: 'em_atraso', ativadoEm: d('2026-10-10'), cicloInicio: d('2026-11-10'), cicloFim: d('2026-12-09'),
+    }));
+    repo.pendenteDoContrato.mockResolvedValue({ id: 'cb1', status: 'pendente', vencimento: d('2026-12-10') });
+    await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
+    expect((cartao.criarAssinatura.mock.calls[0]![2].inicio as Date).toISOString()).toBe('2027-01-10T15:00:00.000Z');
+  });
+
+  it('link anterior ainda pendente: é cancelado no Mercado Pago', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ formaCobranca: 'pix', assinaturaGatewayId: null, assinaturaPendenteId: 'pre_old' }));
+    await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
+    expect(cartao.cancelarAssinatura).toHaveBeenCalledWith('b1', 'pre_old');
   });
 
   it('pacote: 409', async () => {
