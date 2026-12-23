@@ -1,0 +1,228 @@
+import { prisma } from '../../config/prisma.js';
+import logger from '../../utils/logger.js';
+import { ConflictError } from '../../utils/errors.js';
+import { todayInTimezone } from '../../utils/businessDate.js';
+import { getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
+import { notificationsService } from '../notifications/notifications.service.js';
+import { conexaoService } from '../recebimentos/conexao.service.js';
+import { gatewayDe } from '../recebimentos/gateways/porId.js';
+import { GatewayTokenInvalido } from '../recebimentos/gateways/tipos.js';
+import type { GatewayId, PagamentoGateway } from '../recebimentos/recebimentos.types.js';
+import { clubeRepository as repo } from './clube.repository.js';
+import { aplicarPagamento, clubeService } from './clube.service.js';
+
+// Clube no cartão com renovação automática, pela assinatura do Mercado Pago do salão.
+// O aviso só diz onde olhar: a prova é a consulta com o token do salão. Vale o primeiro pagamento
+// aprovado de cada competência (cartão, Pix de plano B ou confirmação à mão); o que chegar depois
+// é estornado, uma vez só, mesmo que o aviso se repita.
+
+type Token = { gateway: GatewayId; accessToken: string };
+export type ResultadoPagamento = 'pago' | 'repetido' | 'estornado' | 'ignorado';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PREFIXO_ASSINATURA = 'clube:';
+const VIGENTES = ['aguardando_pagamento', 'ativo', 'em_atraso'];
+const COM_NOMES = { oferta: { select: { nome: true } }, client: { select: { name: true } } } as const;
+
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Referência da assinatura de um contrato. */
+export const referenciaAssinatura = (contratoId: string) => `${PREFIXO_ASSINATURA}${contratoId}`;
+/** Referência do Pix de plano B de uma cobrança. */
+export const referenciaPixClube = (cobrancaId: string) => `clube-pix:${cobrancaId}`;
+
+function contratoDaReferencia(referencia: string | null): string | null {
+  if (!referencia?.startsWith(PREFIXO_ASSINATURA)) return null;
+  const id = referencia.slice(PREFIXO_ASSINATURA.length);
+  return UUID.test(id) ? id : null;
+}
+
+async function hojeDo(businessId: string): Promise<string> {
+  const { timezone } = await getBusinessScheduleSettings(businessId);
+  return todayInTimezone(timezone);
+}
+
+/** Token do Mercado Pago do salão; sem conexão ativa, null. */
+export async function tokenMercadoPago(businessId: string): Promise<Token | null> {
+  const t = await conexaoService.tokenAtivo(businessId);
+  return t && t.gateway === 'mercadopago' ? t : null;
+}
+
+/** Chamada ao Mercado Pago: acesso revogado põe a conexão em "precisa reconectar"; o erro segue para quem chamou. */
+export async function noMercadoPago<T>(businessId: string, token: Token, chamada: () => Promise<T>): Promise<T> {
+  try {
+    return await chamada();
+  } catch (e) {
+    if (e instanceof GatewayTokenInvalido && (await conexaoService.acessoRevogado(businessId, token.gateway, token.accessToken))) {
+      await conexaoService.marcarReconectar(businessId, e.message);
+    }
+    throw e;
+  }
+}
+
+const mp = (token: Token) => gatewayDe(token.gateway);
+
+async function avisarDona(businessId: string, title: string, description: string, type: 'clube_estorno' | 'clube_cartao') {
+  await notificationsService.notify(businessId, { type, title, description, link: '/clube/assinantes' })
+    .catch((err) => logger.warn({ err, businessId }, 'Clube: aviso à dona não criado'));
+}
+
+async function estornar(businessId: string, contrato: { id: string; client: { name: string }; oferta: { nome: string } }, pagamentoId: string, valor: number) {
+  try {
+    const token = await tokenMercadoPago(businessId);
+    if (!token) throw new GatewayTokenInvalido();
+    await noMercadoPago(businessId, token, () => mp(token).estornar(token.accessToken, pagamentoId));
+  } catch (e) {
+    // Sem o estorno feito, o registro sai: a próxima conferência tenta de novo.
+    await prisma.clubeEstorno.deleteMany({ where: { pagamentoGatewayId: pagamentoId } });
+    throw e;
+  }
+  logger.info({ businessId, contratoId: contrato.id }, 'Clube: pagamento em dobro estornado');
+  await avisarDona(
+    businessId, 'Pagamento em dobro estornado',
+    `${contrato.client.name} · ${contrato.oferta.nome} — o mês já estava pago; ${brl(valor)} devolvidos no Mercado Pago`,
+    'clube_estorno',
+  );
+}
+
+async function cancelarPixAberto(businessId: string, ordemId: string) {
+  try {
+    const token = await tokenMercadoPago(businessId);
+    if (!token) return;
+    await noMercadoPago(businessId, token, () => mp(token).cancelarPixOnline(token.accessToken, ordemId));
+  } catch (err) {
+    // Se for pago mesmo assim, o pagamento chega aqui e é estornado.
+    logger.warn({ err, businessId }, 'Clube: Pix de plano B não cancelado');
+  }
+}
+
+/** Contrato da assinatura: pelo id gravado; se o aviso chegou antes, pela referência da assinatura. */
+async function contratoDaAssinatura(businessId: string, token: Token, assinaturaId: string) {
+  const gravado = await prisma.clubeContrato.findFirst({ where: { assinaturaGatewayId: assinaturaId, businessId }, include: COM_NOMES });
+  if (gravado) return gravado;
+  const a = await noMercadoPago(businessId, token, () => mp(token).consultarAssinatura(token.accessToken, assinaturaId));
+  const id = contratoDaReferencia(a?.referencia ?? null);
+  if (!id) return null;
+  return prisma.clubeContrato.findFirst({ where: { id, businessId }, include: COM_NOMES });
+}
+
+export const clubeCartaoService = {
+  /**
+   * Pagamento aprovado e já conferido no Mercado Pago. Paga a cobrança pendente mais antiga do contrato;
+   * sem cobrança pendente, o mês já estava pago: estorna. Repetições não têm efeito.
+   */
+  async registrarPagamento(
+    businessId: string,
+    contratoId: string,
+    p: { pagamentoId: string; valor: number; forma: 'cartao_automatico' | 'pix' },
+  ): Promise<ResultadoPagamento> {
+    const hoje = await hojeDo(businessId);
+    const r = await repo.transacao(async (tx) => {
+      await repo.travarContrato(tx, contratoId);
+      const contrato = await tx.clubeContrato.findFirst({ where: { id: contratoId, businessId }, include: COM_NOMES });
+      if (!contrato) return { resultado: 'ignorado' as const };
+      if (await tx.clubeCobranca.findFirst({ where: { pagamentoGatewayId: p.pagamentoId } })) return { resultado: 'repetido' as const };
+      if (await tx.clubeEstorno.findUnique({ where: { pagamentoGatewayId: p.pagamentoId } })) return { resultado: 'repetido' as const };
+
+      const pendente = await repo.pendenteDoContrato(tx, contratoId);
+      if (pendente) {
+        const u = await tx.clubeCobranca.updateMany({
+          where: { id: pendente.id, status: 'pendente' },
+          data: { status: 'paga', forma: p.forma, pagoEm: new Date(), pagamentoGatewayId: p.pagamentoId, motivoRecusa: null },
+        });
+        if (u.count === 1) {
+          await aplicarPagamento(tx, contratoId, ymd(pendente.competencia), hoje);
+          const pixAberto = p.forma === 'cartao_automatico' ? pendente.pixGatewayId : null;
+          return { resultado: 'pago' as const, contrato, pixAberto };
+        }
+      }
+      await tx.clubeEstorno.create({ data: { businessId, contratoId, pagamentoGatewayId: p.pagamentoId, valor: p.valor } });
+      return { resultado: 'estornar' as const, contrato };
+    });
+
+    if (r.resultado === 'estornar') {
+      await estornar(businessId, r.contrato, p.pagamentoId, p.valor);
+      return 'estornado';
+    }
+    if (r.resultado === 'pago' && r.pixAberto) await cancelarPixAberto(businessId, r.pixAberto);
+    return r.resultado;
+  },
+
+  /** Cartão recusado: o motivo fica na cobrança pendente mais antiga, para a dona ver. */
+  async registrarRecusa(businessId: string, contratoId: string, motivo: string): Promise<void> {
+    const pendente = await repo.pendenteDoContrato(prisma, contratoId);
+    if (!pendente) return;
+    await prisma.clubeCobranca.updateMany({
+      where: { id: pendente.id, status: 'pendente' }, data: { motivoRecusa: motivo.slice(0, 120) },
+    });
+    logger.info({ businessId, contratoId }, 'Clube: cartão recusado');
+  },
+
+  /** Aviso de mudança na assinatura (autorizada, pausada, cancelada). */
+  async aoAvisoAssinatura(businessId: string, assinaturaId: string): Promise<void> {
+    const token = await tokenMercadoPago(businessId);
+    if (!token) return;
+    const a = await noMercadoPago(businessId, token, () => mp(token).consultarAssinatura(token.accessToken, assinaturaId));
+    const contratoId = contratoDaReferencia(a?.referencia ?? null);
+    if (!a || !contratoId) return;
+    const c = await prisma.clubeContrato.findFirst({ where: { id: contratoId, businessId }, include: COM_NOMES });
+    if (!c) return;
+
+    if (a.status === 'authorized') {
+      if (!VIGENTES.includes(c.status)) {
+        // Contrato já encerrado: a assinatura nova não pode cobrar.
+        await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, a.id));
+        return;
+      }
+      const antiga = c.assinaturaGatewayId && c.assinaturaGatewayId !== a.id ? c.assinaturaGatewayId : null;
+      await prisma.clubeContrato.update({
+        where: { id: c.id }, data: { assinaturaGatewayId: a.id, assinaturaStatus: 'authorized', formaCobranca: 'cartao' },
+      });
+      if (antiga) await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, antiga));
+      return;
+    }
+
+    // Avisos de uma assinatura antiga, já trocada, não mexem no contrato.
+    if (c.assinaturaGatewayId !== a.id) return;
+    await prisma.clubeContrato.update({ where: { id: c.id }, data: { assinaturaStatus: a.status.slice(0, 16) } });
+    if (a.status !== 'cancelled' || !VIGENTES.includes(c.status)) return;
+    try {
+      await clubeService.cancelar(businessId, c.id);
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+    }
+    await avisarDona(
+      businessId, 'Assinatura no cartão cancelada',
+      `${c.client.name} · ${c.oferta.nome} — cancelada no Mercado Pago. O clube vale até o fim do período pago.`,
+      'clube_cartao',
+    );
+  },
+
+  /** Aviso de uma cobrança mensal da assinatura. */
+  async aoAvisoCobrancaAssinatura(businessId: string, cobrancaAssinaturaId: string): Promise<void> {
+    const token = await tokenMercadoPago(businessId);
+    if (!token) return;
+    const cob = await noMercadoPago(businessId, token, () => mp(token).consultarCobrancaAssinatura(token.accessToken, cobrancaAssinaturaId));
+    if (!cob?.pagamento) return;
+    const c = await contratoDaAssinatura(businessId, token, cob.assinaturaId);
+    if (!c) return;
+    if (cob.pagamento.status === 'approved') {
+      await clubeCartaoService.registrarPagamento(businessId, c.id, {
+        pagamentoId: cob.pagamento.id, valor: cob.pagamento.valor, forma: 'cartao_automatico',
+      });
+    } else if (cob.pagamento.status === 'rejected') {
+      await clubeCartaoService.registrarRecusa(businessId, c.id, cob.motivoRecusa ?? 'recusado');
+    }
+  },
+
+  /** Pagamento do Pix de plano B, já conferido no Mercado Pago. */
+  async aoPagamentoPix(businessId: string, cobrancaId: string, pagamento: PagamentoGateway): Promise<void> {
+    if (pagamento.status !== 'approved') return;
+    const cobranca = await prisma.clubeCobranca.findFirst({ where: { id: cobrancaId, businessId } });
+    if (!cobranca) return;
+    await clubeCartaoService.registrarPagamento(businessId, cobranca.contratoId, {
+      pagamentoId: pagamento.id, valor: pagamento.valor, forma: 'pix',
+    });
+  },
+};

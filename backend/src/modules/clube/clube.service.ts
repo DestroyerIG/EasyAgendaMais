@@ -130,7 +130,7 @@ async function enviarCobranca(businessId: string, contrato: { clientId: string; 
 }
 
 /** Pagamento confirmado: ativa o contrato (primeiro pagamento) ou abre o ciclo pago da competência. */
-async function aplicarPagamento(tx: Tx, contratoId: string, competencia: string, hoje: string) {
+export async function aplicarPagamento(tx: Tx, contratoId: string, competencia: string, hoje: string) {
   const c = await tx.clubeContrato.findUniqueOrThrow({ where: { id: contratoId } });
   if (c.status === 'aguardando_pagamento') {
     if (c.tipo === 'clube') {
