@@ -15,6 +15,15 @@ const emTexto = (v: unknown): string => (typeof v === 'string' || typeof v === '
 const SO_DIGITOS = /^\d{1,64}$/;
 const ALFANUMERICO = /^[A-Za-z0-9]{1,64}$/;
 
+// Avisos do Mercado Pago que interessam: sinal (ordem e pagamento) e o clube no cartão (assinatura e cobrança dela).
+type TipoAviso = 'order' | 'payment' | 'subscription_preapproval' | 'subscription_authorized_payment';
+const FORMATO_DO_RECURSO: Record<TipoAviso, RegExp> = {
+  order: ALFANUMERICO,
+  payment: SO_DIGITOS,
+  subscription_preapproval: ALFANUMERICO,
+  subscription_authorized_payment: SO_DIGITOS,
+};
+
 export const verConexao: H = async (req, res, next) => {
   try { sendSuccess(res, await conexaoService.verConexao(usuario(req))); } catch (e) { next(e); }
 };
@@ -70,10 +79,11 @@ export const webhookMercadoPago = (req: Request, res: Response): void => {
   const tipo = emTexto(corpo.type) || emTexto(req.query['type']);
   const contaId = emTexto(corpo.user_id);
   const recursoId = emTexto(corpo.data?.id) || emTexto(req.query['data.id']);
-  if (tipo !== 'order' && tipo !== 'payment') return;
+  if (!(tipo in FORMATO_DO_RECURSO)) return;
+  const t = tipo as TipoAviso;
   // Fora do formato não vai ao gateway nem ao log: a rota é pública.
-  if (!SO_DIGITOS.test(contaId) || !(tipo === 'payment' ? SO_DIGITOS : ALFANUMERICO).test(recursoId)) return;
-  void pagamentosService.processarAviso({ contaId, tipo, recursoId });
+  if (!SO_DIGITOS.test(contaId) || !FORMATO_DO_RECURSO[t].test(recursoId)) return;
+  void pagamentosService.processarAviso({ contaId, tipo: t, recursoId });
 };
 
 const NSU = /^[A-Za-z0-9_-]{1,100}$/;

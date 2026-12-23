@@ -4,6 +4,7 @@ import { sendWhatsAppMessage } from '../../services/whatsapp/index.js';
 import { avisarSinalConfirmado } from '../appointments/sinalConfirmado.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 import { comandasService } from '../comandas/comandas.service.js';
+import { clubeCartaoService } from '../clube/clubeCartao.service.js';
 import { conexaoService } from './conexao.service.js';
 import { GatewayIndisponivel, GatewayRecusou, GatewayTokenInvalido } from './gateways/index.js';
 import { infinitePay } from './gateways/infinitePay.js';
@@ -23,6 +24,8 @@ const PASSO_CARTAO_MIN = 15;
 // Ao reconectar, confere o que venceu nos últimos 7 dias: o pagamento pode ter entrado com a conexão caída.
 const JANELA_RECONEXAO_MS = 7 * 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Pix de plano B do clube no cartão: a referência leva a cobrança do clube.
+const PIX_DO_CLUBE = /^clube-pix:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const MENSAGEM_AO_CLIENTE = 'O negócio vai entrar em contato com você sobre o seu sinal.';
 
 type Cobranca = NonNullable<Awaited<ReturnType<typeof repo.cobrancaComReserva>>>;
@@ -293,7 +296,11 @@ export const pagamentosService = {
   },
 
   /** Aviso do gateway. Nunca lança: quem chama já respondeu 200. */
-  async processarAviso(aviso: { contaId: string; tipo: 'order' | 'payment'; recursoId: string }): Promise<void> {
+  async processarAviso(aviso: {
+    contaId: string;
+    tipo: 'order' | 'payment' | 'subscription_preapproval' | 'subscription_authorized_payment';
+    recursoId: string;
+  }): Promise<void> {
     if (!gatewayDisponivel('mercadopago')) return;
     const { contaId, tipo, recursoId } = aviso;
     try {
@@ -308,9 +315,14 @@ export const pagamentosService = {
         logger.warn({ contaId, recursoId, businessId }, 'Recebimentos: aviso de negócio sem token utilizável');
         return;
       }
+      // Clube no cartão: a assinatura e as cobranças dela são conferidas pelo clube.
+      if (tipo === 'subscription_preapproval') return await clubeCartaoService.aoAvisoAssinatura(businessId, recursoId);
+      if (tipo === 'subscription_authorized_payment') return await clubeCartaoService.aoAvisoCobrancaAssinatura(businessId, recursoId);
       const referencia = await consultarGateway(
         businessId, token, () => gatewayDe(token.gateway).referenciaDoRecurso(token.accessToken, { tipo, id: recursoId }),
       );
+      const pixDoClube = referencia ? PIX_DO_CLUBE.exec(referencia)?.[1] : undefined;
+      if (pixDoClube) return await clubeCartaoService.conferirPixPlanoB(businessId, pixDoClube);
       // A conta também recebe pagamentos que não são sinais: esses têm outra referência, ou nenhuma.
       if (!referencia || !UUID.test(referencia)) return;
       if (!(await repo.cobrancaDoNegocio(referencia, businessId))) {

@@ -22,7 +22,7 @@ vi.mock('../modules/clube/clube.service.js', () => ({
 
 const gw = vi.hoisted(() => ({
   consultarAssinatura: vi.fn(), cancelarAssinatura: vi.fn(), consultarCobrancaAssinatura: vi.fn(),
-  estornar: vi.fn(), cancelarPixOnline: vi.fn(),
+  estornar: vi.fn(), cancelarPixOnline: vi.fn(), buscarPorReferencia: vi.fn(),
 }));
 vi.mock('../modules/recebimentos/gateways/porId.js', () => ({ gatewayDe: () => gw }));
 
@@ -268,5 +268,26 @@ describe('aoPagamentoPix', () => {
   it('Pix ainda não pago: nada', async () => {
     await clubeCartaoService.aoPagamentoPix('b1', 'cb1', { id: '9100', status: 'pending', valor: 89.9, referencia: 'clube-pix:cb1', formaPaga: 'pix' });
     expect(db.clubeCobranca.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('conferirPixPlanoB', () => {
+  it('busca os pagamentos pela referência e paga o aprovado', async () => {
+    db.clubeCobranca.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      (where.pagamentoGatewayId ? null : { id: 'cb1', contratoId: CT, businessId: 'b1' }));
+    gw.buscarPorReferencia.mockResolvedValue([
+      { id: '9100', status: 'approved', valor: 89.9, referencia: 'clube-pix:cb1', formaPaga: 'pix' },
+    ]);
+    await clubeCartaoService.conferirPixPlanoB('b1', 'cb1');
+    expect(gw.buscarPorReferencia).toHaveBeenCalledWith('tok', 'clube-pix:cb1');
+    expect(db.clubeCobranca.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'paga', forma: 'pix', pagamentoGatewayId: '9100' }),
+    }));
+  });
+
+  it('cobrança de outro negócio: nem consulta o Mercado Pago', async () => {
+    db.clubeCobranca.findFirst.mockResolvedValue(null);
+    await clubeCartaoService.conferirPixPlanoB('b2', 'cb1');
+    expect(gw.buscarPorReferencia).not.toHaveBeenCalled();
   });
 });

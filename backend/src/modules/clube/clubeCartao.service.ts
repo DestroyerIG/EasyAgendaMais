@@ -216,6 +216,17 @@ export const clubeCartaoService = {
     }
   },
 
+  /** Confere no Mercado Pago os pagamentos do Pix de plano B de uma cobrança do salão. */
+  async conferirPixPlanoB(businessId: string, cobrancaId: string): Promise<void> {
+    const cobranca = await prisma.clubeCobranca.findFirst({ where: { id: cobrancaId, businessId }, select: { id: true } });
+    if (!cobranca) return;
+    const token = await tokenMercadoPago(businessId);
+    if (!token) return;
+    const pagamentos = await noMercadoPago(businessId, token, () =>
+      mp(token).buscarPorReferencia(token.accessToken, referenciaPixClube(cobrancaId)));
+    for (const p of pagamentos) await clubeCartaoService.aoPagamentoPix(businessId, cobrancaId, p);
+  },
+
   /** Pagamento do Pix de plano B, já conferido no Mercado Pago. */
   async aoPagamentoPix(businessId: string, cobrancaId: string, pagamento: PagamentoGateway): Promise<void> {
     if (pagamento.status !== 'approved') return;
