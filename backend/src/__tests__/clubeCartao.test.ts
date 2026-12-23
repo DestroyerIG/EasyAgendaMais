@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Clube no cartão: vale o primeiro pagamento da competência; o segundo é estornado.
 const db = vi.hoisted(() => ({
   clubeContrato: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-  clubeCobranca: { findFirst: vi.fn(), updateMany: vi.fn() },
+  clubeCobranca: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   clubeEstorno: { findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
 }));
 vi.mock('../config/prisma.js', () => ({ prisma: db }));
@@ -12,17 +12,24 @@ const repo = vi.hoisted(() => ({
   transacao: vi.fn(),
   travarContrato: vi.fn(),
   pendenteDoContrato: vi.fn(),
+  negocioParaPix: vi.fn(),
+  assinaturasACancelar: vi.fn(),
+  contratosCartaoAConferir: vi.fn(),
+  cobrancasCartaoVencidas: vi.fn(),
 }));
 vi.mock('../modules/clube/clube.repository.js', () => ({ clubeRepository: repo, POR_PAGINA: 20 }));
 
-const clube = vi.hoisted(() => ({ aplicarPagamento: vi.fn(), cancelar: vi.fn() }));
+const clube = vi.hoisted(() => ({ aplicarPagamento: vi.fn(), cancelar: vi.fn(), gerarPix: vi.fn() }));
 vi.mock('../modules/clube/clube.service.js', () => ({
-  aplicarPagamento: clube.aplicarPagamento, clubeService: { cancelar: clube.cancelar },
+  aplicarPagamento: clube.aplicarPagamento, gerarPix: clube.gerarPix, clubeService: { cancelar: clube.cancelar },
 }));
+const fila = vi.hoisted(() => ({ enfileirar: vi.fn() }));
+vi.mock('../modules/whatsappFila/fila.service.js', () => ({ filaEnvios: fila }));
 
 const gw = vi.hoisted(() => ({
   consultarAssinatura: vi.fn(), cancelarAssinatura: vi.fn(), consultarCobrancaAssinatura: vi.fn(),
   estornar: vi.fn(), cancelarPixOnline: vi.fn(), buscarPorReferencia: vi.fn(), criarAssinatura: vi.fn(),
+  listarCobrancasAssinatura: vi.fn(), criarPix: vi.fn(),
 }));
 vi.mock('../modules/recebimentos/gateways/porId.js', () => ({ gatewayDe: () => gw }));
 
@@ -330,5 +337,103 @@ describe('cancelarAssinatura', () => {
     gw.cancelarAssinatura.mockRejectedValue(new Error('fora do ar'));
     expect(await clubeCartaoService.cancelarAssinatura('b1', 'pre_1')).toBe(false);
     expect(db.clubeContrato.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('rotinaCartao', () => {
+  const vencida = (over: Record<string, unknown> = {}) => ({
+    id: 'cb5', businessId: 'b1', contratoId: CT, valor: '89.90', vencimento: d('2027-01-10'), status: 'pendente',
+    pixGatewayId: null, pixCopiaCola: null,
+    contrato: { clientId: 'c1', client: { name: 'Ana Lima', phone: '5583999990000', email: 'ana@x.com' }, oferta: { nome: 'Clube Barba' } },
+    ...over,
+  });
+
+  beforeEach(() => {
+    repo.assinaturasACancelar.mockResolvedValue([]);
+    repo.contratosCartaoAConferir.mockResolvedValue([]);
+    repo.cobrancasCartaoVencidas.mockResolvedValue([]);
+    repo.negocioParaPix.mockResolvedValue({ id: 'b1', name: 'Barbearia Norte', pixKey: 'pix@norte.com', pixKeyType: 'email' });
+    clube.gerarPix.mockReturnValue('000201PIXFIXO');
+    fila.enfileirar.mockResolvedValue([]);
+    gw.criarPix.mockResolvedValue({ idExterno: 'ORD5', codigoPix: '000201PIXMP' });
+    gw.listarCobrancasAssinatura.mockResolvedValue([]);
+  });
+
+  it('cartão não pagou até o vencimento: um Pix do Mercado Pago e um WhatsApp', async () => {
+    repo.cobrancasCartaoVencidas.mockResolvedValue([vencida()]);
+    const r = await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(repo.cobrancasCartaoVencidas).toHaveBeenCalledWith('b1', '2027-01-10');
+    expect(gw.criarPix).toHaveBeenCalledWith('tok', expect.objectContaining({
+      cobrancaId: 'clube-pix:cb5', valor: 89.9, descricao: 'Clube Barba', pagadorEmail: 'ana@x.com',
+    }));
+    expect(db.clubeCobranca.updateMany).toHaveBeenCalledWith({
+      where: { id: 'cb5', status: 'pendente', pixGatewayId: null, pixCopiaCola: null },
+      data: { pixGatewayId: 'ORD5', pixCopiaCola: '000201PIXMP' },
+    });
+    expect(fila.enfileirar).toHaveBeenCalledTimes(1);
+    const body = fila.enfileirar.mock.calls[0]![0][0].body as string;
+    expect(body).toContain('Não conseguimos cobrar seu cartão para o clube Clube Barba. Pague por este Pix para continuar usando:');
+    expect(body).toContain('000201PIXMP');
+    expect(r.planoB).toBe(1);
+  });
+
+  it('cobrança já com Pix (corrida): não manda de novo e cancela o Pix criado', async () => {
+    repo.cobrancasCartaoVencidas.mockResolvedValue([vencida()]);
+    db.clubeCobranca.updateMany.mockResolvedValue({ count: 0 });
+    const r = await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(fila.enfileirar).not.toHaveBeenCalled();
+    expect(gw.cancelarPixOnline).toHaveBeenCalledWith('tok', 'ORD5');
+    expect(r.planoB).toBe(0);
+  });
+
+  it('Mercado Pago recusou o Pix: usa a chave Pix do salão', async () => {
+    repo.cobrancasCartaoVencidas.mockResolvedValue([vencida()]);
+    gw.criarPix.mockRejectedValue(new GatewayRecusou('x'));
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(db.clubeCobranca.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { pixGatewayId: null, pixCopiaCola: '000201PIXFIXO' },
+    }));
+    expect(fila.enfileirar).toHaveBeenCalledTimes(1);
+  });
+
+  it('cliente sem e-mail: o Pix usa um e-mail técnico', async () => {
+    repo.cobrancasCartaoVencidas.mockResolvedValue([vencida({
+      contrato: { clientId: 'c1', client: { name: 'Ana', phone: '5583999990000', email: null }, oferta: { nome: 'Clube Barba' } },
+    })]);
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(gw.criarPix.mock.calls[0]![1].pagadorEmail).toMatch(/^clube-cb5@/);
+  });
+
+  it('confere a assinatura antes: pagamento aprovado sem aviso é registrado', async () => {
+    repo.contratosCartaoAConferir.mockResolvedValue([{ id: CT, assinaturaGatewayId: 'pre_1', cobrancas: [{ id: 'cb1', pixGatewayId: null }] }]);
+    gw.listarCobrancasAssinatura.mockResolvedValue([cobrancaAprovada()]);
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(gw.listarCobrancasAssinatura).toHaveBeenCalledWith('tok', 'pre_1');
+    expect(db.clubeCobranca.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'paga', forma: 'cartao_automatico', pagamentoGatewayId: '9001' }),
+    }));
+  });
+
+  it('confere também o Pix de plano B já enviado', async () => {
+    repo.contratosCartaoAConferir.mockResolvedValue([{ id: CT, assinaturaGatewayId: 'pre_1', cobrancas: [{ id: 'cb5', pixGatewayId: 'ORD5' }] }]);
+    db.clubeCobranca.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      (where.pagamentoGatewayId ? null : { id: 'cb5', contratoId: CT, businessId: 'b1' }));
+    gw.buscarPorReferencia.mockResolvedValue([{ id: '9100', status: 'approved', valor: 89.9, referencia: 'clube-pix:cb5', formaPaga: 'pix' }]);
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(gw.buscarPorReferencia).toHaveBeenCalledWith('tok', 'clube-pix:cb5');
+  });
+
+  it('tenta de novo cancelar a assinatura de contrato encerrado', async () => {
+    repo.assinaturasACancelar.mockResolvedValue([{ assinaturaGatewayId: 'pre_7' }]);
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(gw.cancelarAssinatura).toHaveBeenCalledWith('tok', 'pre_7');
+  });
+
+  it('sem Mercado Pago conectado: o plano B usa a chave Pix do salão', async () => {
+    conexao.tokenAtivo.mockResolvedValue(null);
+    repo.cobrancasCartaoVencidas.mockResolvedValue([vencida()]);
+    await clubeCartaoService.rotinaCartao('b1', '2027-01-10');
+    expect(gw.criarPix).not.toHaveBeenCalled();
+    expect(fila.enfileirar).toHaveBeenCalledTimes(1);
   });
 });

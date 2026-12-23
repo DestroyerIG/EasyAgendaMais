@@ -23,7 +23,7 @@ const CONTRATO_SELECT = {
   id: true, tipo: true, status: true, origem: true, preco: true, valorSessao: true, sessoesPorCiclo: true,
   intervaloMinimoDias: true, totalSessoes: true, sessoesUsadas: true, validadeDias: true, ativadoEm: true,
   cicloInicio: true, cicloFim: true, validoAte: true, cancelaEm: true, canceladoEm: true, createdAt: true,
-  ofertaId: true, clientId: true, businessId: true,
+  ofertaId: true, clientId: true, businessId: true, formaCobranca: true, assinaturaGatewayId: true, assinaturaStatus: true,
   oferta: { select: { id: true, nome: true, descontoExtrasPct: true, faltaDebita: true } },
   client: { select: { id: true, name: true, phone: true } },
   cobrancas: { orderBy: { competencia: 'desc' as const }, take: 3 },
@@ -259,7 +259,13 @@ export const clubeRepository = {
   // ─── Rotina ────────────────────────────────────────────────────────────
   negociosComContratos() {
     return prisma.clubeContrato.findMany({
-      where: { status: { in: ['aguardando_pagamento', 'ativo', 'em_atraso'] } },
+      // Também os encerrados com assinatura no cartão ainda viva: a rotina tenta cancelar de novo.
+      where: {
+        OR: [
+          { status: { in: ['aguardando_pagamento', 'ativo', 'em_atraso'] } },
+          { assinaturaGatewayId: { not: null }, OR: [{ assinaturaStatus: null }, { assinaturaStatus: { not: 'cancelled' } }] },
+        ],
+      },
       distinct: ['businessId'], select: { businessId: true },
     });
   },
@@ -289,7 +295,43 @@ export const clubeRepository = {
   adesoesVencidas(businessId: string, antesDe: Date) {
     return prisma.clubeContrato.findMany({
       where: { businessId, status: 'aguardando_pagamento', createdAt: { lt: antesDe } },
-      select: { id: true },
+      select: { id: true, assinaturaGatewayId: true },
+    });
+  },
+
+  // ─── Cartão com renovação automática ─────────────────────────────────
+
+  /** Contratos encerrados cuja assinatura no Mercado Pago ainda não foi cancelada. */
+  assinaturasACancelar(businessId: string) {
+    return prisma.clubeContrato.findMany({
+      where: {
+        businessId, status: { notIn: ['aguardando_pagamento', 'ativo', 'em_atraso'] }, assinaturaGatewayId: { not: null },
+        OR: [{ assinaturaStatus: null }, { assinaturaStatus: { not: 'cancelled' } }],
+      },
+      select: { assinaturaGatewayId: true },
+    });
+  },
+
+  /** Contratos no cartão com cobrança pendente: a rotina confere a assinatura e o Pix de plano B. */
+  contratosCartaoAConferir(businessId: string) {
+    return prisma.clubeContrato.findMany({
+      where: { businessId, formaCobranca: 'cartao', status: { in: ['aguardando_pagamento', 'ativo', 'em_atraso'] }, cobrancas: { some: { status: 'pendente' } } },
+      select: { id: true, assinaturaGatewayId: true, cobrancas: { where: { status: 'pendente' }, select: { id: true, pixGatewayId: true } } },
+    });
+  },
+
+  /** Cobranças do cartão que venceram sem pagamento e ainda não ganharam o Pix de plano B. */
+  cobrancasCartaoVencidas(businessId: string, hoje: string) {
+    return prisma.clubeCobranca.findMany({
+      where: {
+        businessId, status: 'pendente', vencimento: { lte: data(hoje) }, pixGatewayId: null, pixCopiaCola: null,
+        contrato: { formaCobranca: 'cartao', status: { in: ['ativo', 'em_atraso'] } },
+      },
+      include: {
+        contrato: {
+          select: { clientId: true, client: { select: { name: true, phone: true, email: true } }, oferta: { select: { nome: true } } },
+        },
+      },
     });
   },
 

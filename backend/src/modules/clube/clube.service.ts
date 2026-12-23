@@ -10,7 +10,7 @@ import { notificationsService } from '../notifications/notifications.service.js'
 import { linhaCsv } from '../crm/csv.js';
 import { somarDias } from '../reports/periodo.js';
 import { clubeRepository as repo, POR_PAGINA, type ContratoRow, type OfertaRow } from './clube.repository.js';
-import { MSG_CONECTE_MERCADO_PAGO, tokenMercadoPago } from './clubeCartao.service.js';
+import { MSG_CONECTE_MERCADO_PAGO, clubeCartaoService, tokenMercadoPago } from './clubeCartao.service.js';
 import {
   DIAS_ADESAO_PENDENTE, DIAS_ANTECEDENCIA_COBRANCA, type Cobertura, avaliarCobertura, cicloQueComecaEm, contratoVigente,
   descontoSocia, escolherCobertura, saldo, sessoesDoPreco, validadeDaPrimeiraSessao, validadeSemUso, valorSessao,
@@ -297,7 +297,7 @@ export const clubeService = {
 
   async cancelar(businessId: string, id: string) {
     const hoje = await hojeDo(businessId);
-    await repo.transacao(async (tx) => {
+    const assinatura = await repo.transacao(async (tx) => {
       await repo.travarContrato(tx, id);
       const c = await contratoOuErro(tx, businessId, id);
       if (!['aguardando_pagamento', 'ativo', 'em_atraso'].includes(c.status)) throw new ConflictError('Este contrato já foi encerrado');
@@ -307,7 +307,10 @@ export const clubeService = {
         where: { id }, data: { status: 'cancelado', canceladoEm: new Date(), cancelaEm: repo.data(fim) },
       });
       await tx.clubeCobranca.updateMany({ where: { contratoId: id, status: 'pendente' }, data: { status: 'cancelada' } });
+      return c.assinaturaGatewayId && c.assinaturaStatus !== 'cancelled' ? c.assinaturaGatewayId : null;
     });
+    // Cartão: o Mercado Pago para de cobrar já. Se falhar, a rotina tenta de novo.
+    if (assinatura) await clubeCartaoService.cancelarAssinatura(businessId, assinatura);
     return (await dtosDeContratos([await contratoOuErro(prisma, businessId, id)]))[0]!;
   },
 
@@ -394,6 +397,9 @@ export const clubeService = {
         atrasos += await marcarAtrasos(businessId, hoje);
         await repo.expirarPacotes(businessId, hoje);
         await cancelarAdesoesVencidas(businessId, agora);
+        // Cartão: confere pagamentos sem aviso, manda o Pix de plano B e cancela assinaturas que sobraram.
+        await clubeCartaoService.rotinaCartao(businessId, hoje)
+          .catch((err) => logger.error({ err, businessId }, 'Rotina do cartão do clube falhou para o negócio'));
       } catch (err) {
         logger.error({ err, businessId }, 'Rotina do clube falhou para o negócio');
       }
@@ -464,15 +470,17 @@ async function gerarCobrancasDoCiclo(businessId: string, hoje: string) {
   for (const c of contratos) {
     if (!c.cicloFim) continue;
     const competencia = somarDias(ymd(c.cicloFim)!, 1);
+    // No cartão, o Mercado Pago cobra sozinho: a cobrança fica pendente, sem Pix, até o pagamento chegar.
+    const noCartao = c.formaCobranca === 'cartao';
     try {
       const b = await prisma.clubeCobranca.create({
         data: {
           businessId, contratoId: c.id, competencia: repo.data(competencia), vencimento: repo.data(competencia),
-          valor: c.preco, pixCopiaCola: gerarPix(negocio, n(c.preco), c.oferta.nome),
+          valor: c.preco, pixCopiaCola: noCartao ? null : gerarPix(negocio, n(c.preco), c.oferta.nome),
         },
       });
       criadas++;
-      await enviarCobranca(businessId, c, b, false);
+      if (!noCartao) await enviarCobranca(businessId, c, b, false);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue; // já gerada
       throw err;
@@ -499,13 +507,16 @@ async function marcarAtrasos(businessId: string, hoje: string) {
 
 async function cancelarAdesoesVencidas(businessId: string, agora: Date) {
   const vencidas = await repo.adesoesVencidas(businessId, new Date(agora.getTime() - DIAS_ADESAO_PENDENTE * 24 * 60 * 60 * 1000));
-  for (const { id } of vencidas) {
-    await repo.transacao(async (tx) => {
+  for (const { id, assinaturaGatewayId } of vencidas) {
+    const cancelado = await repo.transacao(async (tx) => {
       const r = await tx.clubeContrato.updateMany({
         where: { id, status: 'aguardando_pagamento' }, data: { status: 'cancelado', canceladoEm: agora, cancelaEm: agora },
       });
       if (r.count === 1) await tx.clubeCobranca.updateMany({ where: { contratoId: id, status: 'pendente' }, data: { status: 'cancelada' } });
+      return r.count === 1;
     });
+    // A assinatura pendente não pode cobrar depois: cancela também no Mercado Pago.
+    if (cancelado && assinaturaGatewayId) await clubeCartaoService.cancelarAssinatura(businessId, assinaturaGatewayId);
   }
   return vencidas.length;
 }

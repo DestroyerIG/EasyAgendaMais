@@ -4,12 +4,14 @@ import { ConflictError } from '../../utils/errors.js';
 import { todayInTimezone } from '../../utils/businessDate.js';
 import { getBusinessScheduleSettings } from '../../services/scheduleSettingsService.js';
 import { notificationsService } from '../notifications/notifications.service.js';
+import { filaEnvios } from '../whatsappFila/fila.service.js';
+import { emailDoPagador } from '../recebimentos/cobrancas.service.js';
 import { conexaoService } from '../recebimentos/conexao.service.js';
 import { gatewayDe } from '../recebimentos/gateways/porId.js';
 import { GatewayIndisponivel, GatewayRecusou, GatewayTokenInvalido } from '../recebimentos/gateways/tipos.js';
 import type { GatewayId, PagamentoGateway } from '../recebimentos/recebimentos.types.js';
 import { clubeRepository as repo } from './clube.repository.js';
-import { aplicarPagamento, clubeService } from './clube.service.js';
+import { aplicarPagamento, clubeService, gerarPix } from './clube.service.js';
 
 // Clube no cartão com renovação automática, pela assinatura do Mercado Pago do salão.
 // O aviso só diz onde olhar: a prova é a consulta com o token do salão. Vale o primeiro pagamento
@@ -18,6 +20,9 @@ import { aplicarPagamento, clubeService } from './clube.service.js';
 
 type Token = { gateway: GatewayId; accessToken: string };
 export type ResultadoPagamento = 'pago' | 'repetido' | 'estornado' | 'ignorado';
+
+// Prazo do Pix de plano B.
+const PRAZO_PIX_PLANO_B_MS = 7 * 24 * 60 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREFIXO_ASSINATURA = 'clube:';
@@ -100,6 +105,78 @@ async function cancelarPixAberto(businessId: string, ordemId: string) {
   }
 }
 
+type CobrancaVencida = Awaited<ReturnType<typeof repo.cobrancasCartaoVencidas>>[number];
+
+const textoPixPlanoB = (nome: string, oferta: string, pix: string) =>
+  `Olá, ${nome.split(' ')[0]}! Não conseguimos cobrar seu cartão para o clube ${oferta}. `
+  + `Pague por este Pix para continuar usando:\n\n${pix}`;
+
+/**
+ * Cartão não pagou até o vencimento: um Pix, uma vez só, pelo WhatsApp. Pelo Mercado Pago, que confirma sozinho;
+ * sem ele (ou se recusar), pela chave Pix do salão, que a dona confirma à mão.
+ */
+async function enviarPixPlanoB(businessId: string, b: CobrancaVencida): Promise<boolean> {
+  const valor = Number(b.valor);
+  const { client, oferta } = b.contrato;
+  let pix: { idExterno: string | null; codigo: string } | null = null;
+  const token = await tokenMercadoPago(businessId);
+  if (token) {
+    try {
+      const r = await noMercadoPago(businessId, token, () => mp(token).criarPix(token.accessToken, {
+        cobrancaId: referenciaPixClube(b.id), valor, descricao: oferta.nome,
+        venceEm: new Date(Date.now() + PRAZO_PIX_PLANO_B_MS), pagadorEmail: client.email || emailDoPagador('clube', b.id),
+      }));
+      pix = { idExterno: r.idExterno, codigo: r.codigoPix };
+    } catch (err) {
+      logger.warn({ err, businessId, cobrancaId: b.id }, 'Clube: Pix de plano B não criado no Mercado Pago; vai pela chave do salão');
+    }
+  }
+  if (!pix) {
+    const negocio = await repo.negocioParaPix(businessId);
+    const codigo = negocio ? gerarPix(negocio, valor, oferta.nome) : null;
+    if (!codigo) return false;
+    pix = { idExterno: null, codigo };
+  }
+  const u = await prisma.clubeCobranca.updateMany({
+    where: { id: b.id, status: 'pendente', pixGatewayId: null, pixCopiaCola: null },
+    data: { pixGatewayId: pix.idExterno, pixCopiaCola: pix.codigo },
+  });
+  if (u.count !== 1) {
+    // Outra rodada já mandou, ou a cobrança foi paga: o Pix criado agora sobra.
+    if (pix.idExterno) await cancelarPixAberto(businessId, pix.idExterno);
+    return false;
+  }
+  try {
+    await filaEnvios.enfileirar([{
+      businessId, clientId: b.contrato.clientId, phone: client.phone, origin: 'clube',
+      body: textoPixPlanoB(client.name, oferta.nome, pix.codigo),
+    }]);
+    await prisma.clubeCobranca.update({ where: { id: b.id }, data: { enviadoEm: new Date() } });
+  } catch (err) {
+    logger.warn({ err, cobrancaId: b.id }, 'Clube: Pix de plano B não entrou na fila do WhatsApp');
+  }
+  return true;
+}
+
+/** Confere no Mercado Pago o que pode ter sido pago sem aviso: cobranças da assinatura e o Pix de plano B. */
+async function conferirContrato(
+  businessId: string,
+  token: Token,
+  c: { id: string; assinaturaGatewayId: string | null; cobrancas: { id: string; pixGatewayId: string | null }[] },
+) {
+  if (c.assinaturaGatewayId) {
+    const assinaturaId = c.assinaturaGatewayId;
+    const lista = await noMercadoPago(businessId, token, () => mp(token).listarCobrancasAssinatura(token.accessToken, assinaturaId));
+    for (const cob of lista) {
+      if (cob.pagamento?.status !== 'approved') continue;
+      await clubeCartaoService.registrarPagamento(businessId, c.id, {
+        pagamentoId: cob.pagamento.id, valor: cob.pagamento.valor, forma: 'cartao_automatico',
+      });
+    }
+  }
+  for (const cob of c.cobrancas) if (cob.pixGatewayId) await clubeCartaoService.conferirPixPlanoB(businessId, cob.id);
+}
+
 /** Contrato da assinatura: pelo id gravado; se o aviso chegou antes, pela referência da assinatura. */
 async function contratoDaAssinatura(businessId: string, token: Token, assinaturaId: string) {
   const gravado = await prisma.clubeContrato.findFirst({ where: { assinaturaGatewayId: assinaturaId, businessId }, include: COM_NOMES });
@@ -111,6 +188,30 @@ async function contratoDaAssinatura(businessId: string, token: Token, assinatura
 }
 
 export const clubeCartaoService = {
+  /** Parte do cartão da rotina de hora em hora. Cada contrato falha sozinho, sem parar os outros. */
+  async rotinaCartao(businessId: string, hoje: string): Promise<{ planoB: number }> {
+    for (const c of await repo.assinaturasACancelar(businessId)) {
+      if (c.assinaturaGatewayId) await clubeCartaoService.cancelarAssinatura(businessId, c.assinaturaGatewayId);
+    }
+    const token = await tokenMercadoPago(businessId);
+    if (token) {
+      for (const c of await repo.contratosCartaoAConferir(businessId)) {
+        await conferirContrato(businessId, token, c)
+          .catch((err) => logger.warn({ err, businessId, contratoId: c.id }, 'Clube: conferência do cartão falhou'));
+      }
+    }
+    // Depois da conferência: o cartão que pagou agora não recebe Pix.
+    let planoB = 0;
+    for (const b of await repo.cobrancasCartaoVencidas(businessId, hoje)) {
+      try {
+        if (await enviarPixPlanoB(businessId, b)) planoB++;
+      } catch (err) {
+        logger.warn({ err, businessId, cobrancaId: b.id }, 'Clube: Pix de plano B falhou');
+      }
+    }
+    return { planoB };
+  },
+
   /**
    * Cria a assinatura mensal no Mercado Pago do salão; a cliente cadastra o cartão no link devolvido.
    * Sem conexão, ou com o Mercado Pago recusando, 409 com o texto para a cliente.
