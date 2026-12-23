@@ -45,7 +45,7 @@
 
 ---
 
-### Tarefa 1: Migração e modelo
+### Task 1: Migração e modelo
 
 **Arquivos:**
 - Criar: `backend/prisma/migrations/20261223120000_clube_cartao/migration.sql`
@@ -66,7 +66,7 @@
 - [ ] **Passo 2:** `cd backend && npx prisma validate && npx prisma generate && npx tsc --noEmit -p .`. Esperado: sem erros. Não rodar `migrate`, porque o `.env` local é produção.
 - [ ] **Passo 3:** fazer o commit `feat(clube): colunas da cobrança no cartão com renovação automática`.
 
-### Tarefa 2: Assinaturas no adaptador do Mercado Pago
+### Task 2: Assinaturas no adaptador do Mercado Pago
 
 **Arquivos:**
 - Modificar: `backend/src/modules/recebimentos/gateways/tipos.ts` e `backend/src/modules/recebimentos/gateways/mercadoPago.ts`
@@ -94,7 +94,7 @@
 - [ ] **Passo 4:** rodar os testes. Esperado: passam. `npx tsc --noEmit -p .` também passa sem erros.
 - [ ] **Passo 5:** fazer o commit `feat(recebimentos): assinaturas, estorno e cancelamento de Pix no Mercado Pago`.
 
-### Tarefa 3: Regra do pagamento do clube no cartão
+### Task 3: Regra do pagamento do clube no cartão
 
 **Arquivos:**
 - Criar: `backend/src/modules/clube/clubeCartao.service.ts`
@@ -135,7 +135,7 @@
 - [ ] **Passo 4:** rodar `clubeCartao.test.ts` e `clubeService.test.ts`. Esperado: passam.
 - [ ] **Passo 5:** fazer o commit `feat(clube): pagamento do cartão automático, com estorno do mês pago em dobro`.
 
-### Tarefa 4: Avisos do Mercado Pago chegam ao clube
+### Task 4: Avisos do Mercado Pago chegam ao clube
 
 **Arquivos:**
 - Modificar:
@@ -160,7 +160,7 @@
 - [ ] **Passo 4:** rodar `recebimentosPagamentos.test.ts` e `recebimentosWebhookClube.test.ts`. Esperado: passam.
 - [ ] **Passo 5:** fazer o commit `feat(recebimentos): avisos de assinatura e do Pix do clube`.
 
-### Tarefa 5: Ligar o cartão e aderir pelo cartão (backend)
+### Task 5: Ligar o cartão e aderir pelo cartão (backend)
 
 **Arquivos:**
 - Modificar:
@@ -195,7 +195,7 @@
 - [ ] **Passo 4:** rodar `clubeRoutes.test.ts`, `clubeAdesaoCartao.test.ts` e `clubeService.test.ts`. Esperado: passam.
 - [ ] **Passo 5:** fazer o commit `feat(clube): adesão no cartão com renovação automática`.
 
-### Tarefa 6: Rotina, plano B e cancelamento
+### Task 6: Rotina, plano B e cancelamento
 
 **Arquivos:**
 - Modificar: `backend/src/modules/clube/clube.service.ts` (`rotina`, `gerarCobrancasDoCiclo`, `cancelar`, `cancelarAdesoesVencidas`) e `clube.repository.ts`
@@ -227,7 +227,7 @@
 - [ ] **Passo 4:** rodar `clubeService.test.ts`, `clubeCartaoRotina.test.ts` e `clubeCartao.test.ts`. Esperado: passam.
 - [ ] **Passo 5:** fazer o commit `feat(clube): rotina do cartão automático, Pix de plano B e cancelamento`.
 
-### Tarefa 7: Painel: dados do cartão e link do cartão (backend)
+### Task 7: Painel: dados do cartão e link do cartão (backend)
 
 **Arquivos:**
 - Modificar:
@@ -254,7 +254,7 @@
 - [ ] **Passo 4:** rodar os testes. Esperado: passam. Rodar também a suíte inteira do backend e o `tsc`.
 - [ ] **Passo 5:** fazer o commit `feat(clube): link do cartão para assinantes e dados da assinatura no painel`.
 
-### Tarefa 8: Telas
+### Task 8: Telas
 
 **Arquivos:**
 - Modificar:
@@ -291,7 +291,7 @@
 - [ ] **Passo 4:** rodar `src/components/clube`, `src/app` e `src/__tests__`. Esperado: passam. `npx tsc --noEmit -p .` e o eslint dos arquivos alterados também passam sem erros.
 - [ ] **Passo 5:** fazer o commit `feat(clube): telas do cartão com renovação automática`.
 
-### Tarefa 9: Documentação e preparo para produção
+### Task 9: Documentação e preparo para produção
 
 **Arquivos:**
 - Modificar:
