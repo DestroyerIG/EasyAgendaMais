@@ -4,10 +4,10 @@ import { authMiddleware } from '../../middleware/auth.js';
 import { requireRole, requireTenantRoles } from '../../middleware/rbac.js';
 import { requireFeature } from '../../middleware/subscriptionGuard.js';
 import { validate } from '../../middleware/validate.js';
-import { ConfirmarCobrancaSchema, EditarOfertaSchema, ListaContratosQuerySchema, OfertaSchema, VincularSchema } from './clube.types.js';
+import { ConfiguracaoClubeSchema, ConfirmarCobrancaSchema, EditarOfertaSchema, ListaContratosQuerySchema, OfertaSchema, VincularSchema } from './clube.types.js';
 import {
-  cancelContract, clientContracts, confirmCharge, createOffer, exportContractsCsv, linkClient, listContracts,
-  listOffers, resendCharge, updateOffer,
+  cancelContract, clientContracts, confirmCharge, createOffer, exportContractsCsv, getSettings, linkClient, listContracts,
+  listOffers, resendCharge, saveSettings, updateOffer,
 } from './clube.controller.js';
 
 const router = express.Router();
@@ -15,6 +15,8 @@ const equipe = [authMiddleware, requireTenantRoles, requireFeature('clube')];
 const dona = [...equipe, requireRole(['tenant_admin'])];
 const ParamsId = validate({ params: z.object({ id: z.string().uuid() }) });
 
+router.get('/configuracao', ...equipe, getSettings);
+router.put('/configuracao', ...dona, validate({ body: ConfiguracaoClubeSchema }), saveSettings);
 router.get('/ofertas', ...equipe, listOffers);
 router.post('/ofertas', ...dona, validate({ body: OfertaSchema }), createOffer);
 router.put('/ofertas/:id', ...dona, ParamsId, validate({ body: EditarOfertaSchema }), updateOffer);

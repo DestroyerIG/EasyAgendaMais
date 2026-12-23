@@ -10,12 +10,13 @@ import { notificationsService } from '../notifications/notifications.service.js'
 import { linhaCsv } from '../crm/csv.js';
 import { somarDias } from '../reports/periodo.js';
 import { clubeRepository as repo, POR_PAGINA, type ContratoRow, type OfertaRow } from './clube.repository.js';
+import { MSG_CONECTE_MERCADO_PAGO, tokenMercadoPago } from './clubeCartao.service.js';
 import {
   DIAS_ADESAO_PENDENTE, DIAS_ANTECEDENCIA_COBRANCA, type Cobertura, avaliarCobertura, cicloQueComecaEm, contratoVigente,
   descontoSocia, escolherCobertura, saldo, sessoesDoPreco, validadeDaPrimeiraSessao, validadeSemUso, valorSessao,
 } from './clube.rules.js';
 import type {
-  CobrancaDto, ContratoDto, EditarOfertaInput, FormaPagamentoClube, IndicadoresClube, ListaContratosQuery,
+  CobrancaDto, ConfiguracaoClubeDto, ConfiguracaoClubeInput, ContratoDto, EditarOfertaInput, FormaPagamentoClube, IndicadoresClube, ListaContratosQuery,
   OfertaDto, OfertaInput, VincularInput,
 } from './clube.types.js';
 
@@ -308,6 +309,22 @@ export const clubeService = {
       await tx.clubeCobranca.updateMany({ where: { contratoId: id, status: 'pendente' }, data: { status: 'cancelada' } });
     });
     return (await dtosDeContratos([await contratoOuErro(prisma, businessId, id)]))[0]!;
+  },
+
+  // Configuração: cobrar no cartão com renovação automática (só com o Mercado Pago conectado).
+  async configuracao(businessId: string): Promise<ConfiguracaoClubeDto> {
+    const b = await prisma.business.findUnique({ where: { id: businessId }, select: { clubeCartaoAutomatico: true } });
+    return { cartaoAutomatico: !!b?.clubeCartaoAutomatico, mercadoPagoConectado: !!(await tokenMercadoPago(businessId)) };
+  },
+
+  /** Desligar não mexe nas assinaturas que já existem: só deixa de oferecer o cartão nas adesões novas. */
+  async salvarConfiguracao(businessId: string, input: ConfiguracaoClubeInput): Promise<ConfiguracaoClubeDto> {
+    const conectado = !!(await tokenMercadoPago(businessId));
+    if (input.cartaoAutomatico && !conectado) throw new ConflictError(MSG_CONECTE_MERCADO_PAGO);
+    const b = await prisma.business.update({
+      where: { id: businessId }, data: { clubeCartaoAutomatico: input.cartaoAutomatico }, select: { clubeCartaoAutomatico: true },
+    });
+    return { cartaoAutomatico: b.clubeCartaoAutomatico, mercadoPagoConectado: conectado };
   },
 
   // Cobranças

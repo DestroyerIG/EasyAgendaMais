@@ -6,7 +6,7 @@ import { getBusinessScheduleSettings } from '../../services/scheduleSettingsServ
 import { notificationsService } from '../notifications/notifications.service.js';
 import { conexaoService } from '../recebimentos/conexao.service.js';
 import { gatewayDe } from '../recebimentos/gateways/porId.js';
-import { GatewayTokenInvalido } from '../recebimentos/gateways/tipos.js';
+import { GatewayIndisponivel, GatewayRecusou, GatewayTokenInvalido } from '../recebimentos/gateways/tipos.js';
 import type { GatewayId, PagamentoGateway } from '../recebimentos/recebimentos.types.js';
 import { clubeRepository as repo } from './clube.repository.js';
 import { aplicarPagamento, clubeService } from './clube.service.js';
@@ -23,6 +23,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREFIXO_ASSINATURA = 'clube:';
 const VIGENTES = ['aguardando_pagamento', 'ativo', 'em_atraso'];
 const COM_NOMES = { oferta: { select: { nome: true } }, client: { select: { name: true } } } as const;
+
+export const MSG_CARTAO_INDISPONIVEL = 'O pagamento no cartão não está disponível agora. Escolha o Pix.';
+export const MSG_CONECTE_MERCADO_PAGO = 'Conecte o Mercado Pago em Recebimentos para cobrar no cartão';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -108,6 +111,46 @@ async function contratoDaAssinatura(businessId: string, token: Token, assinatura
 }
 
 export const clubeCartaoService = {
+  /**
+   * Cria a assinatura mensal no Mercado Pago do salão; a cliente cadastra o cartão no link devolvido.
+   * Sem conexão, ou com o Mercado Pago recusando, 409 com o texto para a cliente.
+   */
+  async criarAssinatura(
+    businessId: string,
+    contratoId: string,
+    d: { valor: number; descricao: string; email: string; voltaUrl: string; inicio?: Date },
+  ): Promise<{ assinaturaId: string; checkoutUrl: string }> {
+    const token = await tokenMercadoPago(businessId);
+    if (!token) throw new ConflictError(MSG_CARTAO_INDISPONIVEL);
+    try {
+      const a = await noMercadoPago(businessId, token, () => mp(token).criarAssinatura(token.accessToken, {
+        referencia: referenciaAssinatura(contratoId), valor: d.valor, descricao: d.descricao,
+        pagadorEmail: d.email, voltaUrl: d.voltaUrl, ...(d.inicio ? { inicio: d.inicio } : {}),
+      }));
+      return { assinaturaId: a.idExterno, checkoutUrl: a.checkoutUrl };
+    } catch (e) {
+      if (e instanceof GatewayRecusou || e instanceof GatewayIndisponivel || e instanceof GatewayTokenInvalido) {
+        logger.warn({ businessId, erro: e.name }, 'Clube: assinatura no cartão não criada');
+        throw new ConflictError(MSG_CARTAO_INDISPONIVEL);
+      }
+      throw e;
+    }
+  },
+
+  /** Cancela a assinatura no Mercado Pago. Nunca lança: false quando não deu, para tentar de novo depois. */
+  async cancelarAssinatura(businessId: string, assinaturaId: string): Promise<boolean> {
+    try {
+      const token = await tokenMercadoPago(businessId);
+      if (!token) return false;
+      await noMercadoPago(businessId, token, () => mp(token).cancelarAssinatura(token.accessToken, assinaturaId));
+      await prisma.clubeContrato.updateMany({ where: { assinaturaGatewayId: assinaturaId, businessId }, data: { assinaturaStatus: 'cancelled' } });
+      return true;
+    } catch (err) {
+      logger.warn({ err, businessId }, 'Clube: assinatura no cartão não cancelada');
+      return false;
+    }
+  },
+
   /**
    * Pagamento aprovado e já conferido no Mercado Pago. Paga a cobrança pendente mais antiga do contrato;
    * sem cobrança pendente, o mês já estava pago: estorna. Repetições não têm efeito.

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Clube no cartão: vale o primeiro pagamento da competência; o segundo é estornado.
 const db = vi.hoisted(() => ({
-  clubeContrato: { findFirst: vi.fn(), update: vi.fn() },
+  clubeContrato: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   clubeCobranca: { findFirst: vi.fn(), updateMany: vi.fn() },
   clubeEstorno: { findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
 }));
@@ -22,7 +22,7 @@ vi.mock('../modules/clube/clube.service.js', () => ({
 
 const gw = vi.hoisted(() => ({
   consultarAssinatura: vi.fn(), cancelarAssinatura: vi.fn(), consultarCobrancaAssinatura: vi.fn(),
-  estornar: vi.fn(), cancelarPixOnline: vi.fn(), buscarPorReferencia: vi.fn(),
+  estornar: vi.fn(), cancelarPixOnline: vi.fn(), buscarPorReferencia: vi.fn(), criarAssinatura: vi.fn(),
 }));
 vi.mock('../modules/recebimentos/gateways/porId.js', () => ({ gatewayDe: () => gw }));
 
@@ -36,7 +36,7 @@ vi.mock('../services/scheduleSettingsService.js', () => ({
 }));
 
 const { clubeCartaoService } = await import('../modules/clube/clubeCartao.service.js');
-const { GatewayTokenInvalido } = await import('../modules/recebimentos/gateways/tipos.js');
+const { GatewayTokenInvalido, GatewayRecusou } = await import('../modules/recebimentos/gateways/tipos.js');
 
 const CT = '11111111-2222-3333-4444-555555555555';
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -289,5 +289,46 @@ describe('conferirPixPlanoB', () => {
     db.clubeCobranca.findFirst.mockResolvedValue(null);
     await clubeCartaoService.conferirPixPlanoB('b2', 'cb1');
     expect(gw.buscarPorReferencia).not.toHaveBeenCalled();
+  });
+});
+
+describe('criarAssinatura', () => {
+  const dados = { valor: 89.9, descricao: 'Clube Barba', email: 'ana@x.com', voltaUrl: 'https://x/volta' };
+
+  it('cria com a referência do contrato', async () => {
+    gw.criarAssinatura.mockResolvedValue({ idExterno: 'pre_1', checkoutUrl: 'https://mp/pre_1' });
+    expect(await clubeCartaoService.criarAssinatura('b1', CT, dados)).toEqual({ assinaturaId: 'pre_1', checkoutUrl: 'https://mp/pre_1' });
+    expect(gw.criarAssinatura).toHaveBeenCalledWith('tok', {
+      referencia: `clube:${CT}`, valor: 89.9, descricao: 'Clube Barba', pagadorEmail: 'ana@x.com', voltaUrl: 'https://x/volta',
+    });
+  });
+
+  it('Mercado Pago recusou: 409 com o texto para a cliente', async () => {
+    gw.criarAssinatura.mockRejectedValue(new GatewayRecusou('x'));
+    await expect(clubeCartaoService.criarAssinatura('b1', CT, dados))
+      .rejects.toThrow('O pagamento no cartão não está disponível agora. Escolha o Pix.');
+  });
+
+  it('sem Mercado Pago conectado: 409', async () => {
+    conexao.tokenAtivo.mockResolvedValue(null);
+    await expect(clubeCartaoService.criarAssinatura('b1', CT, dados))
+      .rejects.toThrow('O pagamento no cartão não está disponível agora. Escolha o Pix.');
+    expect(gw.criarAssinatura).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancelarAssinatura', () => {
+  it('cancela e grava o status', async () => {
+    expect(await clubeCartaoService.cancelarAssinatura('b1', 'pre_1')).toBe(true);
+    expect(gw.cancelarAssinatura).toHaveBeenCalledWith('tok', 'pre_1');
+    expect(db.clubeContrato.updateMany).toHaveBeenCalledWith({
+      where: { assinaturaGatewayId: 'pre_1', businessId: 'b1' }, data: { assinaturaStatus: 'cancelled' },
+    });
+  });
+
+  it('falha: devolve false, sem lançar', async () => {
+    gw.cancelarAssinatura.mockRejectedValue(new Error('fora do ar'));
+    expect(await clubeCartaoService.cancelarAssinatura('b1', 'pre_1')).toBe(false);
+    expect(db.clubeContrato.updateMany).not.toHaveBeenCalled();
   });
 });

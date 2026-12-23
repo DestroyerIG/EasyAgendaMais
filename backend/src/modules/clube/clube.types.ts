@@ -59,8 +59,17 @@ export const AdesaoSchema = z.object({
   nome: z.string().trim().min(2, 'Informe seu nome').max(255),
   telefone: z.string().trim().min(10, 'Informe seu WhatsApp com DDD').max(20),
   consentimento: z.literal(true, { message: 'Aceite os termos para continuar' }),
+  // Sem forma, Pix. No cartão, o e-mail é obrigatório: o Mercado Pago confere com o da página de pagamento.
+  forma: z.enum(['pix', 'cartao']).optional(),
+  email: z.string().trim().toLowerCase().email('Informe um e-mail válido').max(255).optional(),
+}).superRefine((d, ctx) => {
+  if (d.forma === 'cartao' && !d.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['email'], message: 'Informe seu e-mail' });
 });
 export type AdesaoInput = z.infer<typeof AdesaoSchema>;
+
+export const ConfiguracaoClubeSchema = z.object({ cartaoAutomatico: z.boolean() });
+export type ConfiguracaoClubeInput = z.infer<typeof ConfiguracaoClubeSchema>;
+export interface ConfiguracaoClubeDto { cartaoAutomatico: boolean; mercadoPagoConectado: boolean }
 
 // ─── DTOs ──────────────────────────────────────────────────────────────────
 
