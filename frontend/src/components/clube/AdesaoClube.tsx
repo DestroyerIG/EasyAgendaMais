@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
-import { ArrowLeft, CalendarClock, Check, Crown, Repeat } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, CreditCard, Crown, Repeat } from 'lucide-react';
 import { type NegocioPublico, type OfertaPublica, type ResultadoAdesao, clubePublicoApi, dataCurta } from '@/lib/clube';
 import { getApiErrorMessage } from '@/utils/handleApiError';
 import { Button } from '@/components/ui';
@@ -11,6 +11,8 @@ import { CascaPublica } from '@/components/publicBooking/CascaPublica';
 
 // Página pública de adesão a um clube: a cliente informa nome e WhatsApp e recebe o Pix.
 // A assinatura só começa quando o salão confirma o pagamento no painel.
+// Com o cartão ligado no salão, a cliente pode escolher o cartão: vai para a página do Mercado Pago
+// e o clube ativa sozinho quando ele aprovar.
 
 const formatCurrency = (value: number): string =>
   value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -24,13 +26,16 @@ function regraPublica(o: OfertaPublica): string {
 }
 
 export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string }) {
-  const [dados, setDados] = useState<{ negocio: NegocioPublico; oferta: OfertaPublica } | null>(null);
+  const [dados, setDados] = useState<{ negocio: NegocioPublico; oferta: OfertaPublica; aceitaCartao?: boolean } | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
   // LGPD: consentimento pré-marcado não vale — a caixa começa desmarcada.
   const [consentimento, setConsentimento] = useState(false);
+  const [forma, setForma] = useState<'pix' | 'cartao'>('pix');
+  const [email, setEmail] = useState('');
+  const [voltouDoCartao, setVoltouDoCartao] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoAdesao | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
@@ -39,6 +44,10 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
 
   useEffect(() => () => {
     if (copiadoTimer.current) clearTimeout(copiadoTimer.current);
+  }, []);
+
+  useEffect(() => {
+    setVoltouDoCartao(new URLSearchParams(window.location.search).get('cartao') === 'voltou');
   }, []);
 
   useEffect(() => {
@@ -62,12 +71,26 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
     return () => { cancelado = true; };
   }, [pix]);
 
+  const noCartao = forma === 'cartao' && !!dados?.aceitaCartao;
+
   const assinar = async () => {
     if (!consentimento) return;
+    if (noCartao && !email.trim()) {
+      setErro('Informe seu e-mail');
+      return;
+    }
     setEnviando(true);
     setErro(null);
     try {
-      setResultado(await clubePublicoApi.aderir(slug, ofertaId, { nome, telefone, consentimento: true }));
+      const r = await clubePublicoApi.aderir(slug, ofertaId, noCartao
+        ? { nome, telefone, consentimento: true, forma: 'cartao', email: email.trim() }
+        : { nome, telefone, consentimento: true });
+      if (r.checkoutUrl) {
+        // O cartão é digitado só na página do Mercado Pago.
+        window.location.assign(r.checkoutUrl);
+        return;
+      }
+      setResultado(r);
     } catch (e) {
       setErro(getApiErrorMessage(e, 'Não foi possível concluir a adesão. Tente novamente.'));
     } finally {
@@ -116,7 +139,7 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
           </p>
           <p className="mt-2 flex items-center gap-1.5 text-[13px] text-muted">
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Cobrança mensal por Pix · cancele quando quiser
+            {dados.aceitaCartao ? 'Cobrança mensal por Pix ou cartão' : 'Cobrança mensal por Pix'} · cancele quando quiser
           </p>
         </section>
 
@@ -147,7 +170,14 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
 
         {erro && <p role="alert" className="text-sm text-danger">{erro}</p>}
 
-        {resultado ? (
+        {voltouDoCartao ? (
+          <section className="flex flex-col gap-2 rounded-card border border-line bg-surface-2 p-5">
+            <h2 className="flex items-center gap-2 font-bold text-ink">
+              <CreditCard className="h-5 w-5 text-brand-text" aria-hidden="true" /> Cartão cadastrado
+            </h2>
+            <p className="text-sm text-ink">Recebemos seu cadastro no cartão. Seu clube ativa assim que o Mercado Pago confirmar.</p>
+          </section>
+        ) : resultado ? (
           <section className="flex flex-col gap-4 rounded-card border border-line bg-surface-2 p-5">
             <h2 className="font-bold text-ink">Pague a 1ª mensalidade de {formatCurrency(resultado.cobranca.valor)} via Pix</h2>
             {resultado.repetida && (
@@ -184,6 +214,31 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
               <input placeholder="Seu WhatsApp" inputMode="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)}
                 className="h-11 rounded-control border border-line bg-surface px-3 text-[15px] text-ink" />
             </label>
+            {dados.aceitaCartao && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1.5 text-[13px] font-semibold text-ink">Como você quer pagar</legend>
+                {([['pix', 'Pix todo mês', 'Você recebe o Pix pelo WhatsApp a cada mês.'],
+                  ['cartao', 'Cartão, renova sozinho', 'Cobrado todo mês no cartão, pelo Mercado Pago.']] as const).map(([v, r, d]) => (
+                  <label key={v} className="flex items-start gap-3 rounded-card border border-line p-3 has-[:checked]:border-brand">
+                    <input type="radio" name="forma-clube" value={v} checked={forma === v} onChange={() => setForma(v)}
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-brand" />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-[14px] font-semibold text-ink">{r}</span>
+                      <span className="text-[13px] text-muted">{d}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {noCartao && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="email-clube" className="text-[13px] font-semibold text-ink">Seu e-mail</label>
+                <input id="email-clube" type="email" inputMode="email" autoComplete="email" value={email}
+                  onChange={(e) => setEmail(e.target.value)} aria-describedby="email-clube-ajuda"
+                  className="h-11 rounded-control border border-line bg-surface px-3 text-[15px] text-ink" />
+                <p id="email-clube-ajuda" className="text-[12px] text-muted">Use este mesmo e-mail na página do Mercado Pago.</p>
+              </div>
+            )}
             <label className="mt-1 flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3">
               <input
                 type="checkbox"
@@ -203,7 +258,7 @@ export function AdesaoClube({ slug, ofertaId }: { slug: string; ofertaId: string
               </span>
             </label>
             <Button type="button" fullWidth disabled={enviando || !nome || !telefone || !consentimento} loading={enviando} onClick={assinar}>
-              Assinar com Pix
+              {noCartao ? 'Continuar para o cartão' : 'Assinar com Pix'}
             </Button>
           </section>
         )}

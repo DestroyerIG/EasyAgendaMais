@@ -8,11 +8,12 @@ import { getApiErrorMessage } from '@/utils/handleApiError';
 import { cn } from '@/lib/cn';
 import {
   type Contrato, type FiltroContratos, type ListaContratos, type StatusContrato, type TipoOferta,
-  ROTULO_FORMA_CLUBE, STATUS_CONTRATO, clubeApi, dataCurta, rotuloSaldo,
+  ROTULO_FORMA_PAGA, STATUS_CONTRATO, clubeApi, dataCurta, rotuloSaldo, textoRecusa,
 } from '@/lib/clube';
 import { Avatar, Banner, Button, Card, Icon, Input, Select, Skeleton } from '@/components/ui';
 import { VincularModal } from './VincularModal';
 import { ConfirmarCobrancaModal } from './ConfirmarCobrancaModal';
+import { LinkCartaoModal } from './LinkCartaoModal';
 
 // Aba "Assinantes e pacotes ativos": indicadores, contratos com saldo, cobrança e ações.
 
@@ -28,6 +29,7 @@ export function AssinantesModule({ statusInicial }: AssinantesModuleProps) {
   const [erro, setErro] = useState<string | null>(null);
   const [vinculando, setVinculando] = useState(false);
   const [confirmando, setConfirmando] = useState<Contrato | null>(null);
+  const [linkCartao, setLinkCartao] = useState<Contrato | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
 
@@ -165,7 +167,8 @@ export function AssinantesModule({ statusInicial }: AssinantesModuleProps) {
           <ul className="divide-y divide-line border-t border-line">
             {dados.itens.map((c) => (
               <LinhaContrato key={c.id} c={c} dona={dona} ocupado={ocupado === c.id}
-                onConfirmar={() => setConfirmando(c)} onCobrar={() => cobrar(c)} onCancelar={() => cancelar(c)} />
+                onConfirmar={() => setConfirmando(c)} onCobrar={() => cobrar(c)} onCancelar={() => cancelar(c)}
+                onLinkCartao={() => setLinkCartao(c)} />
             ))}
           </ul>
         )}
@@ -187,6 +190,17 @@ export function AssinantesModule({ statusInicial }: AssinantesModuleProps) {
             setVinculando(false);
             showToast(pendente ? 'Cobrança Pix enviada. Confirme aqui quando o pagamento cair.' : 'Plano vinculado.', 'success');
             void carregar(filtro);
+          }}
+        />
+      )}
+      {linkCartao && (
+        <LinkCartaoModal
+          contrato={linkCartao}
+          onClose={() => setLinkCartao(null)}
+          onEnviado={(r) => {
+            setLinkCartao(null);
+            if (r.enviada) showToast('Link do cartão enviado pelo WhatsApp.', 'success');
+            else showToast(`Não deu para enviar pelo WhatsApp. Mande este link à cliente: ${r.checkoutUrl}`, 'error');
           }}
         />
       )}
@@ -217,12 +231,17 @@ function Indicador({ icone, rotulo, valor, legenda, tom, acao }: {
   );
 }
 
-interface LinhaProps { c: Contrato; dona: boolean; ocupado: boolean; onConfirmar: () => void; onCobrar: () => void; onCancelar: () => void }
+interface LinhaProps {
+  c: Contrato; dona: boolean; ocupado: boolean;
+  onConfirmar: () => void; onCobrar: () => void; onCancelar: () => void; onLinkCartao: () => void;
+}
 
-function LinhaContrato({ c, dona, ocupado, onConfirmar, onCobrar, onCancelar }: LinhaProps) {
+function LinhaContrato({ c, dona, ocupado, onConfirmar, onCobrar, onCancelar, onLinkCartao }: LinhaProps) {
   const s = STATUS_CONTRATO[c.status];
   const saldo = rotuloSaldo(c);
   const vigente = ['aguardando_pagamento', 'ativo', 'em_atraso'].includes(c.status);
+  const noCartao = c.formaCobranca === 'cartao';
+  const podeLinkCartao = dona && c.tipo === 'clube' && ['ativo', 'em_atraso'].includes(c.status);
   const vencimento = c.status === 'cancelado' && c.cancelaEm
     ? { data: c.cancelaEm, legenda: 'Usa até' }
     : c.tipo === 'pacote'
@@ -251,7 +270,10 @@ function LinhaContrato({ c, dona, ocupado, onConfirmar, onCobrar, onCancelar }: 
       </div>
       <div className="text-[13px]">
         <span className={cn('rounded-full px-2.5 py-1 text-[12px] font-semibold', s.classe)}>{s.rotulo}</span>
-        {c.ultimaForma && <p className="mt-1 text-[12px] text-muted">{ROTULO_FORMA_CLUBE[c.ultimaForma]}</p>}
+        {noCartao
+          ? <p className="mt-1 text-[12px] text-muted">Cartão automático</p>
+          : c.ultimaForma && <p className="mt-1 text-[12px] text-muted">{ROTULO_FORMA_PAGA[c.ultimaForma]}</p>}
+        {c.motivoRecusa && <p className="mt-1 text-[12px] font-semibold text-danger">Cartão recusado: {textoRecusa(c.motivoRecusa)}</p>}
       </div>
       <div className="flex flex-wrap gap-2 lg:justify-end">
         {c.cobrancaPendente && (
@@ -263,12 +285,19 @@ function LinhaContrato({ c, dona, ocupado, onConfirmar, onCobrar, onCancelar }: 
             </Button>
           </>
         )}
+        {podeLinkCartao && (
+          <Button size="sm" variant="ghost" onClick={onLinkCartao} disabled={ocupado}>
+            {noCartao ? 'Trocar cartão' : 'Enviar link do cartão'}
+          </Button>
+        )}
         {dona && vigente && <Button size="sm" variant="ghost" onClick={onCancelar} disabled={ocupado}>Cancelar</Button>}
       </div>
       {c.cobrancaPendente && (
         <p className="text-[12px] text-muted lg:col-span-6">
           {formatCurrency(c.cobrancaPendente.valor)} vence {dataCurta(c.cobrancaPendente.vencimento)} ·{' '}
-          {c.cobrancaPendente.enviadoEm ? `Pix enviado em ${new Date(c.cobrancaPendente.enviadoEm).toLocaleDateString('pt-BR')}` : 'Pix ainda não enviado'}
+          {c.cobrancaPendente.enviadoEm
+            ? `Pix enviado em ${new Date(c.cobrancaPendente.enviadoEm).toLocaleDateString('pt-BR')}`
+            : noCartao ? 'Aguardando o cartão' : 'Pix ainda não enviado'}
         </p>
       )}
     </li>

@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { type Oferta, type StatusOferta, type TipoOferta, clubeApi, regraDeUso } from '@/lib/clube';
 import { Banner, Button, Card, EmptyState, Icon, Skeleton } from '@/components/ui';
 import { OfertaModal } from './OfertaModal';
+import { CartaoAutomaticoClube } from './CartaoAutomaticoClube';
 import { useVocabulario } from '@/hooks/useVocabulario';
 
 // Aba "Planos e pacotes": cartões das ofertas, com filtros e o modal de criar/editar.
@@ -73,6 +74,8 @@ export function PlanosModule() {
           </Button>
         )}
       </div>
+
+      {dona && <CartaoAutomaticoClube />}
 
       <div role="tablist" aria-label="Filtrar planos" className="flex flex-wrap gap-2">
         {([['todos', 'Todos'], ['clube', 'Clubes por assinatura'], ['pacote', 'Pacotes de sessões']] as const).map(([v, r]) => (
