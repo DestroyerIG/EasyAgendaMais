@@ -138,3 +138,13 @@ Com o banco copiado, usando domínios de teste (por exemplo `novo.easyagendamais
 - **E-mail:** SPF e DKIM do domínio conferidos no Resend antes da virada (os e-mails de login agora saem por ele).
 - **Segurança:** Postgres sem porta pública; acesso à VPS só com chave SSH.
 - Limpeza (etapa 9 do plano), com a virada estável: tirar o pacote `@supabase/supabase-js` e as variáveis `SUPABASE_*`, apagar o schema `migracao_supabase` (tem os hashes copiados), atualizar o `DEPLOY.md` e o comentário do `docker-compose.yml`.
+
+## 7. Mercado Pago: avisos do clube no cartão
+
+O clube no cartão usa as assinaturas do Mercado Pago de cada salão. Os avisos delas chegam pelo mesmo webhook do sinal (`https://api.easyagendamais.com.br/api/v1/recebimentos/webhook/mercadopago`), mas os tópicos precisam ser ligados à mão no aplicativo do Mercado Pago (Suas integrações › aplicativo › Webhooks):
+
+- `payment` e `order` (já usados pelo sinal);
+- `subscription_preapproval` (assinatura criada, autorizada ou cancelada);
+- `subscription_authorized_payment` (cada cobrança mensal da assinatura).
+
+Sem os dois últimos, o clube no cartão continua funcionando pela rotina de hora em hora, que confere os pagamentos no Mercado Pago, mas a ativação e a renovação podem levar até uma hora.
