@@ -4,7 +4,7 @@ import { centavos } from '../recebimentos.rules.js';
 import type { PagamentoGateway } from '../recebimentos.types.js';
 import {
   GatewayIndisponivel, GatewayRecusou, GatewayTerminalOcupado, GatewayTokenInvalido,
-  type Gateway, type NovaCobranca, type Terminal, type Tokens,
+  type CobrancaAssinatura, type Gateway, type NovaCobranca, type Terminal, type Tokens,
 } from './tipos.js';
 
 const API = 'https://api.mercadopago.com';
@@ -37,7 +37,8 @@ function erroDoStatus(status: number, corpo: unknown): Error {
 
 interface Resposta { status: number; corpo: unknown }
 
-async function chamar(url: string, init: RequestInit, aceitar404 = false): Promise<Resposta> {
+/** Chamada sem tratar o status: quem chama decide o que é erro. */
+async function chamarCru(url: string, init: RequestInit): Promise<Resposta & { ok: boolean }> {
   let r: Response;
   try {
     r = await fetch(url, { ...init, signal: AbortSignal.timeout(TEMPO_LIMITE_MS) });
@@ -45,10 +46,17 @@ async function chamar(url: string, init: RequestInit, aceitar404 = false): Promi
     // Estouro de tempo ou falha de rede: nada a mostrar além do fato.
     throw new GatewayIndisponivel();
   }
-  const corpo = await lerJson(r);
-  if (!r.ok && !(aceitar404 && r.status === 404)) throw erroDoStatus(r.status, corpo);
-  return { status: r.status, corpo };
+  return { ok: r.ok, status: r.status, corpo: await lerJson(r) };
 }
+
+async function chamar(url: string, init: RequestInit, aceitar404 = false): Promise<Resposta> {
+  const { ok, status, corpo } = await chamarCru(url, init);
+  if (!ok && !(aceitar404 && status === 404)) throw erroDoStatus(status, corpo);
+  return { status, corpo };
+}
+
+/** Mensagem do Mercado Pago ao mexer numa assinatura já cancelada. */
+const JA_CANCELADA = /cancel+ed preapproval/i;
 
 const cabecalho = (token: string, extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${token}`, ...extra });
 const cabecalhoJson = (token: string, extra: Record<string, string> = {}) =>
@@ -102,6 +110,24 @@ function traduzirPagamento(p: Json): PagamentoGateway {
     valor: Number(p.transaction_amount),
     referencia: typeof ref === 'string' && ref ? ref : null,
     formaPaga: FORMA[emTexto(p.payment_type_id)] ?? null,
+  };
+}
+
+/** Cobrança da assinatura: o pagamento vem resumido, e o valor fica na própria cobrança. */
+function traduzirCobrancaAssinatura(c: Json): CobrancaAssinatura {
+  const pg = (c.payment ?? null) as Json | null;
+  const pagamentoId = pg ? emTexto(pg.id) : '';
+  return {
+    id: emTexto(c.id),
+    assinaturaId: emTexto(c.preapproval_id),
+    status: emTexto(c.status),
+    pagamento: pagamentoId
+      ? { id: pagamentoId, status: emTexto(pg!.status), valor: Number(c.transaction_amount), referencia: null, formaPaga: 'credito' }
+      : null,
+    // Pagamento aprovado não tem motivo de recusa, mesmo trazendo status_detail ("accredited").
+    motivoRecusa: pg && emTexto(pg.status) === 'approved'
+      ? null
+      : emTexto(c.rejection_code) || (pg ? emTexto(pg.status_detail) : '') || null,
   };
 }
 
@@ -227,6 +253,85 @@ export const mercadoPago: Gateway = {
     const lista = (corpo as { results?: unknown } | null)?.results;
     return Array.isArray(lista) ? lista.map((p) => traduzirPagamento(p as Json)) : [];
   },
+  async criarAssinatura(accessToken, a) {
+    const { corpo } = await chamar(`${API}/preapproval`, {
+      method: 'POST',
+      headers: cabecalhoJson(accessToken),
+      body: JSON.stringify({
+        reason: a.descricao,
+        external_reference: a.referencia,
+        payer_email: a.pagadorEmail,
+        back_url: a.voltaUrl,
+        status: 'pending',
+        auto_recurring: {
+          frequency: 1,
+          frequency_type: 'months',
+          transaction_amount: centavos(a.valor) / 100,
+          currency_id: 'BRL',
+          ...(a.inicio ? { start_date: a.inicio.toISOString() } : {}),
+        },
+      }),
+    });
+    const d = (corpo ?? {}) as { id?: unknown; init_point?: unknown };
+    if (typeof d.init_point !== 'string' || !d.init_point || !d.id) {
+      throw new GatewayRecusou('Mercado Pago não devolveu o link da assinatura');
+    }
+    return { idExterno: emTexto(d.id), checkoutUrl: d.init_point };
+  },
+
+  async consultarAssinatura(accessToken, id) {
+    const { status, corpo } = await chamar(`${API}/preapproval/${encodeURIComponent(id)}`, { headers: cabecalho(accessToken) }, true);
+    if (status === 404) return null;
+    const d = (corpo ?? {}) as Json;
+    const ref = d.external_reference;
+    return { id: emTexto(d.id), status: emTexto(d.status), referencia: typeof ref === 'string' && ref ? ref : null };
+  },
+
+  async cancelarAssinatura(accessToken, id) {
+    const r = await chamarCru(`${API}/preapproval/${encodeURIComponent(id)}`, {
+      method: 'PUT', headers: cabecalhoJson(accessToken), body: JSON.stringify({ status: 'cancelled' }),
+    });
+    if (r.ok) return;
+    // Já cancelada: o objetivo foi atingido.
+    const msg = (r.corpo as { message?: unknown } | null)?.message;
+    if (r.status === 400 && typeof msg === 'string' && JA_CANCELADA.test(msg)) return;
+    throw erroDoStatus(r.status, r.corpo);
+  },
+
+  async consultarCobrancaAssinatura(accessToken, id) {
+    const { status, corpo } = await chamar(`${API}/authorized_payments/${encodeURIComponent(id)}`, { headers: cabecalho(accessToken) }, true);
+    if (status === 404) return null;
+    return traduzirCobrancaAssinatura((corpo ?? {}) as Json);
+  },
+
+  async listarCobrancasAssinatura(accessToken, assinaturaId) {
+    const { corpo } = await chamar(
+      `${API}/authorized_payments/search?preapproval_id=${encodeURIComponent(assinaturaId)}`,
+      { headers: cabecalho(accessToken) },
+    );
+    const lista = (corpo as { results?: unknown } | null)?.results;
+    return Array.isArray(lista) ? lista.map((c) => traduzirCobrancaAssinatura(c as Json)) : [];
+  },
+
+  async estornar(accessToken, pagamentoId) {
+    await chamar(`${API}/v1/payments/${encodeURIComponent(pagamentoId)}/refunds`, {
+      method: 'POST',
+      headers: cabecalhoJson(accessToken, { 'X-Idempotency-Key': `estorno-${pagamentoId}` }),
+      body: JSON.stringify({}),
+    });
+  },
+
+  async cancelarPixOnline(accessToken, ordemId) {
+    const r = await chamarCru(`${API}/v1/orders/${encodeURIComponent(ordemId)}/cancel`, {
+      method: 'POST', headers: cabecalhoJson(accessToken, { 'X-Idempotency-Key': `cancelar-${ordemId}` }),
+    });
+    if (r.ok) return;
+    // Ordem já paga, expirada ou cancelada (4xx comum): não há o que cancelar.
+    const erro = erroDoStatus(r.status, r.corpo);
+    if (erro instanceof GatewayRecusou) return;
+    throw erro;
+  },
+
   async listarTerminais(accessToken) {
     const { corpo } = await chamar(`${API}/terminals/v1/list`, { headers: cabecalho(accessToken) });
     const lista = (corpo as { data?: { terminals?: unknown } } | null)?.data?.terminals;
