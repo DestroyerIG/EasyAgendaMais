@@ -10,7 +10,7 @@ import { notificationsService } from '../notifications/notifications.service.js'
 import { publicBookingRepository } from '../publicBooking/publicBooking.repository.js';
 import { clubeRepository as repo } from './clube.repository.js';
 import { criarContrato, enviarCobranca, gerarPix, paraOfertaDto } from './clube.service.js';
-import { MSG_CARTAO_INDISPONIVEL, clubeCartaoService, tokenMercadoPago } from './clubeCartao.service.js';
+import { MSG_CARTAO_INDISPONIVEL, clubeCartaoService, tokenMercadoPago, voltaDoCartao } from './clubeCartao.service.js';
 import type { AdesaoInput } from './clube.types.js';
 
 // Adesão pública ao clube (/agendar/[slug]/clube/[ofertaId]).
@@ -34,9 +34,6 @@ const vitrineLiberada = (b: Awaited<ReturnType<typeof negocioDoSlug>>) =>
 /** Cartão com renovação automática: chave do salão ligada e Mercado Pago conectado. */
 const aceitaCartao = async (b: Awaited<ReturnType<typeof negocioDoSlug>>) =>
   b.clubeCartaoAutomatico && !!(await tokenMercadoPago(b.id));
-
-const voltaDoCartao = (slug: string, ofertaId: string) =>
-  `${(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/agendar/${slug}/clube/${ofertaId}?cartao=voltou`;
 
 const publica = (o: ReturnType<typeof paraOfertaDto>) => ({
   id: o.id, nome: o.nome, descricao: o.descricao, preco: o.preco, servicos: o.servicos.map((s) => s.nome),

@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const FORMAS_PAGAMENTO_CLUBE = ['pix', 'dinheiro', 'debito', 'credito'] as const;
 export type FormaPagamentoClube = (typeof FORMAS_PAGAMENTO_CLUBE)[number];
+/** Como a cobrança foi paga: as formas da confirmação à mão e o cartão automático do Mercado Pago. */
+export type FormaPagaClube = FormaPagamentoClube | 'cartao_automatico';
 
 const preco = z.number().positive('Informe um preço maior que zero').multipleOf(0.01).max(99999.99);
 
@@ -67,6 +69,8 @@ export const AdesaoSchema = z.object({
 });
 export type AdesaoInput = z.infer<typeof AdesaoSchema>;
 
+export const LinkCartaoSchema = z.object({ email: z.string().trim().toLowerCase().email('Informe um e-mail válido').max(255) });
+
 export const ConfiguracaoClubeSchema = z.object({ cartaoAutomatico: z.boolean() });
 export type ConfiguracaoClubeInput = z.infer<typeof ConfiguracaoClubeSchema>;
 export interface ConfiguracaoClubeDto { cartaoAutomatico: boolean; mercadoPagoConectado: boolean }
@@ -86,7 +90,7 @@ export interface OfertaDto {
 export interface CobrancaDto {
   id: string; competencia: string; valor: number; vencimento: string;
   status: 'pendente' | 'paga' | 'cancelada'; pixCopiaCola: string | null;
-  forma: FormaPagamentoClube | null; pagoEm: string | null; enviadoEm: string | null;
+  forma: FormaPagaClube | null; pagoEm: string | null; enviadoEm: string | null;
 }
 
 export interface ContratoDto {
@@ -100,7 +104,11 @@ export interface ContratoDto {
   cicloInicio: string | null; cicloFim: string | null; validoAte: string | null; cancelaEm: string | null;
   proximoVencimento: string | null;
   cobrancaPendente: CobrancaDto | null;
-  ultimaForma: FormaPagamentoClube | null;
+  ultimaForma: FormaPagaClube | null;
+  /** Cartão com renovação automática: forma de cobrança, situação da assinatura e a última recusa do cartão. */
+  formaCobranca: 'pix' | 'cartao';
+  assinaturaStatus: string | null;
+  motivoRecusa: string | null;
   criadoEm: string;
 }
 

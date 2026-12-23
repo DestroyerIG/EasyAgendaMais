@@ -35,6 +35,10 @@ export const MSG_CONECTE_MERCADO_PAGO = 'Conecte o Mercado Pago em Recebimentos 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
+/** Volta da página do Mercado Pago para a página do clube. */
+export const voltaDoCartao = (slug: string, ofertaId: string) =>
+  `${(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/agendar/${slug}/clube/${ofertaId}?cartao=voltou`;
+
 /** Referência da assinatura de um contrato. */
 export const referenciaAssinatura = (contratoId: string) => `${PREFIXO_ASSINATURA}${contratoId}`;
 /** Referência do Pix de plano B de uma cobrança. */

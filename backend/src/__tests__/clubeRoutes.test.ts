@@ -4,7 +4,7 @@ import express from 'express';
 const clube = vi.hoisted(() => ({
   listarOfertas: vi.fn(), criarOferta: vi.fn(), editarOferta: vi.fn(), listarContratos: vi.fn(), vincular: vi.fn(),
   cancelar: vi.fn(), confirmarCobranca: vi.fn(), reenviarCobranca: vi.fn(), exportarCsv: vi.fn(), contratosDoCliente: vi.fn(),
-  configuracao: vi.fn(), salvarConfiguracao: vi.fn(),
+  configuracao: vi.fn(), salvarConfiguracao: vi.fn(), linkCartao: vi.fn(),
 }));
 const publico = vi.hoisted(() => ({ vitrine: vi.fn(), oferta: vi.fn(), aderir: vi.fn() }));
 
@@ -120,5 +120,17 @@ describe('configuração do clube no cartão', () => {
     const r = await request.put('/api/v1/clube/configuracao').send({ cartaoAutomatico: true });
     expect(r.status).toBe(200);
     expect(clube.salvarConfiguracao).toHaveBeenCalledWith('b1', { cartaoAutomatico: true });
+  });
+});
+
+describe('link do cartão', () => {
+  it('só a dona manda; e-mail inválido é 400', async () => {
+    clube.linkCartao.mockResolvedValue({ checkoutUrl: 'https://mp/x', enviada: true });
+    expect((await request.post(`/api/v1/clube/contratos/${ID}/link-cartao`).set('x-role', 'employee').send({ email: 'ana@x.com' })).status).toBe(403);
+    expect((await request.post(`/api/v1/clube/contratos/${ID}/link-cartao`).send({ email: 'ana' })).status).toBe(400);
+    const r = await request.post(`/api/v1/clube/contratos/${ID}/link-cartao`).send({ email: 'Ana@X.com' });
+    expect(r.status).toBe(200);
+    expect(clube.linkCartao).toHaveBeenCalledWith('b1', ID, 'ana@x.com');
+    expect(clube.linkCartao).toHaveBeenCalledTimes(1);
   });
 });

@@ -36,6 +36,9 @@ export const cancelContract: H = async (req, res, next) => {
 export const confirmCharge: H = async (req, res, next) => {
   try { sendSuccess(res, await clubeService.confirmarCobranca(negocio(req), req.user.userId, id(req), req.body.forma)); } catch (e) { next(e); }
 };
+export const sendCardLink: H = async (req, res, next) => {
+  try { sendSuccess(res, await clubeService.linkCartao(negocio(req), id(req), (req.body as { email: string }).email)); } catch (e) { next(e); }
+};
 export const resendCharge: H = async (req, res, next) => {
   try { sendSuccess(res, await clubeService.reenviarCobranca(negocio(req), id(req))); } catch (e) { next(e); }
 };

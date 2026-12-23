@@ -10,13 +10,14 @@ import { notificationsService } from '../notifications/notifications.service.js'
 import { linhaCsv } from '../crm/csv.js';
 import { somarDias } from '../reports/periodo.js';
 import { clubeRepository as repo, POR_PAGINA, type ContratoRow, type OfertaRow } from './clube.repository.js';
-import { MSG_CONECTE_MERCADO_PAGO, clubeCartaoService, tokenMercadoPago } from './clubeCartao.service.js';
+import { MSG_CONECTE_MERCADO_PAGO, clubeCartaoService, tokenMercadoPago, voltaDoCartao } from './clubeCartao.service.js';
 import {
   DIAS_ADESAO_PENDENTE, DIAS_ANTECEDENCIA_COBRANCA, type Cobertura, avaliarCobertura, cicloQueComecaEm, contratoVigente,
   descontoSocia, escolherCobertura, saldo, sessoesDoPreco, validadeDaPrimeiraSessao, validadeSemUso, valorSessao,
 } from './clube.rules.js';
 import type {
-  CobrancaDto, ConfiguracaoClubeDto, ConfiguracaoClubeInput, ContratoDto, EditarOfertaInput, FormaPagamentoClube, IndicadoresClube, ListaContratosQuery,
+  CobrancaDto, ConfiguracaoClubeDto, ConfiguracaoClubeInput, ContratoDto, EditarOfertaInput, FormaPagaClube, FormaPagamentoClube,
+  IndicadoresClube, ListaContratosQuery,
   OfertaDto, OfertaInput, VincularInput,
 } from './clube.types.js';
 
@@ -68,7 +69,7 @@ export function paraOfertaDto(o: OfertaRow, cont?: { ativos: number; receita: nu
 const paraCobrancaDto = (b: Cobranca): CobrancaDto => ({
   id: b.id, competencia: ymd(b.competencia)!, valor: n(b.valor), vencimento: ymd(b.vencimento)!,
   status: b.status as CobrancaDto['status'], pixCopiaCola: b.pixCopiaCola,
-  forma: (b.forma as FormaPagamentoClube | null) ?? null,
+  forma: (b.forma as FormaPagaClube | null) ?? null,
   pagoEm: b.pagoEm ? b.pagoEm.toISOString() : null, enviadoEm: b.enviadoEm ? b.enviadoEm.toISOString() : null,
 });
 
@@ -89,8 +90,11 @@ export function paraContratoDto(c: ContratoRow, usosNoCiclo: number): ContratoDt
     cicloInicio: ymd(c.cicloInicio), cicloFim, validoAte: ymd(c.validoAte), cancelaEm: ymd(c.cancelaEm),
     proximoVencimento,
     cobrancaPendente: pendente ? paraCobrancaDto(pendente) : null,
-    ultimaForma: (paga?.forma as FormaPagamentoClube | null) ?? null,
+    ultimaForma: (paga?.forma as FormaPagaClube | null) ?? null,
     criadoEm: c.createdAt.toISOString(),
+    formaCobranca: c.formaCobranca === 'cartao' ? 'cartao' : 'pix',
+    assinaturaStatus: c.assinaturaStatus,
+    motivoRecusa: pendente?.motivoRecusa ?? null,
   };
 }
 
@@ -312,6 +316,39 @@ export const clubeService = {
     // Cartão: o Mercado Pago para de cobrar já. Se falhar, a rotina tenta de novo.
     if (assinatura) await clubeCartaoService.cancelarAssinatura(businessId, assinatura);
     return (await dtosDeContratos([await contratoOuErro(prisma, businessId, id)]))[0]!;
+  },
+
+  /**
+   * Manda à assinante o link para cadastrar o cartão. A assinatura nova só vale quando a cliente autoriza
+   * (aí a antiga é cancelada); com o mês já pago, começa a cobrar no ciclo seguinte.
+   */
+  async linkCartao(businessId: string, id: string, email: string) {
+    const c = await contratoOuErro(prisma, businessId, id);
+    if (c.tipo !== 'clube' || !['ativo', 'em_atraso'].includes(c.status)) {
+      throw new ConflictError('O link do cartão é só para assinantes ativos do clube');
+    }
+    if (!(await tokenMercadoPago(businessId))) throw new ConflictError(MSG_CONECTE_MERCADO_PAGO);
+    await prisma.client.updateMany({ where: { id: c.clientId, businessId }, data: { email } });
+    const pendente = await repo.pendenteDoContrato(prisma, c.id);
+    const proximo = !pendente && c.cicloFim ? somarDias(ymd(c.cicloFim)!, 1) : null;
+    const b = await prisma.business.findUnique({ where: { id: businessId }, select: { slug: true } });
+    const a = await clubeCartaoService.criarAssinatura(businessId, c.id, {
+      valor: n(c.preco), descricao: c.oferta.nome, email, voltaUrl: voltaDoCartao(b?.slug ?? '', c.ofertaId),
+      // Meio-dia de Brasília do primeiro dia do próximo ciclo.
+      ...(proximo ? { inicio: new Date(`${proximo}T15:00:00Z`) } : {}),
+    });
+    let enviada = true;
+    try {
+      await filaEnvios.enfileirar([{
+        businessId, clientId: c.clientId, phone: c.client.phone, origin: 'clube',
+        body: `Olá, ${c.client.name.split(' ')[0]}! Para pagar o clube ${c.oferta.nome} no cartão, com renovação automática, `
+          + `cadastre seu cartão aqui: ${a.checkoutUrl}`,
+      }]);
+    } catch (err) {
+      enviada = false;
+      logger.warn({ err, contratoId: c.id }, 'Link do cartão não entrou na fila do WhatsApp');
+    }
+    return { checkoutUrl: a.checkoutUrl, enviada };
   },
 
   // Configuração: cobrar no cartão com renovação automática (só com o Mercado Pago conectado).

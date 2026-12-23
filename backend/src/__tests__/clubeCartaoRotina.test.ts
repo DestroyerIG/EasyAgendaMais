@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // O que muda no clube para o contrato no cartão: cobrança do ciclo sem Pix, cancelamento da assinatura e a rotina do cartão.
 const db = vi.hoisted(() => ({
+  business: { findUnique: vi.fn() },
+  client: { updateMany: vi.fn() },
   clubeContrato: { update: vi.fn(), updateMany: vi.fn() },
   clubeCobranca: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
 }));
@@ -11,7 +13,7 @@ const repo = vi.hoisted(() => ({
   data: (d: string) => new Date(`${d}T00:00:00Z`),
   transacao: vi.fn(), travarContrato: vi.fn(), buscarContrato: vi.fn(), negocioParaPix: vi.fn(),
   negociosComContratos: vi.fn(), clubesARenovar: vi.fn(), marcarAtraso: vi.fn(), expirarPacotes: vi.fn(), adesoesVencidas: vi.fn(),
-  usosNoCiclo: vi.fn(),
+  usosNoCiclo: vi.fn(), pendenteDoContrato: vi.fn(),
 }));
 vi.mock('../modules/clube/clube.repository.js', () => ({ clubeRepository: repo, POR_PAGINA: 20 }));
 vi.mock('../services/scheduleSettingsService.js', () => ({ getBusinessScheduleSettings: async () => ({ timezone: 'America/Sao_Paulo' }) }));
@@ -19,10 +21,11 @@ const fila = vi.hoisted(() => ({ enfileirar: vi.fn() }));
 vi.mock('../modules/whatsappFila/fila.service.js', () => ({ filaEnvios: fila }));
 vi.mock('../modules/notifications/notifications.service.js', () => ({ notificationsService: { notify: async () => undefined } }));
 
-const cartao = vi.hoisted(() => ({ cancelarAssinatura: vi.fn(), rotinaCartao: vi.fn() }));
+const cartao = vi.hoisted(() => ({ cancelarAssinatura: vi.fn(), rotinaCartao: vi.fn(), criarAssinatura: vi.fn(), tokenMercadoPago: vi.fn() }));
 vi.mock('../modules/clube/clubeCartao.service.js', async (orig) => ({
   ...(await orig<typeof import('../modules/clube/clubeCartao.service.js')>()),
   clubeCartaoService: cartao,
+  tokenMercadoPago: cartao.tokenMercadoPago,
 }));
 
 const { clubeService } = await import('../modules/clube/clube.service.js');
@@ -56,6 +59,11 @@ beforeEach(() => {
   fila.enfileirar.mockResolvedValue([]);
   cartao.cancelarAssinatura.mockResolvedValue(true);
   cartao.rotinaCartao.mockResolvedValue({ planoB: 0 });
+  cartao.tokenMercadoPago.mockResolvedValue({ gateway: 'mercadopago', accessToken: 'tok' });
+  cartao.criarAssinatura.mockResolvedValue({ assinaturaId: 'pre_2', checkoutUrl: 'https://mp/checkout/pre_2' });
+  repo.pendenteDoContrato.mockResolvedValue(null);
+  db.business.findUnique.mockResolvedValue({ slug: 'norte' });
+  process.env.FRONTEND_URL = 'https://www.exemplo.com.br';
 });
 
 describe('cobrança do ciclo', () => {
@@ -110,5 +118,68 @@ describe('cancelamento', () => {
     await clubeService.rotina();
     expect(cartao.cancelarAssinatura).toHaveBeenCalledTimes(1);
     expect(cartao.cancelarAssinatura).toHaveBeenCalledWith('b1', 'pre_9');
+  });
+});
+
+describe('link do cartão', () => {
+  it('assinante com o mês pago: a assinatura só começa no próximo ciclo', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ formaCobranca: 'pix', assinaturaGatewayId: null, assinaturaStatus: null }));
+    const r = await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
+    expect(db.client.updateMany).toHaveBeenCalledWith({ where: { id: 'c1', businessId: 'b1' }, data: { email: 'ana@x.com' } });
+    const [, contratoId, dados] = cartao.criarAssinatura.mock.calls[0]!;
+    expect(contratoId).toBe('ct1');
+    expect(dados).toMatchObject({
+      valor: 89.9, descricao: 'Clube Barba', email: 'ana@x.com',
+      voltaUrl: 'https://www.exemplo.com.br/agendar/norte/clube/of1?cartao=voltou',
+    });
+    expect((dados.inicio as Date).toISOString().slice(0, 10)).toBe('2027-01-10');
+    expect(fila.enfileirar).toHaveBeenCalledTimes(1);
+    expect(fila.enfileirar.mock.calls[0]![0][0].body).toContain(
+      'Para pagar o clube Clube Barba no cartão, com renovação automática, cadastre seu cartão aqui: https://mp/checkout/pre_2',
+    );
+    expect(db.clubeContrato.update).not.toHaveBeenCalled();
+    expect(r).toEqual({ checkoutUrl: 'https://mp/checkout/pre_2', enviada: true });
+  });
+
+  it('em atraso, com cobrança pendente: começa já', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ status: 'em_atraso' }));
+    repo.pendenteDoContrato.mockResolvedValue({ id: 'cb1', status: 'pendente' });
+    await clubeService.linkCartao('b1', 'ct1', 'ana@x.com');
+    expect(cartao.criarAssinatura.mock.calls[0]![2]).not.toHaveProperty('inicio');
+  });
+
+  it('pacote: 409', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ tipo: 'pacote' }));
+    await expect(clubeService.linkCartao('b1', 'ct1', 'ana@x.com')).rejects.toThrow('O link do cartão é só para assinantes ativos do clube');
+    expect(cartao.criarAssinatura).not.toHaveBeenCalled();
+  });
+
+  it('contrato cancelado: 409', async () => {
+    repo.buscarContrato.mockResolvedValue(contratoRow({ status: 'cancelado' }));
+    await expect(clubeService.linkCartao('b1', 'ct1', 'ana@x.com')).rejects.toThrow('O link do cartão é só para assinantes ativos do clube');
+  });
+
+  it('sem Mercado Pago conectado: 409', async () => {
+    cartao.tokenMercadoPago.mockResolvedValue(null);
+    await expect(clubeService.linkCartao('b1', 'ct1', 'ana@x.com')).rejects.toThrow('Conecte o Mercado Pago em Recebimentos para cobrar no cartão');
+  });
+});
+
+describe('dados do cartão na lista', () => {
+  it('a lista mostra a forma, o status da assinatura e o motivo da recusa', async () => {
+    const { paraContratoDto } = await import('../modules/clube/clube.service.js');
+    const dto = paraContratoDto(contratoRow({
+      cobrancas: [{
+        id: 'cb1', competencia: d('2027-01-10'), valor: '89.90', vencimento: d('2027-01-10'), status: 'pendente',
+        pixCopiaCola: null, forma: null, pagoEm: null, enviadoEm: null, motivoRecusa: 'cc_rejected_insufficient_amount',
+      }, {
+        id: 'cb0', competencia: d('2026-12-10'), valor: '89.90', vencimento: d('2026-12-10'), status: 'paga',
+        pixCopiaCola: null, forma: 'cartao_automatico', pagoEm: new Date(), enviadoEm: null, motivoRecusa: null,
+      }],
+    }) as never, 0);
+    expect(dto).toMatchObject({
+      formaCobranca: 'cartao', assinaturaStatus: 'authorized', motivoRecusa: 'cc_rejected_insufficient_amount',
+      ultimaForma: 'cartao_automatico',
+    });
   });
 });
