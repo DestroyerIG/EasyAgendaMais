@@ -158,8 +158,18 @@ Os arquivos ficam em `frontend/src/app/dashboard/`, mas o endereço no navegador
   - Venda no balcão, paga na hora ou como "Pix a receber", com o copia e cola enviado no WhatsApp.
   - Confirmar pagamento, reenviar cobrança, cancelar e exportar em CSV.
 - A mensalidade é cobrada pela chave Pix do próprio salão, com confirmação manual da dona.
+- **Cartão com renovação automática** (salões com o Mercado Pago conectado em Recebimentos):
+  - a dona liga a chave "Cobrar no cartão com renovação automática" em Planos; desligar não mexe em quem já assina no cartão;
+  - a cliente assina no cartão pela página do Mercado Pago, e o Mercado Pago do salão cobra todo mês; o clube ativa e renova sozinho, sem a dona confirmar;
+  - cartão recusado aparece em Assinantes com o motivo ("Cartão recusado: saldo insuficiente");
+  - o Mercado Pago cobra no dia do vencimento; se o mês não for pago até o dia seguinte, o contrato passa a atraso e a cliente recebe um Pix de plano B pelo WhatsApp, uma vez só (pelo Mercado Pago, que confirma sozinho; sem ele, pela chave Pix do salão);
+  - vale o primeiro pagamento do mês: um segundo pagamento pelo Mercado Pago é estornado sozinho, e a dona recebe o aviso "Pagamento em dobro estornado"; um estorno que o Mercado Pago não confirmou é tentado de novo pela rotina;
+  - "Enviar link do cartão" (ou "Trocar cartão") manda à assinante o link para cadastrar o cartão; o cartão cobra no dia do vencimento (com o mês já pago ou em atraso, a partir do próximo vencimento); um link novo anula o anterior;
+  - na troca de cartão, a assinatura antiga é cancelada no Mercado Pago antes de a nova valer;
+  - cancelar o contrato cancela a assinatura no Mercado Pago na hora; a cliente usa até o fim do período pago. A assinatura cancelada no Mercado Pago encerra o contrato no fim do período, com aviso à dona.
 - Rotina de hora em hora:
-  - gera o Pix do ciclo seguinte 3 dias antes;
+  - gera o Pix do ciclo seguinte 3 dias antes (no cartão, só a cobrança, sem Pix);
+  - confere no Mercado Pago os pagamentos do cartão e do Pix de plano B que chegaram sem aviso (também nos contratos encerrados há até 40 dias), o link do cartão autorizado sem aviso e os estornos pendentes, e manda o Pix de plano B do que venceu;
   - marca o atraso, bloqueia o uso e avisa no sino;
   - encerra pacotes vencidos;
   - cancela adesões pendentes depois de 7 dias.
@@ -299,7 +309,7 @@ PWA instalável, com manifesto, ícones e service worker que guarda só a casca 
   - sem gateway conectado, a dona confirma o pagamento no painel (aba Aguardando Pix); com o Mercado Pago ou a InfinitePay conectado, a reserva se confirma sozinha;
   - quando o negócio liberou mais de uma forma, a cliente escolhe Pix ou cartão; no cartão, ela paga no Checkout do Mercado Pago ou no link da InfinitePay e volta para a reserva, que tem endereço próprio;
   - a reserva vencida é cancelada pela rotina de 5 minutos.
-- **Adesão ao clube** (`/agendar/[slug]/clube/[ofertaId]`): a cliente escolhe o clube e recebe o Pix. A assinatura começa quando a dona confirma o primeiro pagamento.
+- **Adesão ao clube** (`/agendar/[slug]/clube/[ofertaId]`): a cliente escolhe o clube e recebe o Pix. A assinatura começa quando a dona confirma o primeiro pagamento. Com o cartão ligado no salão, ela pode escolher "Cartão, renova sozinho": informa o e-mail, cadastra o cartão na página do Mercado Pago e o clube ativa quando ele aprovar.
 - **Retorno do pagamento** (`/pagamento-recebido`): para onde o link de pagamento da InfinitePay devolve a cliente depois de pagar o saldo ou o sinal.
 - **Depoimentos da dona sobre o sistema:** a dona recebe um pedido (pop-up que ela pode adiar ou dispensar) e envia o depoimento com autorização de publicação. O SuperAdmin publica, recusa ou corrige, e o publicado aparece na landing (a retirada pode levar até cerca de 10 minutos para sair, por causa do cache). A dona pode retirar o dela.
 - **Avaliação** (`/avaliar/[token]`): de 1 a 5 estrelas, com comentário opcional, pelo link do comprovante. Nota baixa gera aviso no sino.

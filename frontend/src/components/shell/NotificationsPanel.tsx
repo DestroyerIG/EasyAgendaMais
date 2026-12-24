@@ -15,6 +15,8 @@ const ICON_BY_TYPE: Record<NotificationType, typeof CalendarPlus> = {
   pagamento_confirmado: CircleDollarSign,
   clube_adesao: Crown,
   clube_atraso: AlertTriangle,
+  clube_estorno: CircleDollarSign,
+  clube_cartao: Crown,
   agenda_profissional: CalendarClock,
   comanda_pronta: Receipt,
   avaliacao_baixa: Star,

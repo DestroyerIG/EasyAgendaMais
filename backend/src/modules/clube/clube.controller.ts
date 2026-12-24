@@ -2,13 +2,19 @@ import type { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../utils/response.js';
 import { clubeService } from './clube.service.js';
 import { clubePublicService } from './clube.public.service.js';
-import type { ListaContratosQuery } from './clube.types.js';
+import type { ConfiguracaoClubeInput, ListaContratosQuery } from './clube.types.js';
 
 type H = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
 const negocio = (req: Request) => req.user.businessId!;
 const id = (req: Request) => req.params['id'] as string;
 
+export const getSettings: H = async (req, res, next) => {
+  try { sendSuccess(res, await clubeService.configuracao(negocio(req))); } catch (e) { next(e); }
+};
+export const saveSettings: H = async (req, res, next) => {
+  try { sendSuccess(res, await clubeService.salvarConfiguracao(negocio(req), req.body as ConfiguracaoClubeInput)); } catch (e) { next(e); }
+};
 export const listOffers: H = async (req, res, next) => {
   try { sendSuccess(res, await clubeService.listarOfertas(negocio(req))); } catch (e) { next(e); }
 };
@@ -29,6 +35,9 @@ export const cancelContract: H = async (req, res, next) => {
 };
 export const confirmCharge: H = async (req, res, next) => {
   try { sendSuccess(res, await clubeService.confirmarCobranca(negocio(req), req.user.userId, id(req), req.body.forma)); } catch (e) { next(e); }
+};
+export const sendCardLink: H = async (req, res, next) => {
+  try { sendSuccess(res, await clubeService.linkCartao(negocio(req), id(req), (req.body as { email: string }).email)); } catch (e) { next(e); }
 };
 export const resendCharge: H = async (req, res, next) => {
   try { sendSuccess(res, await clubeService.reenviarCobranca(negocio(req), id(req))); } catch (e) { next(e); }

@@ -6,6 +6,8 @@ export type TipoOferta = 'clube' | 'pacote';
 export type StatusOferta = 'ativa' | 'pausada' | 'arquivada';
 export type StatusContrato = 'aguardando_pagamento' | 'ativo' | 'em_atraso' | 'cancelado' | 'concluido' | 'expirado';
 export type FormaPagamentoClube = 'pix' | 'dinheiro' | 'debito' | 'credito';
+/** Como a cobrança foi paga: as formas da confirmação à mão e o cartão automático do Mercado Pago. */
+export type FormaPagaClube = FormaPagamentoClube | 'cartao_automatico';
 
 export interface Oferta {
   id: string; tipo: TipoOferta; nome: string; descricao: string | null; preco: number;
@@ -28,7 +30,7 @@ export interface OfertaInput {
 export interface Cobranca {
   id: string; competencia: string; valor: number; vencimento: string;
   status: 'pendente' | 'paga' | 'cancelada'; pixCopiaCola: string | null;
-  forma: FormaPagamentoClube | null; pagoEm: string | null; enviadoEm: string | null;
+  forma: FormaPagaClube | null; pagoEm: string | null; enviadoEm: string | null;
 }
 
 export interface Contrato {
@@ -40,9 +42,15 @@ export interface Contrato {
   cicloInicio: string | null; cicloFim: string | null; validoAte: string | null; cancelaEm: string | null;
   proximoVencimento: string | null;
   cobrancaPendente: Cobranca | null;
-  ultimaForma: FormaPagamentoClube | null;
+  ultimaForma: FormaPagaClube | null;
   criadoEm: string;
+  /** Cartão com renovação automática: forma de cobrança, situação da assinatura e a última recusa do cartão. */
+  formaCobranca?: 'pix' | 'cartao';
+  assinaturaStatus?: string | null;
+  motivoRecusa?: string | null;
 }
+
+export interface ConfiguracaoClube { cartaoAutomatico: boolean; mercadoPagoConectado: boolean }
 
 export interface Indicadores { ativos: number; receitaMensal: number; emAtraso: number; cancelam30dias: number }
 export interface ListaContratos { itens: Contrato[]; total: number; pagina: number; porPagina: number; indicadores: Indicadores }
@@ -57,6 +65,11 @@ export interface ResultadoAdesao {
   oferta: { id: string; nome: string };
   cobranca: { valor: number; pixCopiaCola: string | null; vencimento: string };
   repetida: boolean;
+  /** Adesão no cartão: link da página do Mercado Pago. */
+  checkoutUrl?: string;
+}
+export interface DadosAdesao {
+  nome: string; telefone: string; consentimento: true; forma?: 'pix' | 'cartao'; email?: string;
 }
 
 export const clubeApi = {
@@ -73,6 +86,10 @@ export const clubeApi = {
     (await api.post<Contrato>(`/clube/cobrancas/${cobrancaId}/confirmar`, { forma })).data,
   reenviar: async (cobrancaId: string) =>
     (await api.post<{ enviada: boolean; pixCopiaCola: string | null }>(`/clube/cobrancas/${cobrancaId}/reenviar`)).data,
+  configuracao: async () => (await api.get<ConfiguracaoClube>('/clube/configuracao')).data,
+  salvarConfiguracao: async (c: { cartaoAutomatico: boolean }) => (await api.put<ConfiguracaoClube>('/clube/configuracao', c)).data,
+  linkCartao: async (id: string, email: string) =>
+    (await api.post<{ checkoutUrl: string; enviada: boolean }>(`/clube/contratos/${id}/link-cartao`, { email })).data,
   doCliente: async (clientId: string) => (await api.get<(Contrato & { vigente: boolean })[]>(`/clube/clientes/${clientId}`)).data,
   async exportarCsv(): Promise<void> {
     const res = await api.get<Blob>('/clube/contratos/export.csv', { responseType: 'blob' });
@@ -90,9 +107,11 @@ export const clubeApi = {
 };
 
 export const clubePublicoApi = {
-  vitrine: async (slug: string) => (await api.get<{ negocio: NegocioPublico; ofertas: OfertaPublica[] }>(`/public/${slug}/clube`)).data,
-  oferta: async (slug: string, id: string) => (await api.get<{ negocio: NegocioPublico; oferta: OfertaPublica }>(`/public/${slug}/clube/${id}`)).data,
-  aderir: async (slug: string, id: string, d: { nome: string; telefone: string; consentimento: true }) =>
+  vitrine: async (slug: string) =>
+    (await api.get<{ negocio: NegocioPublico; ofertas: OfertaPublica[]; aceitaCartao?: boolean }>(`/public/${slug}/clube`)).data,
+  oferta: async (slug: string, id: string) =>
+    (await api.get<{ negocio: NegocioPublico; oferta: OfertaPublica; aceitaCartao?: boolean }>(`/public/${slug}/clube/${id}`)).data,
+  aderir: async (slug: string, id: string, d: DadosAdesao) =>
     (await api.post<ResultadoAdesao>(`/public/${slug}/clube/${id}/adesao`, d)).data,
 };
 
@@ -101,6 +120,23 @@ export const clubePublicoApi = {
 export const ROTULO_FORMA_CLUBE: Record<FormaPagamentoClube, string> = {
   pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Cartão débito', credito: 'Cartão crédito',
 };
+
+/** Rótulo de como a cobrança foi paga, incluindo o cartão automático. */
+export const ROTULO_FORMA_PAGA: Record<FormaPagaClube, string> = { ...ROTULO_FORMA_CLUBE, cartao_automatico: 'Cartão automático' };
+
+// Motivos de recusa mais comuns do Mercado Pago, em palavras simples. Os outros aparecem como vierem.
+const MOTIVOS_RECUSA: Record<string, string> = {
+  cc_rejected_insufficient_amount: 'saldo insuficiente',
+  cc_rejected_bad_filled_date: 'validade incorreta',
+  cc_rejected_bad_filled_security_code: 'código de segurança incorreto',
+  cc_rejected_bad_filled_other: 'dados do cartão incorretos',
+  cc_rejected_card_disabled: 'cartão bloqueado',
+  cc_rejected_call_for_authorize: 'o banco pediu autorização',
+  cc_rejected_high_risk: 'recusado pela análise de risco',
+  cc_rejected_max_attempts: 'tentativas demais',
+  cc_rejected_other_reason: 'recusado pelo banco',
+};
+export const textoRecusa = (motivo: string) => MOTIVOS_RECUSA[motivo] ?? motivo;
 
 export const STATUS_CONTRATO: Record<StatusContrato, { rotulo: string; classe: string }> = {
   aguardando_pagamento: { rotulo: 'Aguardando Pix', classe: 'bg-warning/12 text-warning-text' },

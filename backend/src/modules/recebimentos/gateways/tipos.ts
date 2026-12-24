@@ -37,6 +37,26 @@ export interface NovaCobranca {
   pagadorEmail: string;
 }
 
+/** Nova assinatura mensal no cartão (clube): a cliente digita o cartão na página do Mercado Pago. */
+export interface NovaAssinatura {
+  referencia: string;
+  valor: number;
+  descricao: string;
+  pagadorEmail: string;
+  voltaUrl: string;
+  /** Primeira cobrança; sem ela, o Mercado Pago cobra quando a cliente autoriza. */
+  inicio?: Date;
+}
+
+/** Uma cobrança mensal da assinatura (`authorized_payment`). */
+export interface CobrancaAssinatura {
+  id: string;
+  assinaturaId: string;
+  status: string;
+  pagamento: PagamentoGateway | null;
+  motivoRecusa: string | null;
+}
+
 export interface Gateway {
   urlAutorizacao(estado: string, desafio: string): string;
   trocarCodigo(codigo: string, verificador: string): Promise<Tokens>;
@@ -58,6 +78,16 @@ export interface Gateway {
   cancelarOrdem(accessToken: string, idExterno: string, cobrancaId: string): Promise<'cancelada' | 'pedir_no_terminal'>;
   consultarOrdem(accessToken: string, idExterno: string): Promise<PagamentoGateway | null>;
   buscarPorReferencia(accessToken: string, cobrancaId: string): Promise<PagamentoGateway[]>;
+  criarAssinatura(accessToken: string, a: NovaAssinatura): Promise<{ idExterno: string; checkoutUrl: string }>;
+  consultarAssinatura(accessToken: string, id: string): Promise<{ id: string; status: string; referencia: string | null } | null>;
+  /** Assinatura já cancelada conta como sucesso. */
+  cancelarAssinatura(accessToken: string, id: string): Promise<void>;
+  consultarCobrancaAssinatura(accessToken: string, id: string): Promise<CobrancaAssinatura | null>;
+  listarCobrancasAssinatura(accessToken: string, assinaturaId: string): Promise<CobrancaAssinatura[]>;
+  /** Estorno total, com chave de idempotência: pedir de novo não estorna duas vezes. */
+  estornar(accessToken: string, pagamentoId: string): Promise<void>;
+  /** Ordem de Pix online já paga ou encerrada conta como sucesso. */
+  cancelarPixOnline(accessToken: string, ordemId: string): Promise<void>;
 }
 
 /** Só o Mercado Pago tem implementação por enquanto. */
