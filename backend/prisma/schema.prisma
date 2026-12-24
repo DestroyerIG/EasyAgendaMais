@@ -1176,7 +1176,7 @@ model ClubeEstorno {
   status             String   @default("pedido") @db.VarChar(10)
   criadoEm           DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
 
-  @@index([businessId, status])
+  @@index([businessId, status], map: "clube_estornos_business_id_idx")
   @@map("clube_estornos")
 }
 
