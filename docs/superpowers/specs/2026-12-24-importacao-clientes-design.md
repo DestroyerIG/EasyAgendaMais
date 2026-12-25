@@ -77,7 +77,7 @@ O site manda as linhas (já com as colunas escolhidas) ao servidor, em lotes. O 
 - **Novas:** vão ser cadastradas.
 - **Já existem:** o telefone já está no salão (também quando a cliente está inativa; ela não é reativada). *(decisão minha.)* Nada é trocado; só os campos vazios da cliente existente são completados (e-mail, aniversário, endereço; observações vindas da planilha são acrescentadas ao final das existentes).
 - **Repetidas na planilha:** o mesmo telefone aparece mais de uma vez; vale a primeira linha.
-- **Com problema:** não entram, com o motivo por linha: "sem nome", "sem telefone", "telefone inválido", "e-mail inválido", "data de aniversário inválida" (nos três últimos casos a dona pode escolher importar mesmo assim, deixando o campo vazio).
+- **Com problema:** não entram, com o motivo por linha: "sem nome", "sem telefone", "telefone inválido", "e-mail inválido", "data de aniversário inválida" (nos casos de e-mail e aniversário a dona pode escolher importar mesmo assim, deixando o campo vazio; sem telefone válido a cliente não entra).
 
 A dona pode baixar a lista "com problema" como planilha, para corrigir e subir de novo.
 
