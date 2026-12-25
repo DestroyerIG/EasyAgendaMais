@@ -24,6 +24,8 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_META_PIXEL_ID=$NEXT_PUBLIC_META_PIXEL_ID \
     BACKEND_ORIGIN=$BACKEND_ORIGIN
 COPY package.json package-lock.json* ./
+# Pacotes guardados no projeto (SheetJS oficial, que não está na loja do npm).
+COPY vendor ./vendor
 RUN npm ci
 COPY . .
 RUN npm run build
