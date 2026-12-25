@@ -22,3 +22,9 @@ export const criar: H = async (req, res, next) => {
 export const gravarLote: H = async (req, res, next) => {
   try { sendSuccess(res, await importacaoService.gravarLote(req.user.businessId!, id(req), req.body)); } catch (e) { next(e); }
 };
+export const ultima: H = async (req, res, next) => {
+  try { sendSuccess(res, await importacaoService.ultima(req.user.businessId!)); } catch (e) { next(e); }
+};
+export const desfazer: H = async (req, res, next) => {
+  try { sendSuccess(res, await importacaoService.desfazer(req.user.businessId!, id(req))); } catch (e) { next(e); }
+};

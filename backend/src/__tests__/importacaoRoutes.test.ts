@@ -75,4 +75,19 @@ describe('rotas da importação de clientes', () => {
     const r = await request.post('/api/v1/importacoes-clientes/abc/lote').send({ linhas: linhas(1) });
     expect(r.status).toBe(404);
   });
+
+  it('employee não desfaz (403)', async () => {
+    const r = await request.post(`/api/v1/importacoes-clientes/${ID}/desfazer`).set('x-role', 'employee');
+    expect(r.status).toBe(403);
+    expect(service.desfazer).not.toHaveBeenCalled();
+  });
+
+  it('dona desfaz e vê a última', async () => {
+    service.desfazer.mockResolvedValue({ removidas: 1, ficaram: 0 });
+    expect((await request.post(`/api/v1/importacoes-clientes/${ID}/desfazer`)).status).toBe(200);
+    expect(service.desfazer).toHaveBeenCalledWith('b1', ID);
+    service.ultima.mockResolvedValue(null);
+    expect((await request.get('/api/v1/importacoes-clientes/ultima')).status).toBe(200);
+    expect(service.ultima).toHaveBeenCalledWith('b1');
+  });
 });

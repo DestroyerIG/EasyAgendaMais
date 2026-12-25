@@ -1,11 +1,27 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
-import { NotFoundError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError } from '../../utils/errors.js';
 import { importacaoRepository } from './importacao.repository.js';
 import { barrada, camposACompletar, prepararLinha } from './importacao.rules.js';
 import type { LinhaImport, ResultadoLinha } from './importacao.types.js';
 
 const data = (ymd: string | null): Date | null => (ymd ? new Date(`${ymd}T00:00:00Z`) : null);
+
+/** Por quanto tempo a última importação pode ser desfeita. */
+const PRAZO_DESFAZER_MS = 7 * 86_400_000;
+
+export interface UltimaImportacao {
+  id: string;
+  arquivo: string;
+  criadaEm: string;
+  cadastradas: number;
+  completadas: number;
+  comProblema: number;
+  desfeitaEm: string | null;
+  podeDesfazer: boolean;
+}
+
+const dentroDoPrazo = (criadaEm: Date, agora: Date) => agora.getTime() - criadaEm.getTime() < PRAZO_DESFAZER_MS;
 
 export interface ResultadoLote {
   cadastradas: number;
@@ -101,5 +117,46 @@ export const importacaoService = {
       });
       return r;
     }, { timeout: 30_000 });
+  },
+
+  async ultima(businessId: string, agora: Date = new Date()): Promise<UltimaImportacao | null> {
+    const imp = await prisma.clientImportacao.findFirst({
+      where: { businessId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, arquivo: true, createdAt: true, cadastradas: true, completadas: true, comProblema: true, desfeitaEm: true },
+    });
+    if (!imp) return null;
+    return {
+      id: imp.id, arquivo: imp.arquivo, criadaEm: imp.createdAt.toISOString(),
+      cadastradas: imp.cadastradas, completadas: imp.completadas, comProblema: imp.comProblema,
+      desfeitaEm: imp.desfeitaEm ? imp.desfeitaEm.toISOString() : null,
+      podeDesfazer: !imp.desfeitaEm && imp.cadastradas > 0 && dentroDoPrazo(imp.createdAt, agora),
+    };
+  },
+
+  /**
+   * Remove as clientes criadas pela última importação que ainda não têm nenhum movimento
+   * (agendamento, comanda, clube, mensagem, foto, ficha…). As outras ficam.
+   */
+  async desfazer(businessId: string, id: string, agora: Date = new Date()): Promise<{ removidas: number; ficaram: number }> {
+    return prisma.$transaction(async (tx) => {
+      const ultima = await tx.clientImportacao.findFirst({
+        where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, createdAt: true, desfeitaEm: true },
+      });
+      if (!ultima || ultima.id !== id || ultima.desfeitaEm || !dentroDoPrazo(ultima.createdAt, agora)) {
+        throw new ConflictError('Esta importação não pode mais ser desfeita.');
+      }
+      const criadas = await tx.client.count({ where: { businessId, importacaoId: id } });
+      const { count } = await tx.client.deleteMany({
+        where: {
+          businessId, importacaoId: id,
+          appointments: { none: {} }, comandas: { none: {} }, photos: { none: {} }, consents: { none: {} },
+          waitlistEntries: { none: {} }, whatsappConversations: { none: {} }, whatsappEnvios: { none: {} },
+          clubeContratos: { none: {} }, technicalSheet: { is: null },
+        },
+      });
+      await tx.clientImportacao.update({ where: { id }, data: { desfeitaEm: agora } });
+      return { removidas: count, ficaram: criadas - count };
+    });
   },
 };

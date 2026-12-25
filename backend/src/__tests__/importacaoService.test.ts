@@ -154,3 +154,71 @@ describe('criar', () => {
     });
   });
 });
+
+describe('ultima e desfazer', () => {
+  const CRIADA = new Date('2026-12-20T12:00:00Z');
+  const imp = (o: Record<string, unknown> = {}) => ({
+    id: IMP, arquivo: 'clientes.xlsx', createdAt: CRIADA, cadastradas: 15, completadas: 2, comProblema: 1, desfeitaEm: null, ...o,
+  });
+  const SETE_DIAS = 7 * 86_400_000;
+
+  it('ultima devolve a mais recente do salão', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(imp());
+    const r = await importacaoService.ultima('b1', new Date(CRIADA.getTime() + SETE_DIAS - 3_600_000));
+    expect(r).toEqual({
+      id: IMP, arquivo: 'clientes.xlsx', criadaEm: CRIADA.toISOString(), cadastradas: 15, completadas: 2, comProblema: 1,
+      desfeitaEm: null, podeDesfazer: true,
+    });
+    expect(tx.clientImportacao.findFirst.mock.calls[0][0]).toMatchObject({ where: { businessId: 'b1' }, orderBy: { createdAt: 'desc' } });
+  });
+
+  it('com 7 dias completos não pode mais desfazer', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(imp());
+    expect((await importacaoService.ultima('b1', new Date(CRIADA.getTime() + SETE_DIAS)))!.podeDesfazer).toBe(false);
+  });
+
+  it('sem cadastradas ou já desfeita não pode desfazer', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(imp({ cadastradas: 0 }));
+    expect((await importacaoService.ultima('b1', CRIADA))!.podeDesfazer).toBe(false);
+    tx.clientImportacao.findFirst.mockResolvedValue(imp({ desfeitaEm: CRIADA }));
+    expect((await importacaoService.ultima('b1', CRIADA))!.podeDesfazer).toBe(false);
+  });
+
+  it('sem importação devolve null', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(null);
+    expect(await importacaoService.ultima('b1', CRIADA)).toBeNull();
+  });
+
+  it('desfazer remove só quem não tem movimento e diz quantas ficaram', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(imp());
+    tx.client.count.mockResolvedValue(15);
+    tx.client.deleteMany.mockResolvedValue({ count: 12 });
+    const agora = new Date(CRIADA.getTime() + 86_400_000);
+    expect(await importacaoService.desfazer('b1', IMP, agora)).toEqual({ removidas: 12, ficaram: 3 });
+    const where = tx.client.deleteMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      businessId: 'b1', importacaoId: IMP,
+      appointments: { none: {} }, comandas: { none: {} }, clubeContratos: { none: {} }, whatsappEnvios: { none: {} },
+      whatsappConversations: { none: {} }, photos: { none: {} }, consents: { none: {} }, waitlistEntries: { none: {} },
+      technicalSheet: { is: null },
+    });
+    expect(where.tags).toBeUndefined();
+    expect(tx.client.count).toHaveBeenCalledWith({ where: { businessId: 'b1', importacaoId: IMP } });
+    expect(tx.clientImportacao.update).toHaveBeenCalledWith({ where: { id: IMP }, data: { desfeitaEm: agora } });
+    expect(db.$transaction).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['outra que não a última', imp({ id: 'outra' }), CRIADA],
+    ['já desfeita', imp({ desfeitaEm: CRIADA }), CRIADA],
+    ['com 7 dias', imp(), new Date(CRIADA.getTime() + SETE_DIAS)],
+    ['de outro salão (nenhuma)', null, CRIADA],
+  ])('desfazer %s → ConflictError', async (_n, ultima, agora) => {
+    tx.clientImportacao.findFirst.mockResolvedValue(ultima);
+    const { ConflictError } = await import('../utils/errors.js');
+    const p = importacaoService.desfazer('b1', IMP, agora as Date);
+    await expect(p).rejects.toBeInstanceOf(ConflictError);
+    await expect(importacaoService.desfazer('b1', IMP, agora as Date)).rejects.toThrow('Esta importação não pode mais ser desfeita.');
+    expect(tx.client.deleteMany).not.toHaveBeenCalled();
+  });
+});
