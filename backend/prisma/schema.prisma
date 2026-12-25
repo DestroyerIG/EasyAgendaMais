@@ -87,6 +87,7 @@ model Business {
   professionals              Professional[]
   services             Service[]
   clients              Client[]
+  clientImportacoes    ClientImportacao[]
   appointments         Appointment[]
   earnings             Earning[]
   expenses             Expense[]
@@ -292,8 +293,10 @@ model Client {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  importacaoId String?   @map("importacao_id") @db.Uuid
 
   business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  importacao ClientImportacao? @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
   appointments Appointment[]
   comandas     Comanda[]
   tags            ClientTag[]
@@ -305,7 +308,29 @@ model Client {
   whatsappEnvios        WhatsappEnvio[]
   clubeContratos        ClubeContrato[]
 
+  @@index([importacaoId])
   @@map("clients")
+}
+
+/// Importação de clientes por planilha: uma por arquivo enviado pela dona.
+model ClientImportacao {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String    @map("business_id") @db.Uuid
+  userId      String?   @map("user_id") @db.Uuid
+  arquivo     String    @db.VarChar(255)
+  totalLinhas Int       @map("total_linhas")
+  cadastradas Int       @default(0)
+  completadas Int       @default(0)
+  repetidas   Int       @default(0)
+  comProblema Int       @default(0) @map("com_problema")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  desfeitaEm  DateTime? @map("desfeita_em")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientes Client[]
+
+  @@index([businessId, createdAt])
+  @@map("client_importacoes")
 }
 
 // ─── Appointment ───────────────────────────────────────────────────────────────

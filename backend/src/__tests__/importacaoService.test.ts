@@ -1,0 +1,156 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const tx = vi.hoisted(() => ({
+  $executeRaw: vi.fn(),
+  client: { findMany: vi.fn(), createMany: vi.fn(), update: vi.fn(), count: vi.fn(), deleteMany: vi.fn() },
+  clientImportacao: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
+}));
+const ordem = vi.hoisted(() => [] as string[]);
+const db = vi.hoisted(() => ({
+  ...tx,
+  $transaction: vi.fn(),
+}));
+vi.mock('../config/prisma.js', () => ({ prisma: db }));
+
+const { importacaoService } = await import('../modules/importacaoClientes/importacao.service.js');
+const { NotFoundError } = await import('../utils/errors.js');
+
+const HOJE = new Date('2026-12-25T12:00:00Z');
+const IMP = '11111111-1111-4111-8111-111111111111';
+const existente = (o: Record<string, unknown> = {}) => ({
+  id: 'c1', phone: '11987654321', email: null, birthDate: null, address: null, notes: null, importacaoId: null, ...o,
+});
+const linha = (n: number, telefone: string, o: Record<string, string> = {}) => ({ linha: n, nome: `Cliente ${n}`, telefone, ...o });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  ordem.length = 0;
+  db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+  tx.$executeRaw.mockImplementation(async () => { ordem.push('trava'); return 1; });
+  tx.client.findMany.mockImplementation(async () => { ordem.push('leitura'); return [existente()]; });
+  tx.clientImportacao.findFirst.mockResolvedValue({ id: IMP });
+  tx.client.createMany.mockResolvedValue({ count: 0 });
+});
+
+describe('previa', () => {
+  it('marca nova, existe, repetida e problema, com o telefone normalizado', async () => {
+    const r = await importacaoService.previa('b1', [
+      linha(2, '(11) 98765-4321'),
+      linha(3, '11912345678'),
+      linha(4, '119 1234-5678'),
+      linha(5, '123'),
+    ], HOJE);
+    expect(r).toEqual([
+      { linha: 2, status: 'existe', motivos: [], telefone: '5511987654321' },
+      { linha: 3, status: 'nova', motivos: [], telefone: '5511912345678' },
+      { linha: 4, status: 'repetida', motivos: [], telefone: '5511912345678' },
+      { linha: 5, status: 'problema', motivos: ['telefone_invalido'], telefone: null },
+    ]);
+    expect(tx.client.findMany.mock.calls[0][0].where).toEqual({ businessId: 'b1' });
+  });
+
+  it('motivo que não barra fica na lista e a linha continua nova', async () => {
+    const [r] = await importacaoService.previa('b1', [linha(2, '11912345678', { email: 'x@' })], HOJE);
+    expect(r).toEqual({ linha: 2, status: 'nova', motivos: ['email_invalido'], telefone: '5511912345678' });
+  });
+
+  it('telefone repetido no cadastro: vale a cliente mais antiga', async () => {
+    tx.client.findMany.mockResolvedValue([existente({ id: 'velha' }), existente({ id: 'nova', phone: '5511987654321' })]);
+    const mapa = await (await import('../modules/importacaoClientes/importacao.repository.js')).importacaoRepository.clientesPorTelefone('b1');
+    expect(mapa.get('5511987654321')!.id).toBe('velha');
+    expect(tx.client.findMany.mock.calls[0][0].orderBy).toEqual({ createdAt: 'asc' });
+  });
+});
+
+describe('gravarLote', () => {
+  it('com aceitarSemCampo false, linha de e-mail inválido não entra', async () => {
+    const r = await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678', { email: 'x@' })], aceitarSemCampo: false }, HOJE);
+    expect(r.comProblema).toBe(1);
+    expect(r.cadastradas).toBe(0);
+    expect(tx.client.createMany).not.toHaveBeenCalled();
+    expect(r.linhas[0].status).toBe('problema');
+  });
+
+  it('com aceitarSemCampo true, grava sem o e-mail', async () => {
+    const r = await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678', { email: 'x@' })], aceitarSemCampo: true }, HOJE);
+    expect(r.cadastradas).toBe(1);
+    expect(tx.client.createMany.mock.calls[0][0].data).toEqual([{
+      businessId: 'b1', name: 'Cliente 2', phone: '5511912345678', email: null, birthDate: null,
+      address: null, notes: null, importacaoId: IMP,
+    }]);
+  });
+
+  it('cria as novas com a data de aniversário e completa a que já existe sem mexer em active', async () => {
+    tx.client.findMany.mockResolvedValue([existente({ email: 'ana@x.com' })]);
+    const r = await importacaoService.gravarLote('b1', IMP, {
+      linhas: [
+        linha(2, '11987654321', { email: 'outra@x.com', aniversario: '15/03/1990', observacoes: 'Total gasto: R$ 350,00' }),
+        linha(3, '11912345678', { aniversario: '1990-03-15' }),
+      ],
+      aceitarSemCampo: false,
+    }, HOJE);
+    expect(r).toMatchObject({ cadastradas: 1, completadas: 1, repetidas: 0, comProblema: 0 });
+    expect(tx.client.update).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { birthDate: new Date('1990-03-15T00:00:00Z'), notes: 'Total gasto: R$ 350,00' },
+    });
+    expect(tx.client.createMany.mock.calls[0][0].data[0].birthDate).toEqual(new Date('1990-03-15T00:00:00Z'));
+    expect(r.linhas.map((l) => l.status)).toEqual(['existe', 'nova']);
+  });
+
+  it('existente sem nada a completar não é atualizada', async () => {
+    const r = await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11987654321')], aceitarSemCampo: false }, HOJE);
+    expect(tx.client.update).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ cadastradas: 0, completadas: 0 });
+  });
+
+  it('cliente criada por esta mesma importação conta como repetida e não completa nada', async () => {
+    tx.client.findMany.mockResolvedValue([existente({ importacaoId: IMP })]);
+    const r = await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11987654321', { email: 'a@b.com' })], aceitarSemCampo: false }, HOJE);
+    expect(r.repetidas).toBe(1);
+    expect(tx.client.update).not.toHaveBeenCalled();
+  });
+
+  it('o mesmo telefone duas vezes no lote: só a primeira entra', async () => {
+    const r = await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678'), linha(3, '11 91234-5678')], aceitarSemCampo: false }, HOJE);
+    expect(r).toMatchObject({ cadastradas: 1, repetidas: 1 });
+    expect(tx.client.createMany.mock.calls[0][0].data).toHaveLength(1);
+  });
+
+  it('soma os totais na importação', async () => {
+    await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678'), linha(3, '1')], aceitarSemCampo: false }, HOJE);
+    expect(tx.clientImportacao.update).toHaveBeenCalledWith({
+      where: { id: IMP },
+      data: {
+        cadastradas: { increment: 1 }, completadas: { increment: 0 },
+        repetidas: { increment: 0 }, comProblema: { increment: 1 },
+      },
+    });
+  });
+
+  it('importação de outro salão ou já desfeita → NotFoundError', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(null);
+    await expect(importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678')], aceitarSemCampo: false }, HOJE))
+      .rejects.toBeInstanceOf(NotFoundError);
+    expect(tx.clientImportacao.findFirst.mock.calls[0][0].where).toEqual({ id: IMP, businessId: 'b1', desfeitaEm: null });
+  });
+
+  it('trava o salão antes de ler os telefones, dentro da transação', async () => {
+    await importacaoService.gravarLote('b1', IMP, { linhas: [linha(2, '11912345678')], aceitarSemCampo: false }, HOJE);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(ordem).toEqual(['trava', 'leitura']);
+    const [partes, ...valores] = tx.$executeRaw.mock.calls[0];
+    expect((partes as string[]).join('?')).toContain('pg_advisory_xact_lock(hashtext(');
+    expect(valores).toEqual(['b1']);
+  });
+});
+
+describe('criar', () => {
+  it('grava o arquivo, o total e quem importou', async () => {
+    db.clientImportacao.create.mockResolvedValue({ id: IMP });
+    expect(await importacaoService.criar('b1', 'u1', { arquivo: 'clientes.xlsx', totalLinhas: 10 })).toEqual({ id: IMP });
+    expect(db.clientImportacao.create).toHaveBeenCalledWith({
+      data: { businessId: 'b1', userId: 'u1', arquivo: 'clientes.xlsx', totalLinhas: 10 }, select: { id: true },
+    });
+  });
+});
