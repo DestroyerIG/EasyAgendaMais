@@ -120,8 +120,9 @@ export const importacaoService = {
   },
 
   async ultima(businessId: string, agora: Date = new Date()): Promise<UltimaImportacao | null> {
+    // Importação que não cadastrou ninguém (subir de novo para conferir, retomada) não esconde a anterior.
     const imp = await prisma.clientImportacao.findFirst({
-      where: { businessId },
+      where: { businessId, cadastradas: { gt: 0 } },
       orderBy: { createdAt: 'desc' },
       select: { id: true, arquivo: true, createdAt: true, cadastradas: true, completadas: true, comProblema: true, desfeitaEm: true },
     });
@@ -140,8 +141,10 @@ export const importacaoService = {
    */
   async desfazer(businessId: string, id: string, agora: Date = new Date()): Promise<{ removidas: number; ficaram: number }> {
     return prisma.$transaction(async (tx) => {
+      // A mesma trava da gravação: um lote de outra aba não entra no meio do desfazer.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId}))`;
       const ultima = await tx.clientImportacao.findFirst({
-        where: { businessId }, orderBy: { createdAt: 'desc' }, select: { id: true, createdAt: true, desfeitaEm: true },
+        where: { businessId, cadastradas: { gt: 0 } }, orderBy: { createdAt: 'desc' }, select: { id: true, createdAt: true, desfeitaEm: true },
       });
       if (!ultima || ultima.id !== id || ultima.desfeitaEm || !dentroDoPrazo(ultima.createdAt, agora)) {
         throw new ConflictError('Esta importação não pode mais ser desfeita.');
@@ -157,6 +160,6 @@ export const importacaoService = {
       });
       await tx.clientImportacao.update({ where: { id }, data: { desfeitaEm: agora } });
       return { removidas: count, ficaram: criadas - count };
-    });
+    }, { timeout: 30_000 });
   },
 };

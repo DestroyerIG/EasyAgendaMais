@@ -52,6 +52,8 @@ export function ImportarClientesModal({ aberto, onFechar, onImportou }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [total, setTotal] = useState<Omit<ResultadoLote, 'linhas'> | null>(null);
   const gravando = useRef(false);
+  // Tentar de novo depois de um erro continua a mesma importação: o "Desfazer" cobre tudo o que entrou.
+  const importacaoId = useRef<string | null>(null);
   const importou = useRef(false);
 
   const fechar = () => {
@@ -130,7 +132,8 @@ export function ImportarClientesModal({ aberto, onFechar, onImportou }: Props) {
     setOcupado(true);
     setErro(null);
     try {
-      const { id } = await criarImportacao(arquivo, montadas.length);
+      importacaoId.current ??= (await criarImportacao(arquivo, montadas.length)).id;
+      const id = importacaoId.current;
       const soma = { cadastradas: 0, completadas: 0, repetidas: 0, comProblema: 0 };
       const partes = lotes(montadas);
       for (const [i, lote] of partes.entries()) {

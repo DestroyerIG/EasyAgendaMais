@@ -78,12 +78,19 @@ export function sugerirMapeamento(cabecalho: string[]): Campo[] {
 
 export const podeAvancar = (m: Campo[]): boolean => m.includes('nome') && m.includes('telefone');
 
+/** Os mesmos limites do cadastro: uma célula enorme não derruba o lote inteiro no servidor. */
+const LIMITE = { nome: 255, telefone: 50, email: 255, aniversario: 50, endereco: 500, observacoes: 1000 } as const;
+
 /** Monta as linhas que vão ao servidor. `linha` é o número na planilha (o cabeçalho é a 1). */
 export function montarLinhas(cabecalho: string[], linhas: string[][], m: Campo[]): LinhaImport[] {
   return linhas.map((valores, i) => {
     const de = (campo: Campo) => m.flatMap((c, j) => (c === campo && (valores[j] ?? '').trim() ? [(valores[j] ?? '').trim()] : []));
-    const l: LinhaImport = { linha: i + 2, nome: de('nome').join(' '), telefone: de('telefone')[0] ?? '' };
-    const um = (campo: 'email' | 'aniversario' | 'endereco') => de(campo)[0];
+    const l: LinhaImport = {
+      linha: i + 2,
+      nome: de('nome').join(' ').slice(0, LIMITE.nome),
+      telefone: (de('telefone')[0] ?? '').slice(0, LIMITE.telefone),
+    };
+    const um = (campo: 'email' | 'aniversario' | 'endereco') => de(campo)[0]?.slice(0, LIMITE[campo]);
     const email = um('email'); if (email) l.email = email;
     const aniv = um('aniversario'); if (aniv) l.aniversario = aniv;
     const end = um('endereco'); if (end) l.endereco = end;
@@ -91,7 +98,7 @@ export function montarLinhas(cabecalho: string[], linhas: string[][], m: Campo[]
       ...de('observacoes'),
       ...m.flatMap((c, j) => (c === 'juntar_obs' && (valores[j] ?? '').trim() ? [`${cabecalho[j]}: ${(valores[j] ?? '').trim()}`] : [])),
     ];
-    if (obs.length) l.observacoes = obs.join('\n');
+    if (obs.length) l.observacoes = obs.join('\n').slice(0, LIMITE.observacoes);
     return l;
   });
 }

@@ -69,3 +69,13 @@ describe('API', () => {
     expect(api.get).toHaveBeenCalledWith('/importacoes-clientes/ultima');
   });
 });
+
+it('montarLinhas corta os textos nos limites do cadastro', () => {
+  const r = montarLinhas(['Nome', 'Celular', 'E-mail', 'Endereço', 'Obs', 'Extra'],
+    [['n'.repeat(300), '1', 'e'.repeat(300), 'r'.repeat(600), 'o'.repeat(900), 'x'.repeat(5000)]],
+    ['nome', 'telefone', 'email', 'endereco', 'observacoes', 'juntar_obs']);
+  expect(r[0].nome).toHaveLength(255);
+  expect(r[0].email).toHaveLength(255);
+  expect(r[0].endereco).toHaveLength(500);
+  expect(r[0].observacoes).toHaveLength(1000);
+});

@@ -222,3 +222,26 @@ describe('ultima e desfazer', () => {
     expect(tx.client.deleteMany).not.toHaveBeenCalled();
   });
 });
+
+describe('correções da revisão', () => {
+  it('ultima e desfazer ignoram importações que não cadastraram ninguém', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue(null);
+    await importacaoService.ultima('b1', HOJE);
+    expect(tx.clientImportacao.findFirst.mock.calls[0][0].where).toEqual({ businessId: 'b1', cadastradas: { gt: 0 } });
+    tx.clientImportacao.findFirst.mockResolvedValue({ id: IMP, createdAt: HOJE, desfeitaEm: null });
+    tx.client.count.mockResolvedValue(1);
+    tx.client.deleteMany.mockResolvedValue({ count: 1 });
+    await importacaoService.desfazer('b1', IMP, HOJE);
+    expect(tx.clientImportacao.findFirst.mock.calls[1][0].where).toEqual({ businessId: 'b1', cadastradas: { gt: 0 } });
+  });
+
+  it('desfazer trava o salão e tem prazo de 30 s', async () => {
+    tx.clientImportacao.findFirst.mockResolvedValue({ id: IMP, createdAt: HOJE, desfeitaEm: null });
+    tx.client.count.mockResolvedValue(0);
+    tx.client.deleteMany.mockResolvedValue({ count: 0 });
+    await importacaoService.desfazer('b1', IMP, HOJE);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(db.$transaction.mock.calls[0][1]).toEqual({ timeout: 30_000 });
+  });
+});
+

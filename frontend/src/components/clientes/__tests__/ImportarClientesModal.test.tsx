@@ -113,4 +113,21 @@ describe('ImportarClientesModal', () => {
     escolherArquivo();
     expect(await screen.findByRole('alert')).toHaveTextContent('Não achamos dados nesta planilha.');
   });
+
+  it('tentar de novo depois do erro continua a mesma importação', async () => {
+    ecoPrevia();
+    lib.criarImportacao.mockResolvedValue({ id: 'i1' });
+    lib.gravarLote.mockRejectedValueOnce(new Error('rede'))
+      .mockResolvedValue({ cadastradas: 4, completadas: 0, repetidas: 0, comProblema: 0, linhas: [] });
+    abrir();
+    escolherArquivo();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Importar' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Importar' }));
+    expect(await screen.findByText(/4 clientes cadastradas/)).toBeInTheDocument();
+    expect(lib.criarImportacao).toHaveBeenCalledTimes(1);
+    expect(lib.gravarLote).toHaveBeenCalledTimes(2);
+    expect(lib.gravarLote.mock.calls[1][0]).toBe('i1');
+  });
 });

@@ -66,3 +66,10 @@ describe('lerPlanilha', () => {
     await expect(lerPlanilha(new File(['x'], 'foto.png'))).rejects.toThrow('Este tipo de arquivo não é aceito. Use .xlsx, .xls ou .csv.');
   });
 });
+
+it('número com formato fora do telefone mantém o formato', async () => {
+  const ws = XLSX.utils.aoa_to_sheet([['Nome', 'Celular', 'Desconto'], ['Ana', 11987654321, 1]]);
+  ws['C2'].z = '0%';
+  const r = await lerPlanilha(xlsx(ws));
+  expect(r.linhas).toEqual([['Ana', '11987654321', '100%']]);
+});

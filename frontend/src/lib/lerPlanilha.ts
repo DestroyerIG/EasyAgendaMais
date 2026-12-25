@@ -41,7 +41,8 @@ const textoDaCelula = (c: CellObject | undefined): string => {
     const d = c.v;
     return `${d.getUTCFullYear()}-${doisDigitos(d.getUTCMonth() + 1)}-${doisDigitos(d.getUTCDate())}`;
   }
-  if (c.t === 'n' && typeof c.v === 'number' && Number.isInteger(c.v)) return String(c.v);
+  // Inteiro que o Excel mostraria em notação científica (telefone): todos os dígitos. Os outros mantêm o formato (R$, %).
+  if (c.t === 'n' && typeof c.v === 'number' && Number.isInteger(c.v) && (!c.w || /e[+-]/i.test(c.w))) return String(c.v);
   return String(c.w ?? c.v).trim();
 };
 
