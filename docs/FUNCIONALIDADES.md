@@ -135,6 +135,9 @@ Os arquivos ficam em `frontend/src/app/dashboard/`, mas o endereço no navegador
 - Etiquetas automáticas (fase, aniversário do mês, primeira vez, resgatável) e etiquetas manuais.
 - Taxa de retenção e clientes ativas.
 - Exportação em CSV.
+- **Importar planilha** (só a dona): sobe .xlsx, .xls ou .csv com até 5.000 clientes, lido no navegador. O sistema reconhece as colunas pelo nome e a dona confere e corrige; colunas extras podem ir para as observações. A prévia mostra novas, já existentes, repetidas e com problema (com o motivo, e a lista pode ser baixada). O telefone é a chave: ninguém é duplicada e cliente que já existe só tem os campos vazios completados.
+- Importadas ficam quietas: não recebem aniversário nem campanha até o primeiro agendamento (as campanhas têm um segmento só para elas).
+- **Desfazer a última importação** por 7 dias: remove só as importadas que ainda não têm agendamento, comanda, clube, mensagem, foto ou ficha.
 
 ### Ficha da cliente (`/dashboard/clientes/[id]`)
 - Dados, histórico de visitas e linha do tempo.
@@ -190,7 +193,7 @@ Abas na ordem do Stitch: Hora de voltar · Automações · Campanhas · Conversa
   - Aniversário.
   - Pedido de avaliação.
 - **Campanhas:**
-  - público por segmento (em risco, reativação, aniversariantes, VIPs ou todas), com filtro de profissional e de último serviço;
+  - público por segmento (em risco, reativação, aniversariantes, VIPs, todas ou clientes importadas que ainda não agendaram), com filtro de profissional e de último serviço;
   - mensagem com variáveis e prévia no celular;
   - agendamento com cadência de 10, 25 ou 60 por hora;
   - situações: rascunho, agendada, enviando, concluída e cancelada.
