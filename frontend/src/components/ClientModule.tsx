@@ -15,6 +15,8 @@ import { ClientFormModal } from '@/components/clients/ClientFormModal';
 import type { ClientFormData } from '@/components/clients/ClientFormModal';
 import { ListaClientes } from '@/components/clientes/ListaClientes';
 import { FasesClientes } from '@/components/clientes/FasesClientes';
+import { ImportarClientesModal } from '@/components/clientes/ImportarClientesModal';
+import { UltimaImportacao } from '@/components/clientes/UltimaImportacao';
 import { useAuth } from '@/contexts/AuthContext';
 import { getApiErrorMessage } from '@/utils/handleApiError';
 import { cn } from '@/lib/cn';
@@ -36,6 +38,9 @@ export const ClientModule = () => {
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [versao, setVersao] = useState(0);
   const [totalGeral, setTotalGeral] = useState<number | null>(null);
+  const [importando, setImportando] = useState(false);
+  // Importar e desfazer importação são decisões da dona.
+  const dona = user?.role === 'tenant_admin';
 
   const novaCliente = () => {
     if (bloqueado) return;
@@ -138,6 +143,18 @@ export const ClientModule = () => {
             {botaoVisao('lista', 'format_list_bulleted', 'Lista')}
             {botaoVisao('fases', 'view_kanban', 'Fases')}
           </div>
+          {dona && (
+            <button
+              type="button"
+              onClick={() => setImportando(true)}
+              disabled={bloqueado}
+              title={dica}
+              className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-4 py-2.5 text-[14px] font-semibold text-ink transition-all hover:bg-line/60 active:scale-[0.98]"
+            >
+              <Icon name="upload_file" size={20} />
+              <span>Importar planilha</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={novaCliente}
@@ -150,6 +167,15 @@ export const ClientModule = () => {
           </button>
         </div>
       </div>
+
+      {dona && <UltimaImportacao versao={versao} onDesfez={() => setVersao((v) => v + 1)} />}
+      {dona && importando && (
+        <ImportarClientesModal
+          aberto
+          onFechar={() => setImportando(false)}
+          onImportou={() => setVersao((v) => v + 1)}
+        />
+      )}
 
       {visao === 'lista' ? (
         <ListaClientes
