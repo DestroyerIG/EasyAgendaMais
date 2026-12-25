@@ -6,6 +6,8 @@ export interface ClienteBase {
   id: string; name: string; phone: string; email: string | null; birthDate: string | null; createdAt: string; active: boolean;
   tags: Array<{ id: string; name: string; color: string }>;
   consentimento: 'consentido' | 'revogado' | 'nao_informado';
+  /** Veio da importação por planilha e ainda não tem nenhum agendamento: fica fora das mensagens automáticas. */
+  importadaSemAgendamento: boolean;
 }
 
 interface LinhaVisita { client_id: string; date: string; receita: unknown; servico: string; profissional: string; professional_id: string; service_id: string; duracao: number | null }
@@ -56,6 +58,7 @@ export const crmRepository = {
         id: true, name: true, phone: true, email: true, birthDate: true, createdAt: true, active: true,
         tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
         consents: { orderBy: { grantedAt: 'desc' }, take: 1, select: { granted: true, revokedAt: true } },
+        importacaoId: true, _count: { select: { appointments: true } },
       },
     });
     return rows.map((r) => {
@@ -65,6 +68,7 @@ export const crmRepository = {
         birthDate: ymd(r.birthDate), createdAt: r.createdAt.toISOString(), active: r.active,
         tags: r.tags.map((t) => t.tag),
         consentimento: !c ? 'nao_informado' : c.granted && !c.revokedAt ? 'consentido' : 'revogado',
+        importadaSemAgendamento: r.importacaoId !== null && r._count.appointments === 0,
       } as ClienteBase;
     });
   },
