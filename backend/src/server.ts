@@ -73,6 +73,7 @@ import buscaRoutes from './modules/busca/busca.routes.js';
 import clientPhotoRoutes from './modules/clientPhotos/clientPhotos.routes.js';
 import arquivosRoutes from './modules/arquivos/arquivos.routes.js';
 import tagRoutes from './modules/tags/tags.routes.js';
+import importacaoClientesRoutes from './modules/importacaoClientes/importacao.routes.js';
 import waitlistRoutes from './modules/waitlist/waitlist.routes.js';
 
 // @ts-ignore
@@ -313,6 +314,13 @@ app.use(
     limit: '7mb',
   })
 );
+// Lote de até 500 linhas da importação de clientes: observações longas passam de 1 MB.
+app.use(
+  `${API_V1}/importacoes-clientes`,
+  express.json({
+    limit: '3mb',
+  })
+);
 app.use(
   `${API_V1}/bancada/clientes/:id/fotos`,
   express.json({
@@ -461,6 +469,7 @@ app.use(`${API_V1}/clients`, crmRoutes);
 app.use(`${API_V1}/busca`, buscaRoutes);
 app.use(`${API_V1}/clients`, clientPhotoRoutes);
 app.use(`${API_V1}/tags`, tagRoutes);
+app.use(`${API_V1}/importacoes-clientes`, importacaoClientesRoutes);
 app.use(`${API_V1}/waitlist`, waitlistRoutes);
 app.use(
   `${API_V1}/clients`,

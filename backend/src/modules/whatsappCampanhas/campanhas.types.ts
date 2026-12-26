@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { EnvioDto } from '../whatsappFila/fila.service.js';
 
-export type Segmento = 'em_risco' | 'reativacao' | 'aniversariantes' | 'vips' | 'todas';
-export const SEGMENTOS: Segmento[] = ['em_risco', 'reativacao', 'aniversariantes', 'vips', 'todas'];
+export type Segmento = 'em_risco' | 'reativacao' | 'aniversariantes' | 'vips' | 'todas' | 'importadas';
+export const SEGMENTOS: Segmento[] = ['em_risco', 'reativacao', 'aniversariantes', 'vips', 'todas', 'importadas'];
 
 /** Intervalo médio entre mensagens, em segundos. */
 export type Cadencia = 10 | 25 | 60;

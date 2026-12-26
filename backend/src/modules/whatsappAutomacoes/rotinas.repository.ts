@@ -83,6 +83,8 @@ export const rotinasRepository = {
     const rows = await prisma.$queryRaw<Array<{ id: string; name: string; phone: string; birth_date: Date }>>`
       SELECT id, name, phone, birth_date FROM clients
       WHERE business_id = ${businessId}::uuid AND active = true AND birth_date IS NOT NULL
+        -- Importada pela planilha fica quieta até o primeiro agendamento.
+        AND (importacao_id IS NULL OR EXISTS (SELECT 1 FROM appointments a WHERE a.client_id = clients.id))
         AND (
           (EXTRACT(MONTH FROM birth_date) = ${mes} AND EXTRACT(DAY FROM birth_date) = ${dia})
           OR (${incluir29Fev} AND EXTRACT(MONTH FROM birth_date) = 2 AND EXTRACT(DAY FROM birth_date) = 29)

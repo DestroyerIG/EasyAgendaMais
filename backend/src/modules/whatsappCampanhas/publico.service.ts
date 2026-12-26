@@ -44,7 +44,7 @@ export const publicoService = {
     const ativas = clientes.filter((c) => c.active);
     const consentimento = new Map(ativas.map((c) => [c.id, c.consentimento]));
     const base: ClienteDoPublico[] = ativas.map((c) => ({
-      id: c.id, nome: c.name, telefone: c.phone, birthDate: c.birthDate,
+      id: c.id, nome: c.name, telefone: c.phone, birthDate: c.birthDate, importadaSemAgendamento: c.importadaSemAgendamento,
       ...resumoParaPublico(visitas.get(c.id) ?? [], hoje),
     }));
     const selecionadas = filtrarPublico(base, f, hoje);

@@ -185,3 +185,15 @@ describe('publicoService.montar: horários livres por posição na fila', () => 
     expect(elegiveis[2].vars.horarios_livres).toBe('');
   });
 });
+
+describe('importadas que ainda não agendaram', () => {
+  it('não entram em todas e entram no segmento importadas', async () => {
+    crm.clientes.mockResolvedValue([
+      cli('c1', 'Ana', '83999990001'),
+      cli('c2', 'Bia', '83999990002', { importadaSemAgendamento: true }),
+    ]);
+    crm.visitas.mockResolvedValue(new Map());
+    expect(await publicoService.previa('b1', { ...INPUT, segmento: 'todas' }, AGORA)).toMatchObject({ selecionadas: 1 });
+    expect(await publicoService.previa('b1', { ...INPUT, segmento: 'importadas' }, AGORA)).toMatchObject({ selecionadas: 1, receberao: 1 });
+  });
+});

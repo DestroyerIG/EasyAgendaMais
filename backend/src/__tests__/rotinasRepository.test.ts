@@ -22,3 +22,10 @@ it('marcarLembreteEnviado só grava quem ainda não estava marcado', async () =>
   expect(await rotinasRepository.marcarLembreteEnviado('b1', 'a1')).toBe(false);
   expect(db.appointment.updateMany).toHaveBeenCalledWith({ where: { id: 'a1', businessId: 'b1', reminderSent: false }, data: { reminderSent: true } });
 });
+
+it('aniversariantesDoDia deixa de fora importadas que ainda não agendaram', async () => {
+  (db as unknown as { $queryRaw: ReturnType<typeof vi.fn> }).$queryRaw = vi.fn().mockResolvedValue([]);
+  await rotinasRepository.aniversariantesDoDia('b1', 3, 15, false);
+  const partes = (db as unknown as { $queryRaw: ReturnType<typeof vi.fn> }).$queryRaw.mock.calls[0][0] as string[];
+  expect(partes.join('?').replace(/\s+/g, ' ')).toContain('importacao_id IS NULL OR EXISTS (SELECT 1 FROM appointments a WHERE a.client_id = clients.id)');
+});

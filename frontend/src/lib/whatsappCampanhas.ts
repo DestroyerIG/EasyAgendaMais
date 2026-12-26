@@ -2,7 +2,7 @@ import api from '@/lib/api';
 import type { EnvioDto } from '@/lib/whatsappRetorno';
 import type { Termos } from '@/lib/vocabulario';
 
-export type Segmento = 'em_risco' | 'reativacao' | 'aniversariantes' | 'vips' | 'todas';
+export type Segmento = 'em_risco' | 'reativacao' | 'aniversariantes' | 'vips' | 'todas' | 'importadas';
 export type Cadencia = 10 | 25 | 60;
 export type StatusCampanha = 'rascunho' | 'agendada' | 'cancelada' | 'enviando' | 'concluida';
 
@@ -12,11 +12,12 @@ export const ROTULO_SEGMENTO: Record<Segmento, string> = {
   aniversariantes: 'Aniversariantes do mês',
   vips: 'Top 10% mais frequentes (VIPs)',
   todas: 'Todas as clientes',
+  importadas: 'Clientes importadas que ainda não agendaram',
 };
 
 /** Rótulo do segmento no vocabulário do negócio ("Inativos", "Todos os clientes" na barbearia). */
 export const rotuloSegmento = (s: Segmento, t: Termos) =>
-  t.adaptar(ROTULO_SEGMENTO[s].replace('Inativas', t.cli.g('Inativas', 'Inativos')));
+  t.adaptar(ROTULO_SEGMENTO[s].replace('Inativas', t.cli.g('Inativas', 'Inativos')).replace('importadas', t.cli.g('importadas', 'importados')));
 
 export const ROTULO_STATUS: Record<StatusCampanha, string> = {
   rascunho: 'Rascunho',
@@ -92,6 +93,7 @@ export const NOME_CURTO_SEGMENTO: Record<Segmento, string> = {
   aniversariantes: 'Aniversariantes',
   vips: 'VIPs',
   todas: 'Todas',
+  importadas: 'Importadas',
 };
 
 /** Ex.: "Reativação · 21/10" (mesma regra de nomeAutomatico no backend). */

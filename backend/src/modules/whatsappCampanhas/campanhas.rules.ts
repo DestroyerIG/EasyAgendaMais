@@ -9,6 +9,7 @@ export const ROTULO_SEGMENTO: Record<Segmento, string> = {
   aniversariantes: 'Aniversariantes do mês',
   vips: 'Top 10% mais frequentes (VIPs)',
   todas: 'Todas as clientes',
+  importadas: 'Clientes importadas que ainda não agendaram',
 };
 
 export const NOME_CURTO_SEGMENTO: Record<Segmento, string> = {
@@ -17,6 +18,7 @@ export const NOME_CURTO_SEGMENTO: Record<Segmento, string> = {
   aniversariantes: 'Aniversariantes',
   vips: 'VIPs',
   todas: 'Todas',
+  importadas: 'Importadas',
 };
 
 /** Ex.: "Reativação · 21/10". */
@@ -33,6 +35,8 @@ export interface ClienteDoPublico {
   visitas12m: number;
   profissionalPreferida: { id: string; nome: string } | null;
   ultimoServico: { id: string; nome: string; duracao: number } | null;
+  /** Importada pela planilha que ainda não agendou: só entra no segmento 'importadas'. */
+  importadaSemAgendamento?: boolean;
 }
 
 /** Resumo do histórico da cliente usado para montar o público. */
@@ -69,6 +73,11 @@ export function filtrarPublico(
   f: { segmento: Segmento; professionalId: string | null; serviceId: string | null },
   hojeYmd: string,
 ): ClienteDoPublico[] {
+  if (f.segmento === 'importadas') {
+    clientes = clientes.filter((c) => c.importadaSemAgendamento);
+  } else {
+    clientes = clientes.filter((c) => !c.importadaSemAgendamento);
+  }
   let lista: ClienteDoPublico[];
   switch (f.segmento) {
     case 'em_risco':

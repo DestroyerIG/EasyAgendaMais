@@ -121,3 +121,16 @@ describe('validarInicio', () => {
 describe('comRodape', () => {
   it('acrescenta o rodapé de saída', () => expect(comRodape('Oi\n')).toBe('Oi\n\nResponda SAIR para não receber novidades.'));
 });
+
+describe('importadas que ainda não agendaram', () => {
+  const imp = cli('imp', { nome: 'Zuleica', diasSemVir: null, visitas12m: 0, birthDate: '1990-10-02', importadaSemAgendamento: true });
+  const imp2 = cli('imp2', { nome: 'Alice', diasSemVir: null, visitas12m: 0, importadaSemAgendamento: true });
+  const normal = cli('normal', { birthDate: '1990-10-03' });
+  it('ficam fora de todas e de aniversariantes', () => {
+    expect(ids(filtrarPublico([imp, normal], f('todas'), HOJE))).toEqual(['normal']);
+    expect(ids(filtrarPublico([imp, normal], f('aniversariantes'), HOJE))).toEqual(['normal']);
+  });
+  it('o segmento importadas traz só elas, em ordem de nome', () => {
+    expect(ids(filtrarPublico([imp, normal, imp2], f('importadas'), HOJE))).toEqual(['imp2', 'imp']);
+  });
+});
