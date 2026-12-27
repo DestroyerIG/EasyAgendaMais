@@ -29,11 +29,13 @@ export const ChatSimulator = ({ onSendMessage, onLimpar, temAlteracoes, messages
   const setMessages = setMensagensDeFora ?? setMensagensLocais;
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const corpoRef = useRef<HTMLDivElement>(null);
 
+  // Rola só a área das mensagens: scrollIntoView rolaria a página inteira até o simulador ao abrir a aba.
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const corpo = corpoRef.current;
+    if (corpo) corpo.scrollTop = corpo.scrollHeight;
+  }, [messages, loading]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +80,7 @@ export const ChatSimulator = ({ onSendMessage, onLimpar, temAlteracoes, messages
             <Icon name="chat" size={20} />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-ink">Teste o Bot</h3>
+            <h3 className="text-lg font-bold text-ink">Teste o robô</h3>
             <p className="text-[13px] font-bold text-success-text">Assistente virtual online</p>
           </div>
         </div>
@@ -93,7 +95,7 @@ export const ChatSimulator = ({ onSendMessage, onLimpar, temAlteracoes, messages
         </p>
       )}
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-6">
+      <div ref={corpoRef} className="flex-1 space-y-4 overflow-y-auto p-6">
         {messages.length === 0 && (
           <EmptyState
             icon={materialIcon('terminal')}
@@ -129,7 +131,6 @@ export const ChatSimulator = ({ onSendMessage, onLimpar, temAlteracoes, messages
             </div>
           </div>
         )}
-        <div ref={chatEndRef} />
       </div>
 
       <form onSubmit={handleSubmit} method="post" className="border-t border-line bg-surface-2 p-4">

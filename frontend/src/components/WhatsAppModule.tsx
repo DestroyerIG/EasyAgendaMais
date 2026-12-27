@@ -99,13 +99,14 @@ const DEFAULT_WA_STATUS: WhatsAppStatus = {
   error: null,
 };
 
-type Aba = 'hora-de-voltar' | 'automacoes' | 'campanhas' | 'conversas' | 'conexao';
+type Aba = 'hora-de-voltar' | 'automacoes' | 'campanhas' | 'conversas' | 'robo' | 'conexao';
 
 const ABAS: { id: Aba; label: string }[] = [
   { id: 'hora-de-voltar', label: 'Hora de voltar' },
   { id: 'automacoes', label: 'Automações' },
   { id: 'campanhas', label: 'Campanhas' },
   { id: 'conversas', label: 'Conversas' },
+  { id: 'robo', label: 'Robô' },
   { id: 'conexao', label: 'Conexão' },
 ];
 
@@ -193,7 +194,7 @@ export const WhatsAppModule = () => {
         api.get('/whatsapp/config/instagram').catch(() => null),
       ]);
       setInstagramHandle(instagram?.data?.handle ?? null);
-      // A aba Conexão (a inicial de quem está desconectado) monta o menu: resposta fora do formato não pode derrubá-la.
+      // A aba Robô monta o menu: resposta fora do formato não pode derrubá-la.
       setMenuOptions(Array.isArray(response.data) ? response.data : []);
     } catch {
       showToast('Erro ao carregar opções do menu', 'error');
@@ -251,9 +252,9 @@ export const WhatsAppModule = () => {
     setActiveTab(waStatus.status === 'connected' ? 'conversas' : 'conexao');
   }, [activeTab, statusLoading, waStatus.status]);
 
-  // O robô de atendimento (menu, mensagens e simulador) mora na aba Conexão.
+  // O robô de atendimento (menu, mensagens e simulador) tem aba própria.
   useEffect(() => {
-    if (activeTab === 'conexao') {
+    if (activeTab === 'robo') {
       fetchMenuOptions();
     }
   }, [activeTab, fetchMenuOptions]);
@@ -485,36 +486,36 @@ export const WhatsAppModule = () => {
             <Campanhas conectado={waStatus.status === 'connected'} nomeNegocio={user?.businessName || 'Seu negócio'} />
           )}
           {activeTab === 'conversas' && <CentralConversas conectado={waStatus.status === 'connected'} />}
+          {activeTab === 'robo' && (
+            <RoboAtendimento
+              options={menuOptions}
+              loading={menuLoading}
+              actionLoading={actionLoading}
+              onToggle={handleMenuToggle}
+              onUpdate={handleMenuUpdate}
+              onDelete={handleMenuDelete}
+              onCreate={handleMenuCreate}
+              onReorder={handleMenuReorder}
+              onReset={handleMenuReset}
+              instagramHandle={instagramHandle}
+              onSalvarInstagram={handleSalvarInstagram}
+              onSendMessage={handleSimulatorMessage}
+              onLimpar={handleLimparSimulador}
+              onTextosSalvos={() => { void fetchMenuOptions(true); }}
+            />
+          )}
           {activeTab === 'conexao' && (
-            <div className="flex flex-col gap-8">
-              <ConnectionPanel
-                waStatus={waStatus}
-                statusLoading={statusLoading}
-                actionLoading={actionLoading}
-                lastSyncedAt={lastSyncedAt}
-                nomeNegocio={user?.businessName || 'seu negócio'}
-                onConnect={handleConnect}
-                onDisconnect={handleDisconnect}
-                onRefresh={() => { void fetchStatus(); }}
-                onTestSend={handleTestSend}
-              />
-              <RoboAtendimento
-                options={menuOptions}
-                loading={menuLoading}
-                actionLoading={actionLoading}
-                onToggle={handleMenuToggle}
-                onUpdate={handleMenuUpdate}
-                onDelete={handleMenuDelete}
-                onCreate={handleMenuCreate}
-                onReorder={handleMenuReorder}
-                onReset={handleMenuReset}
-                instagramHandle={instagramHandle}
-                onSalvarInstagram={handleSalvarInstagram}
-                onSendMessage={handleSimulatorMessage}
-                onLimpar={handleLimparSimulador}
-                onTextosSalvos={() => { void fetchMenuOptions(true); }}
-              />
-            </div>
+            <ConnectionPanel
+              waStatus={waStatus}
+              statusLoading={statusLoading}
+              actionLoading={actionLoading}
+              lastSyncedAt={lastSyncedAt}
+              nomeNegocio={user?.businessName || 'seu negócio'}
+              onConnect={handleConnect}
+              onDisconnect={handleDisconnect}
+              onRefresh={() => { void fetchStatus(); }}
+              onTestSend={handleTestSend}
+            />
           )}
       </div>
     </div>

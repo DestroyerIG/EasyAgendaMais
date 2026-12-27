@@ -72,12 +72,12 @@ describe('WhatsAppModule', () => {
     abaNaUrl = null;
   });
 
-  it('mostra as abas Hora de voltar, Automações, Campanhas, Conversas e Conexão, nessa ordem, e nenhuma outra', async () => {
+  it('mostra as abas Hora de voltar, Automações, Campanhas, Conversas, Robô e Conexão, nessa ordem, e nenhuma outra', async () => {
     responderStatus('connected');
     render(<WhatsAppModule />);
     await screen.findByText('painel-conversas');
     const nomes = screen.getAllByRole('tab').map((t) => (t.textContent ?? ''));
-    expect(nomes).toEqual(['Hora de voltar', 'Automações', 'Campanhas', 'Conversas', 'Conexão']);
+    expect(nomes).toEqual(['Hora de voltar', 'Automações', 'Campanhas', 'Conversas', 'Robô', 'Conexão']);
     expect(screen.queryByRole('tab', { name: /^list ?Menu$/ })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Simulador' })).toBeNull();
   });
@@ -157,15 +157,33 @@ describe('WhatsAppModule', () => {
     expect(await screen.findByText(/painel-conexao/)).toBeInTheDocument();
   });
 
-  it('Conexão mostra o Robô de atendimento abaixo do painel de conexão, sem sub-abas', async () => {
+  it('Conexão mostra só o painel de conexão, sem o Robô de atendimento', async () => {
     abaNaUrl = 'conexao';
     responderStatus('connected');
     render(<WhatsAppModule />);
+    expect(await screen.findByText(/painel-conexao/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Robô de atendimento' })).toBeNull();
+    expect(screen.queryByText('painel-menu')).toBeNull();
+    expect(get).not.toHaveBeenCalledWith('/whatsapp/config/menu');
+  });
+
+  it('clicar em Robô troca a aba pela URL', async () => {
+    responderStatus('connected');
+    render(<WhatsAppModule />);
+    await screen.findByText('painel-conversas');
+    await userEvent.click(screen.getByRole('tab', { name: 'Robô' }));
+    expect(replace).toHaveBeenCalledWith('?aba=robo', { scroll: false });
+    expect(await screen.findByRole('heading', { name: 'Robô de atendimento' })).toBeInTheDocument();
+  });
+
+  it('Robô mostra o Robô de atendimento sem o painel de conexão nem sub-abas, mesmo desconectado', async () => {
+    abaNaUrl = 'robo';
+    responderStatus('disconnected');
+    render(<WhatsAppModule />);
     expect(await screen.findByRole('heading', { name: 'Robô de atendimento' })).toBeInTheDocument();
     expect(await screen.findByText('painel-menu')).toBeInTheDocument();
-    const conexao = screen.getByText(/painel-conexao/);
-    const robo = screen.getByRole('heading', { name: 'Robô de atendimento' });
-    expect(conexao.compareDocumentPosition(robo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/painel-conexao/)).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Robô' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: /Mensagens/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Testar/ }));
     await waitFor(() => expect(screen.getByText('painel-simulador')).toBeInTheDocument());
@@ -179,7 +197,7 @@ describe('WhatsAppModule', () => {
     ['acao-editar', 'editar'],
     ['acao-reordenar', 'reordenar'],
   ])('erro ao %s recarrega o menu (ids velhos)', async (botao) => {
-    abaNaUrl = 'conexao';
+    abaNaUrl = 'robo';
     responderStatus('connected');
     put.mockRejectedValue(new Error('409'));
     render(<WhatsAppModule />);
@@ -194,7 +212,7 @@ describe('WhatsAppModule', () => {
     ['acao-editar', 'editar'],
     ['acao-reordenar', 'reordenar'],
   ])('depois de %s com sucesso recarrega o menu para atualizar os números', async (botao) => {
-    abaNaUrl = 'conexao';
+    abaNaUrl = 'robo';
     responderStatus('connected');
     put.mockResolvedValue({ data: {} });
     render(<WhatsAppModule />);
