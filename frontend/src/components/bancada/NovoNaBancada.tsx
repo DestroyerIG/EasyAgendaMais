@@ -260,7 +260,7 @@ export function NovoNaBancada() {
   const abrir = (qual: Aberto) => { setBaloes(false); setClienteNovo(null); setAberto(qual); };
   const oculto = baloes ? {} : { 'aria-hidden': true as const, tabIndex: -1 };
   const cel = (delay: string) => cn(
-    'origin-bottom transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(.2,.9,.3,1.25)] motion-reduce:transition-none',
+    'origin-bottom transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(.2,.9,.3,1.25)]',
     baloes ? cn('translate-y-0 scale-100 opacity-100', delay) : 'pointer-events-none translate-y-20 scale-50 opacity-0',
   );
 
@@ -270,7 +270,7 @@ export function NovoNaBancada() {
         aria-hidden="true"
         data-testid="fundo-baloes"
         onClick={() => setBaloes(false)}
-        className={cn('fixed inset-0 z-20 bg-scrim/50 transition-opacity duration-200 motion-reduce:transition-none', baloes ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        className={cn('fixed inset-0 z-20 bg-scrim/50 transition-opacity duration-200', baloes ? 'opacity-100' : 'pointer-events-none opacity-0')}
       />
       <div className={cn('fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center', !baloes && 'pointer-events-none')}>
         <div className="grid w-full max-w-xl grid-cols-2 gap-3 px-4">
@@ -290,7 +290,7 @@ export function NovoNaBancada() {
         aria-expanded={baloes}
         className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-on-brand shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
-        <span className={cn('flex transition-transform duration-200 motion-reduce:transition-none', baloes && 'rotate-45')}>
+        <span className={cn('flex transition-transform duration-200', baloes && 'rotate-45')}>
           <Plus className="h-6 w-6" aria-hidden="true" />
         </span>
       </button>

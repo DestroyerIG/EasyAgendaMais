@@ -73,8 +73,8 @@ export const ALTURA_MINIMA_BLOCO_PX = 28;
 const ALTURA_DUAS_LINHAS_PX = 38;
 
 /**
- * Abrir e fechar uma hora move tudo junto. Anima sempre, por decisão de produto: o "!" vence a
- * regra geral de globals.css que zera as transições com prefers-reduced-motion.
+ * Abrir e fechar uma hora move tudo junto. Anima sempre, como o resto do sistema, mesmo com
+ * "reduzir movimento" ligado no aparelho.
  */
 const ANIMACAO_REGUA = 'transition-[top,height] !duration-300 ease-out';
 

@@ -46,7 +46,7 @@ const digitos = (valor: string) => valor.replace(/\D/g, '');
 function Carregando({ texto }: { texto: string }) {
   return (
     <div role="status" className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
-      <span className="h-10 w-10 rounded-full border-4 border-whatsapp/25 border-t-whatsapp motion-safe:animate-spin" aria-hidden="true" />
+      <span className="h-10 w-10 rounded-full border-4 border-whatsapp/25 border-t-whatsapp animate-spin" aria-hidden="true" />
       <span className="text-[13px] font-semibold text-muted">{texto}</span>
     </div>
   );
@@ -143,7 +143,7 @@ export function ModalConexao({
         )}
 
         <div role="tablist" aria-label="Como conectar" className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
-          {([['qr', 'QR code', 'qr_code_2'], ['codigo', 'Código no celular', 'dialpad']] as const).map(([id, rotulo, icone]) => (
+          {([['qr', 'QR code', 'qr_code_2'], ['codigo', 'Código no celular', 'smartphone']] as const).map(([id, rotulo, icone]) => (
             <button
               key={id}
               type="button"

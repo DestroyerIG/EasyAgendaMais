@@ -322,9 +322,9 @@ export const ConnectionPanel = ({
               className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-1.5 text-[13px] font-semibold text-ink"
             >
               {mostrandoSincronizacao ? (
-                <Icon name="sync" size={16} className="text-whatsapp motion-safe:animate-spin" />
+                <Icon name="sync" size={16} className="text-whatsapp animate-spin" />
               ) : (
-                <span className="h-2 w-2 rounded-full bg-whatsapp motion-safe:animate-pulse" />
+                <span className="h-2 w-2 rounded-full bg-whatsapp animate-pulse" />
               )}
               {mostrandoSincronizacao ? 'Sincronizando...' : sincronizacao}
             </span>
@@ -335,7 +335,7 @@ export const ConnectionPanel = ({
             disabled={atualizando}
             aria-busy={atualizando}
           >
-            <Icon name="sync" size={18} className={cn(atualizando && 'motion-safe:animate-spin')} />
+            <Icon name="sync" size={18} className={cn(atualizando && 'animate-spin')} />
             {atualizando ? 'Atualizando...' : 'Atualizar status'}
           </Button>
         </div>
@@ -619,7 +619,7 @@ export const ConnectionPanel = ({
 function BotaoReconectar({ reconectando, disabled, onClick }: { reconectando: boolean; disabled: boolean; onClick: () => void }) {
   return (
     <Button variant="secondary" onClick={onClick} disabled={disabled || reconectando} aria-busy={reconectando}>
-      <Icon name="autorenew" size={18} className={cn(reconectando && 'motion-safe:animate-spin')} />
+      <Icon name="autorenew" size={18} className={cn(reconectando && 'animate-spin')} />
       {reconectando ? 'Reconectando...' : 'Reconectar'}
     </Button>
   );

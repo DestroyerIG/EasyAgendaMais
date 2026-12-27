@@ -177,14 +177,8 @@ html[data-cookie-consent] [data-cookie-banner] {
   /* Links âncora (/#recursos etc.) não param embaixo da navbar fixa do site público. */
   html { scroll-padding-top: 4rem; }
 
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
-  }
+  /* Sem regra de prefers-reduced-motion, por decisão de produto: as animações seguem mesmo
+     com "reduzir movimento" ligado no aparelho. Não use motion-safe:/motion-reduce:. */
 }
 
 /* Quiet zone do QR Code: o leitor exige escuro sobre claro, então este fundo fica
