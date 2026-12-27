@@ -34,6 +34,23 @@ describe('ChatSimulator', () => {
     expect(screen.queryByText(/O teste usa as mensagens salvas/)).not.toBeInTheDocument();
   });
 
+  it('ao abrir nao rola a pagina ate o simulador (so a area das mensagens rola)', () => {
+    const rolarAte = vi.mocked(Element.prototype.scrollIntoView);
+    rolarAte.mockClear();
+    montar();
+    expect(screen.getByRole('heading', { name: 'Teste o robô' })).toBeInTheDocument();
+    expect(rolarAte).not.toHaveBeenCalled();
+  });
+
+  it('desce a area das mensagens ate a ultima resposta', async () => {
+    montar();
+    const corpo = screen.getByText('Simulador de WhatsApp').closest('.overflow-y-auto') as HTMLElement;
+    Object.defineProperty(corpo, 'scrollHeight', { configurable: true, value: 900 });
+    await userEvent.type(screen.getByPlaceholderText('Envie uma mensagem...'), 'oi{enter}');
+    await screen.findByText('tres');
+    await waitFor(() => expect(corpo.scrollTop).toBe(900));
+  });
+
   it('Limpar chama onLimpar e esvazia a conversa', async () => {
     const props = montar();
     await userEvent.type(screen.getByPlaceholderText('Envie uma mensagem...'), 'oi{enter}');

@@ -32,7 +32,7 @@ export interface RoboAtendimentoProps extends Omit<MenuOptionsPanelProps, 'texto
   onTextosSalvos?: () => void;
 }
 
-/** Seção "Robô de atendimento" da aba Conexão: menu e mensagens de um lado, simulador ao lado (ou no botão Testar). */
+/** Aba "Robô" do WhatsApp: menu e mensagens de um lado, simulador ao lado (ou no botão Testar). */
 export function RoboAtendimento({ onSendMessage, onLimpar, onTextosSalvos, ...menu }: RoboAtendimentoProps) {
   const { adaptar } = useVocabulario();
   const { showToast } = useToast();
