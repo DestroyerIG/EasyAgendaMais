@@ -7,7 +7,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader, Card, Icon, Skeleton, buttonVariants } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { ConnectionPanel } from '@/components/whatsapp/ConnectionPanel';
+import { ConnectionPanel, type ResultadoReconexao } from '@/components/whatsapp/ConnectionPanel';
+import type { ResultadoConexao } from '@/components/whatsapp/ModalConexao';
+import { getApiErrorMessage } from '@/utils/handleApiError';
 import type { MenuOption } from '@/components/whatsapp/MenuOptionsPanel';
 import { RoboAtendimento } from '@/components/whatsapp/RoboAtendimento';
 import { Automacoes } from '@/components/whatsapp/automacoes/Automacoes';
@@ -127,12 +129,14 @@ export const WhatsAppModule = () => {
   const [featureBlocked, setFeatureBlocked] = useState(false);
   // Hora do último status recebido com sucesso — só o front sabe disso, não é fabricado.
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [sincronizando, setSincronizando] = useState(false);
   const { showToast } = useToast();
   const { user } = useAuth();
   const abortControllerRef = useRef<AbortController | null>(null);
   const waStatusRef = useRef<WhatsAppStatus>(DEFAULT_WA_STATUS);
 
   const fetchStatus = useCallback(async (signal?: AbortSignal) => {
+    setSincronizando(true);
     try {
       const response = await api.get('/whatsapp/status', { signal });
       const mergedStatus: WhatsAppStatus = {
@@ -182,6 +186,7 @@ export const WhatsAppModule = () => {
       setWaStatus(statusDeErro);
     } finally {
       setStatusLoading(false);
+      setSincronizando(false);
     }
   }, []);
 
@@ -274,22 +279,39 @@ export const WhatsAppModule = () => {
     finally { setActionLoading(false); }
   };
 
-  const handleConnect = async () => {
+  // O pop-up de conexão mostra o andamento e os erros: aqui não há toast de "iniciada".
+  // Com número, o backend devolve também o código de pareamento.
+  const handleConnect = async (numero?: string): Promise<ResultadoConexao> => {
     setActionLoading(true);
     try {
-      const initializeMode = waStatus.status === 'instance_not_found';
+      const initializeMode = !numero && waStatus.status === 'instance_not_found';
       const endpoint = initializeMode ? '/whatsapp/initialize' : '/whatsapp/connect';
-      await api.post(endpoint);
-      showToast(
-        initializeMode
-          ? 'Inicializacao da instancia solicitada. Aguardando status...'
-          : 'Conexao iniciada. Aguardando status...',
-        'success'
-      );
-      fetchStatus();
+      const resposta = await api.post(endpoint, numero ? { numero } : undefined);
+      void fetchStatus();
+      const pairingCode = asObjectPayload(resposta?.data).pairingCode;
+      return { ok: true, pairingCode: typeof pairingCode === 'string' ? pairingCode : null };
+    } catch (e) {
+      return { ok: false, erro: getApiErrorMessage(e, 'Não foi possível iniciar a conexão. Tente de novo.') };
+    } finally {
+      setActionLoading(false);
     }
-    catch { showToast('Erro ao reconectar', 'error'); }
-    finally { setActionLoading(false); }
+  };
+
+  const handleReconnect = async (): Promise<ResultadoReconexao> => {
+    setActionLoading(true);
+    try {
+      const resposta = await api.post('/whatsapp/reconnect');
+      const resultado = asObjectPayload(resposta?.data).resultado as ResultadoReconexao | undefined;
+      await fetchStatus();
+      if (resultado === 'reconectado') showToast('WhatsApp reconectado', 'success');
+      if (resultado === 'indisponivel') showToast('O serviço do WhatsApp não respondeu. Tente de novo em alguns minutos.', 'error');
+      return resultado ?? 'erro';
+    } catch (e) {
+      showToast(getApiErrorMessage(e, 'Não foi possível reconectar'), 'error');
+      return 'erro';
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   // Teste de envio: manda uma mensagem curta para o próprio número conectado.
@@ -510,10 +532,12 @@ export const WhatsAppModule = () => {
               statusLoading={statusLoading}
               actionLoading={actionLoading}
               lastSyncedAt={lastSyncedAt}
+              sincronizando={sincronizando}
               nomeNegocio={user?.businessName || 'seu negócio'}
               onConnect={handleConnect}
+              onReconnect={handleReconnect}
               onDisconnect={handleDisconnect}
-              onRefresh={() => { void fetchStatus(); }}
+              onRefresh={() => fetchStatus()}
               onTestSend={handleTestSend}
             />
           )}

@@ -4,6 +4,7 @@ import {
   getInstanceMe,
   createInstance,
   connectInstance,
+  restartInstance,
   getQrCode,
   logoutInstance,
   deleteInstance,
@@ -17,6 +18,7 @@ import {
   isInstanceNotFoundError,
 } from './evolutionApiService.js';
 import { getCachedQrCode } from './whatsapp/handlers/qrcodeUpdatedHandler.js';
+import { normalizeEvolutionQrPayload } from './whatsapp/utils/qrNormalizer.js';
 import {
   getConnectedNumber as getCachedConnectedNumber,
   updateInstanceDirect,
@@ -816,10 +818,26 @@ export const ensureInstance = async (
 
 export const connectWhatsApp = async (context: ConnectWhatsAppContext = {}): Promise<boolean> => {
   const resolvedLockKey = context?.instanceName ?? context?.businessId ?? '__default__';
-  return withInstanceLock(resolvedLockKey, async () => connectWhatsAppInner(context));
+  return withInstanceLock(resolvedLockKey, async () => (await connectWhatsAppInner(context)).ok);
 };
 
-const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promise<boolean> => {
+/**
+ * Conecta pelo código de pareamento: mesma sessão nova do QR, mas a Evolution recebe o
+ * número (só dígitos, com DDI) e devolve o código que se digita no celular.
+ */
+export const connectWhatsAppComCodigo = async (
+  context: ConnectWhatsAppContext,
+  numero: string,
+): Promise<{ ok: boolean; pairingCode: string | null }> => {
+  const resolvedLockKey = context?.instanceName ?? context?.businessId ?? '__default__';
+  return withInstanceLock(resolvedLockKey, async () => connectWhatsAppInner(context, numero));
+};
+
+const connectWhatsAppInner = async (
+  context: ConnectWhatsAppContext = {},
+  numero: string | null = null,
+): Promise<{ ok: boolean; pairingCode: string | null }> => {
+  const falhou = { ok: false, pairingCode: null };
   try {
     const instanceContext = await resolveClientInstanceContext({
       instanceName: context?.instanceName,
@@ -831,7 +849,7 @@ const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promi
     const healthData = health as Record<string, unknown>;
     if (!healthData.ok) {
       updateUnavailableState(healthData.error, { instanceName: resolvedInstanceName });
-      return false;
+      return falhou;
     }
 
     // Deletar instância existente para limpar TODA sessão Baileys do Redis.
@@ -851,11 +869,15 @@ const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promi
 
     let connectPayload: unknown = null;
     try {
-      connectPayload = await connectInstance({ instanceName: resolvedInstanceName });
+      connectPayload = await connectInstance({ instanceName: resolvedInstanceName, number: numero });
       logger.debug({ connectPayload }, 'connectWhatsApp: payload de connect recebido');
     } catch (error) {
       logger.warn({ err: error, instanceName: resolvedInstanceName }, 'connectWhatsApp: connectInstance falhou, tentando getQrCode diretamente');
     }
+
+    const pairingCode = numero && connectPayload
+      ? normalizeEvolutionQrPayload(connectPayload, 'connect').pairingCode
+      : null;
 
     let qrPayload: unknown = connectPayload;
     const connectQr = connectPayload ? extractQrCode(connectPayload) : null;
@@ -879,7 +901,7 @@ const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promi
       syncedState.status === STATUS.INSTANCE_NOT_FOUND ||
       syncedState.status === STATUS.PROVIDER_UNAVAILABLE
     ) {
-      return false;
+      return falhou;
     }
 
     if (qrCode) {
@@ -892,7 +914,7 @@ const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promi
       }, { instanceName: resolvedInstanceName });
     }
 
-    return true;
+    return { ok: true, pairingCode };
   } catch (error) {
     logger.error({ err: error }, 'Erro ao conectar instancia Evolution');
 
@@ -910,8 +932,57 @@ const connectWhatsAppInner = async (context: ConnectWhatsAppContext = {}): Promi
       updateUnavailableState(error, { instanceName: context?.instanceName });
     }
 
-    return false;
+    return falhou;
   }
+};
+
+export type ResultadoReconexao = 'reconectado' | 'precisa_parear' | 'sem_instancia' | 'indisponivel';
+
+const TENTATIVAS_RECONEXAO = 5;
+const ESPERA_RECONEXAO_MS = 2_000;
+
+/**
+ * Reconectar sem QR: reinicia a sessão guardada na Evolution, sem apagar a instância,
+ * e espera alguns segundos pelo estado "open". Se o aparelho foi desvinculado no
+ * celular, a sessão não volta e a resposta é `precisa_parear` (conectar de novo).
+ */
+export const reconnectWhatsApp = async (
+  context: ConnectWhatsAppContext = {},
+  { tentativas = TENTATIVAS_RECONEXAO, esperaMs = ESPERA_RECONEXAO_MS }: { tentativas?: number; esperaMs?: number } = {},
+): Promise<ResultadoReconexao> => {
+  const resolvedLockKey = context?.instanceName ?? context?.businessId ?? '__default__';
+  return withInstanceLock(resolvedLockKey, async () => {
+    const instanceContext = await resolveClientInstanceContext({
+      instanceName: context?.instanceName,
+      businessId: context?.businessId,
+      createIfMissing: false,
+    });
+    const resolvedInstanceName = instanceContext.instanceName;
+    if (!resolvedInstanceName) return 'sem_instancia';
+
+    try {
+      await restartInstance({ instanceName: resolvedInstanceName });
+    } catch (error) {
+      if (isInstanceNotFoundError(error, { instanceName: resolvedInstanceName })) {
+        updateInstanceNotFoundState(error, { instanceName: resolvedInstanceName });
+        return 'sem_instancia';
+      }
+      logger.warn({ err: error, instanceName: resolvedInstanceName }, 'reconnectWhatsApp: restart falhou');
+      updateUnavailableState(error, { instanceName: resolvedInstanceName });
+      return 'indisponivel';
+    }
+
+    for (let i = 0; i < tentativas; i++) {
+      await new Promise((resolve) => setTimeout(resolve, esperaMs));
+      const estado = await syncStateFromEvolution({ includeQr: false, instanceName: resolvedInstanceName });
+      if (estado.status === STATUS.CONNECTED) return 'reconectado';
+      if (estado.status === STATUS.INSTANCE_NOT_FOUND) return 'sem_instancia';
+      if (estado.status === STATUS.PROVIDER_UNAVAILABLE) return 'indisponivel';
+    }
+
+    logger.info({ instanceName: resolvedInstanceName }, 'reconnectWhatsApp: sessao nao voltou; precisa parear de novo');
+    return 'precisa_parear';
+  });
 };
 
 export const getWhatsAppQrCode = async (context: ConnectWhatsAppContext = {}): Promise<string | null> => {
