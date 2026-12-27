@@ -347,7 +347,6 @@ describe('LinhaDoTempo', () => {
     render(<LinhaDoTempo {...props} agendamentos={[agendamento({ id: '1', time: '09:00:00' })]} />);
     const bloco = screen.getByText('Mariana Souza').closest('div[style]') as HTMLElement;
     const grade = bloco.closest('[data-coluna]')!.parentElement as HTMLElement;
-    // O "!" vence a regra geral de globals.css, que zera a duração com prefers-reduced-motion.
     [bloco, grade].forEach((e) => {
       expect(e).toHaveClass('!duration-300');
       expect(e.className).not.toContain('motion-safe');

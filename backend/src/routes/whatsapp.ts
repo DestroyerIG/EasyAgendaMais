@@ -7,6 +7,8 @@ import {
   getWhatsAppStatusByInstance,
   getConnectedNumberCached,
   connectWhatsApp,
+  connectWhatsAppComCodigo,
+  reconnectWhatsApp,
   disconnectWhatsApp,
   getWhatsAppQrCode,
   sendWhatsAppText,
@@ -47,6 +49,7 @@ import { handleQrcodeUpdated, getQrCacheSize } from '../services/whatsapp/handle
 import { handleConnectionUpdate } from '../services/whatsapp/handlers/connectionUpdateHandler.js';
 import { evolutionCircuitBreaker } from '../utils/circuitBreaker.js';
 import { healthCheck } from '../services/evolutionApiService.js';
+import { numeroParaPareamento } from '../services/whatsapp/numeroPareamento.js';
 
 const router = Router();
 const waProtected = [authMiddleware, requireTenantRoles, requireFeature('whatsapp_automation')];
@@ -1846,10 +1849,27 @@ router.get('/status', ...waProtected, async (req: Request, res: Response, next: 
   }
 });
 
+// Sem corpo: sessão nova pelo QR. Com { numero }: a mesma sessão nova, e a resposta traz
+// também o `pairingCode` para conectar digitando o código no celular.
 router.post('/connect', ...waProtected, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const tenantContext = { businessId: req.user.businessId };
-    const connected = await connectWhatsApp(tenantContext);
+    const numeroBruto = (req.body as Record<string, unknown> | undefined)?.['numero'];
+    const pedindoCodigo = numeroBruto !== undefined && numeroBruto !== null && numeroBruto !== '';
+    let connected: boolean;
+    let pairingCode: string | null = null;
+    if (pedindoCodigo) {
+      const numero = numeroParaPareamento(numeroBruto);
+      if (!numero) {
+        sendError(res, 400, 'WHATSAPP_NUMERO_INVALIDO', 'Informe o número do WhatsApp com DDD.');
+        return;
+      }
+      const resultado = await connectWhatsAppComCodigo(tenantContext, numero);
+      connected = resultado.ok;
+      pairingCode = resultado.pairingCode;
+    } else {
+      connected = await connectWhatsApp(tenantContext);
+    }
     const resolvedContext = await resolveAuthenticatedWhatsAppContext(req);
     const status = resolvedContext.instanceName
       ? getWhatsAppStatusByInstance(resolvedContext.instanceName)
@@ -1875,9 +1895,33 @@ router.post('/connect', ...waProtected, async (req: Request, res: Response, next
       return;
     }
 
+    if (pedindoCodigo && !pairingCode) {
+      sendError(res, 502, 'WHATSAPP_CODIGO_INDISPONIVEL', 'Não foi possível gerar o código de pareamento. Tente de novo ou use o QR code.');
+      return;
+    }
+
     sendSuccess(res, {
       ...status,
       instanceName: resolvedContext.instanceName,
+      ...(pairingCode ? { pairingCode } : {}),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Retoma a sessão guardada, sem QR. `resultado`: reconectado | precisa_parear | sem_instancia | indisponivel.
+router.post('/reconnect', ...waProtected, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const resultado = await reconnectWhatsApp({ businessId: req.user.businessId });
+    const resolvedContext = await resolveAuthenticatedWhatsAppContext(req);
+    const status = resolvedContext.instanceName
+      ? getWhatsAppStatusByInstance(resolvedContext.instanceName)
+      : buildDisconnectedStatusPayload();
+    sendSuccess(res, {
+      ...status,
+      instanceName: resolvedContext.instanceName,
+      resultado,
     });
   } catch (error) {
     next(error);

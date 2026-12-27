@@ -1037,15 +1037,35 @@ export const createInstance = async ({ instanceName = null, webhookUrl = null }:
   return payload;
 };
 
-export const connectInstance = async ({ instanceName = null }: { instanceName?: string | null } = {}): Promise<unknown> => {
+/**
+ * Com `number` (só dígitos, com DDI), a Evolution também devolve o `pairingCode`:
+ * o código que se digita no celular em "Conectar com número de telefone".
+ */
+export const connectInstance = async (
+  { instanceName = null, number = null }: { instanceName?: string | null; number?: string | null } = {},
+): Promise<unknown> => {
+  const { instanceName: resolvedInstanceName } = getConfig({ instanceName });
+  const consulta = number ? `?number=${encodeURIComponent(number)}` : '';
+
+  return requestWithFallback(
+    [
+      { method: 'GET', path: `/instance/connect/${resolvedInstanceName}${consulta}`, instanceName: resolvedInstanceName },
+      { method: 'POST', path: `/instance/connect/${resolvedInstanceName}${consulta}`, instanceName: resolvedInstanceName },
+    ],
+    'connectInstance'
+  );
+};
+
+/** Reinicia a sessão com as credenciais guardadas: volta a conectar sem QR enquanto o aparelho seguir vinculado. */
+export const restartInstance = async ({ instanceName = null }: { instanceName?: string | null } = {}): Promise<unknown> => {
   const { instanceName: resolvedInstanceName } = getConfig({ instanceName });
 
   return requestWithFallback(
     [
-      { method: 'GET', path: `/instance/connect/${resolvedInstanceName}`, instanceName: resolvedInstanceName },
-      { method: 'POST', path: `/instance/connect/${resolvedInstanceName}`, instanceName: resolvedInstanceName },
+      { method: 'POST', path: `/instance/restart/${resolvedInstanceName}`, instanceName: resolvedInstanceName },
+      { method: 'PUT', path: `/instance/restart/${resolvedInstanceName}`, instanceName: resolvedInstanceName },
     ],
-    'connectInstance'
+    'restartInstance'
   );
 };
 

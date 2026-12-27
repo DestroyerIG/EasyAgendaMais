@@ -9,11 +9,13 @@
  * status"). Nenhum dado de exemplo: sem dado, o bloco mostra estado vazio.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
-import { Button, Card, Icon, Modal, Skeleton } from '@/components/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Card, Icon, Skeleton } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { buscarResumoConexao, formatarTelefone, type ResumoConexaoDto, type StatusMensagem } from '@/lib/whatsappInbox';
+import { ModalConexao, type ResultadoConexao } from './ModalConexao';
+
+export type ResultadoReconexao = 'reconectado' | 'precisa_parear' | 'sem_instancia' | 'indisponivel' | 'erro';
 
 interface WhatsAppStatus {
   status:
@@ -36,12 +38,19 @@ interface ConnectionPanelProps {
   statusLoading: boolean;
   actionLoading: boolean;
   lastSyncedAt: Date | null;
+  /** Uma consulta de status está em andamento (polling ou Atualizar status). */
+  sincronizando?: boolean;
   nomeNegocio: string;
-  onConnect: () => void;
+  /** Sem número: sessão nova pelo QR. Com número: a mesma, e a resposta traz o código de pareamento. */
+  onConnect: (numero?: string) => void | Promise<ResultadoConexao | void>;
+  /** Retoma a sessão guardada, sem QR. */
+  onReconnect?: () => Promise<ResultadoReconexao>;
   onDisconnect: () => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onTestSend: () => void | Promise<void>;
 }
+
+const AVISO_REPAREAR = 'A sessão não voltou sozinha: o aparelho pode ter sido desconectado no celular. Conecte de novo pelo QR code ou pelo código.';
 
 type Tom = 'success' | 'warning' | 'danger';
 
@@ -152,12 +161,22 @@ function Inicial({ nome }: { nome: string | null }) {
 }
 
 export const ConnectionPanel = ({
-  waStatus, statusLoading, actionLoading, lastSyncedAt, nomeNegocio, onConnect, onDisconnect, onRefresh, onTestSend,
+  waStatus, statusLoading, actionLoading, lastSyncedAt, sincronizando = false, nomeNegocio,
+  onConnect, onReconnect, onDisconnect, onRefresh, onTestSend,
 }: ConnectionPanelProps) => {
   const [resumo, setResumo] = useState<ResumoConexaoDto | null>(null);
   const [resumoErro, setResumoErro] = useState(false);
   const [testando, setTestando] = useState(false);
-  const [qrFechado, setQrFechado] = useState(false);
+  const [atualizando, setAtualizando] = useState(false);
+  const [reconectando, setReconectando] = useState(false);
+  // Pop-up de conexão: abre na hora do clique (já carregando) ou quando a sessão entra em pareamento.
+  const [modalAberto, setModalAberto] = useState(false);
+  const [modalFechadoNoPareamento, setModalFechadoNoPareamento] = useState(false);
+  const [aberturaModal, setAberturaModal] = useState(0);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [qrPreparando, setQrPreparando] = useState(false);
+  const [qrErro, setQrErro] = useState<string | null>(null);
+  const statusAnterior = useRef(waStatus.status);
 
   const carregarResumo = useCallback(async () => {
     setResumoErro(false);
@@ -174,24 +193,35 @@ export const ConnectionPanel = ({
     void carregarResumo();
   }, [carregarResumo, waStatus.status]);
 
-  // Fora do pareamento o modal do QR fecha sozinho e volta a poder abrir no próximo.
+  // Conectou: o pop-up fecha sozinho. Entrou em pareamento por fora (outra aba, polling):
+  // abre, a menos que tenha sido fechado neste pareamento.
   useEffect(() => {
-    if (waStatus.status !== 'pairing') setQrFechado(false);
-  }, [waStatus.status]);
+    const anterior = statusAnterior.current;
+    statusAnterior.current = waStatus.status;
+    if (waStatus.status === 'connected' && anterior !== 'connected') {
+      setModalAberto(false);
+      setAviso(null);
+    }
+    if (waStatus.status === 'pairing' && anterior !== 'pairing' && !modalFechadoNoPareamento) {
+      setModalAberto(true);
+    }
+    if (waStatus.status !== 'pairing') setModalFechadoNoPareamento(false);
+  }, [waStatus.status, modalFechadoNoPareamento]);
 
   const conectado = waStatus.status === 'connected';
   const pareando = waStatus.status === 'pairing';
-  const modalAberto = pareando && !qrFechado;
+  const podeReconectar = Boolean(onReconnect) && waStatus.status !== 'instance_not_found' && !pareando;
   const numeroBruto = resumo?.numero ?? waStatus.connectedNumber;
   const telefone = numeroBruto ? formatarTelefone(numeroBruto) : null;
   const sincronizacao = descreverSincronizacao(lastSyncedAt);
+  const mostrandoSincronizacao = sincronizando || atualizando;
   const chip: { tom: Tom; rotulo: string } = conectado
     ? { tom: 'success', rotulo: 'Conectado' }
     : pareando ? { tom: 'warning', rotulo: 'Conectando' } : { tom: 'danger', rotulo: 'Desconectado' };
 
   const dias = resumo?.diasConectado ?? null;
   const linhaConexao = [
-    'Conectado por QR code',
+    'Conectado ao WhatsApp',
     telefone,
     dias !== null ? (dias === 0 ? 'conectado hoje' : `conectado há ${plural(dias, 'dia', 'dias')}`) : null,
   ].filter(Boolean).join(' • ');
@@ -209,9 +239,59 @@ export const ConnectionPanel = ({
     try { await onTestSend(); } finally { setTestando(false); }
   };
 
+  const abrirModal = (novoAviso: string | null) => {
+    setAviso(novoAviso);
+    setQrErro(null);
+    setAberturaModal((n) => n + 1);
+    setModalAberto(true);
+  };
+
+  const fecharModal = () => {
+    setModalAberto(false);
+    if (pareando) setModalFechadoNoPareamento(true);
+  };
+
+  const gerarQr = async () => {
+    setQrErro(null);
+    setQrPreparando(true);
+    try {
+      const r = await onConnect();
+      if (r && !r.ok) setQrErro(r.erro ?? 'Não foi possível iniciar a conexão. Tente de novo.');
+    } finally {
+      setQrPreparando(false);
+    }
+  };
+
+  // Abre o pop-up na hora, já carregando, e só então pede a conexão.
   const conectar = () => {
-    setQrFechado(false);
-    onConnect();
+    abrirModal(null);
+    void gerarQr();
+  };
+
+  const gerarCodigo = async (numero: string) => {
+    setQrErro(null);
+    const r = await onConnect(numero);
+    return r ?? undefined;
+  };
+
+  const reconectar = async () => {
+    if (!onReconnect) return;
+    setReconectando(true);
+    try {
+      const r = await onReconnect();
+      if (r === 'precisa_parear' || r === 'sem_instancia') abrirModal(AVISO_REPAREAR);
+    } finally {
+      setReconectando(false);
+    }
+  };
+
+  const atualizar = async () => {
+    setAtualizando(true);
+    try {
+      await Promise.all([onRefresh(), carregarResumo()]);
+    } finally {
+      setAtualizando(false);
+    }
   };
 
   const envios = resumo?.enviosHoje;
@@ -236,18 +316,27 @@ export const ConnectionPanel = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {sincronizacao && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-1.5 text-[13px] font-semibold text-ink">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-whatsapp" />
-              {sincronizacao}
+          {(mostrandoSincronizacao || sincronizacao) && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-4 py-1.5 text-[13px] font-semibold text-ink"
+            >
+              {mostrandoSincronizacao ? (
+                <Icon name="sync" size={16} className="text-whatsapp animate-spin" />
+              ) : (
+                <span className="h-2 w-2 rounded-full bg-whatsapp animate-pulse" />
+              )}
+              {mostrandoSincronizacao ? 'Sincronizando...' : sincronizacao}
             </span>
           )}
           <Button
             variant="secondary"
-            onClick={() => { onRefresh(); void carregarResumo(); }}
+            onClick={() => void atualizar()}
+            disabled={atualizando}
+            aria-busy={atualizando}
           >
-            <Icon name="sync" size={18} />
-            Atualizar status
+            <Icon name="sync" size={18} className={cn(atualizando && 'animate-spin')} />
+            {atualizando ? 'Atualizando...' : 'Atualizar status'}
           </Button>
         </div>
       </div>
@@ -276,7 +365,7 @@ export const ConnectionPanel = ({
                 <span className="text-[15px] text-muted">
                   {conectado
                     ? linhaConexao
-                    : waStatus.error ?? 'Escaneie o QR code para conectar o WhatsApp do negócio.'}
+                    : waStatus.error ?? 'Conecte o WhatsApp do negócio pelo QR code ou pelo código no celular.'}
                 </span>
               </div>
             </div>
@@ -287,14 +376,13 @@ export const ConnectionPanel = ({
                     {!testando && <Icon name="send" size={18} />}
                     Testar envio
                   </Button>
-                  <Button variant="secondary" onClick={conectar} disabled={actionLoading}>
-                    <Icon name="qr_code_scanner" size={18} />
-                    Reconectar (novo QR code)
-                  </Button>
+                  {podeReconectar && (
+                    <BotaoReconectar reconectando={reconectando} disabled={actionLoading} onClick={() => void reconectar()} />
+                  )}
                   <Button
                     variant="ghost"
                     onClick={onDisconnect}
-                    disabled={actionLoading}
+                    disabled={actionLoading || reconectando}
                     className="bg-surface-m3-low text-muted hover:bg-surface-2 hover:text-ink"
                   >
                     <Icon name="link_off" size={18} />
@@ -302,10 +390,15 @@ export const ConnectionPanel = ({
                   </Button>
                 </>
               ) : (
-                <Button variant="whatsapp" onClick={conectar} loading={actionLoading}>
-                  {!actionLoading && <Icon name="qr_code_scanner" size={18} />}
-                  Conectar WhatsApp
-                </Button>
+                <>
+                  <Button variant="whatsapp" onClick={conectar} disabled={actionLoading || reconectando}>
+                    <Icon name="qr_code_scanner" size={18} />
+                    Conectar WhatsApp
+                  </Button>
+                  {podeReconectar && (
+                    <BotaoReconectar reconectando={reconectando} disabled={actionLoading} onClick={() => void reconectar()} />
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -321,7 +414,7 @@ export const ConnectionPanel = ({
             />
             <CartaoInfo
               rotulo="Tipo de integração"
-              valor="WhatsApp Web / QR Code"
+              valor="WhatsApp Web"
               detalhe={conectado ? 'Sessão sincronizada' : '—'}
               tomDetalhe={conectado ? 'success' : 'muted'}
             />
@@ -506,39 +599,28 @@ export const ConnectionPanel = ({
         </Card>
       )}
 
-      {/* 7. Modal do QR code */}
-      <Modal
+      {/* 7. Pop-up de conexão: QR code ou código no celular */}
+      <ModalConexao
+        key={aberturaModal}
         isOpen={modalAberto}
-        onClose={() => setQrFechado(true)}
-        title="Conectar WhatsApp"
-        icon="qr_code_scanner"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setQrFechado(true)}>Fechar</Button>
-            <Button variant="whatsapp" onClick={() => setQrFechado(true)}>Concluído</Button>
-          </>
-        }
-      >
-        <div className="flex flex-col items-center gap-2 rounded-card bg-surface-2/50 p-4 text-center">
-          <div className="flex h-48 w-48 items-center justify-center rounded-lg bg-surface p-2 shadow-sm qr-surface">
-            {waStatus.qrCode ? (
-              <Image
-                src={waStatus.qrCode}
-                alt="QR code do WhatsApp"
-                width={176}
-                height={176}
-                unoptimized
-                className="h-full w-full"
-                style={{ imageRendering: 'pixelated' }}
-              />
-            ) : (
-              <Skeleton className="h-full w-full" label="Gerando o QR code..." />
-            )}
-          </div>
-          <span className="text-[13px] font-bold text-ink">Escaneie o QR code no app do WhatsApp</span>
-          <span className="text-sm text-muted">Abra o WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho e aponte para a tela.</span>
-        </div>
-      </Modal>
+        onClose={fecharModal}
+        qrCode={waStatus.qrCode}
+        qrPreparando={qrPreparando}
+        qrErro={qrErro}
+        pareando={pareando}
+        aviso={aviso}
+        onGerarQr={() => void gerarQr()}
+        onGerarCodigo={gerarCodigo}
+      />
     </div>
   );
 };
+
+function BotaoReconectar({ reconectando, disabled, onClick }: { reconectando: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button variant="secondary" onClick={onClick} disabled={disabled || reconectando} aria-busy={reconectando}>
+      <Icon name="autorenew" size={18} className={cn(reconectando && 'animate-spin')} />
+      {reconectando ? 'Reconectando...' : 'Reconectar'}
+    </Button>
+  );
+}

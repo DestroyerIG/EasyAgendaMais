@@ -83,7 +83,7 @@ export function TourBalao({ indice, onAvancar, onVoltar, onPular }: Props) {
       {alvo && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute rounded-xl ring-2 ring-brand transition-all duration-200 motion-reduce:transition-none"
+          className="pointer-events-none absolute rounded-xl ring-2 ring-brand transition-all duration-200"
           style={{
             top: alvo.top - FOLGA,
             left: alvo.left - FOLGA,

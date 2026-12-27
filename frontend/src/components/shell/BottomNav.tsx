@@ -56,7 +56,7 @@ export function BottomNav({ activeId, onOpenMore }: BottomNavProps) {
   const hiddenProps = open ? {} : { 'aria-hidden': true as const, tabIndex: -1 };
   const celClass = (delay: string) =>
     cn(
-      'origin-bottom transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(.2,.9,.3,1.25)] motion-reduce:transition-none',
+      'origin-bottom transition-[opacity,transform] duration-[400ms] ease-[cubic-bezier(.2,.9,.3,1.25)]',
       open ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-20 scale-50 opacity-0',
       open && delay,
     );
@@ -68,7 +68,7 @@ export function BottomNav({ activeId, onOpenMore }: BottomNavProps) {
         data-testid="fundo-baloes"
         onClick={close}
         className={cn(
-          'fixed inset-0 z-30 bg-scrim/50 transition-opacity duration-200 motion-reduce:transition-none lg:hidden',
+          'fixed inset-0 z-30 bg-scrim/50 transition-opacity duration-200 lg:hidden',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
       />
@@ -101,7 +101,7 @@ export function BottomNav({ activeId, onOpenMore }: BottomNavProps) {
               strokeLinecap="round"
               strokeDasharray={1}
               strokeDashoffset={open ? 0 : 1}
-              className="stroke-brand transition-[stroke-dashoffset] duration-[250ms] motion-reduce:transition-none"
+              className="stroke-brand transition-[stroke-dashoffset] duration-[250ms]"
               style={{ transitionDelay: open ? '180ms' : '0ms' }}
             />
           ))}
@@ -121,7 +121,7 @@ export function BottomNav({ activeId, onOpenMore }: BottomNavProps) {
             aria-expanded={open}
             className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-on-brand shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
-            <span className={cn('flex transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-45')}>
+            <span className={cn('flex transition-transform duration-200', open && 'rotate-45')}>
               <Icon name="add" size={24} />
             </span>
           </button>
